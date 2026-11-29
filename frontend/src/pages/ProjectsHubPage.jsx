@@ -123,7 +123,6 @@ export default function ProjectsHubPage({
   initialTab = 'projects',
   initialTabNonce = 0,
   userRole = 'client',
-  setUserRole,
   currentUser,
   setCurrentUser,
   setSelectedFreelancer,
@@ -193,7 +192,7 @@ export default function ProjectsHubPage({
 
   // Projects State
   const [projectStatusFilter, setProjectStatusFilter] = useState('All');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery] = useState('');
   const [projectList, setProjectList] = useState([]);
 
 // Project Overview Statistics
@@ -237,11 +236,11 @@ const completedLength =
   const [newCategory, setNewCategory] = useState('Web Development');
   const [newDeadline, setNewDeadline] = useState('Dec 20, 2026');
   const [m1Name, setM1Name] = useState('Discovery & Architecture');
-  const [m1Pct, setM1Pct] = useState('30');
+  const [m1Pct] = useState('30');
   const [m2Name, setM2Name] = useState('Core Feature Build');
-  const [m2Pct, setM2Pct] = useState('50');
+  const [m2Pct] = useState('50');
   const [m3Name, setM3Name] = useState('Testing & Deployment');
-  const [m3Pct, setM3Pct] = useState('20');
+  const [m3Pct] = useState('20');
 
   // Kanban Tasks State
   const [kanbanTasks, setKanbanTasks] = useState([]);
@@ -281,7 +280,7 @@ const completedLength =
   const [activeThreadId, setActiveThreadId] = useState('thread-1');
   const [chatInputText, setChatInputText] = useState('');
   const [chatThreadSearch, setChatThreadSearch] = useState('');
-  const [isTypingReply, setIsTypingReply] = useState(false);
+  const [isTypingReply] = useState(false);
 
   // Files State
   const [filesList, setFilesList] = useState([]);
