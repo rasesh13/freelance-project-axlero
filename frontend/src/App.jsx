@@ -5,6 +5,7 @@ import SearchModal from './components/SearchModal';
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
 import PageLoader from './components/PageLoader';
 import useDocumentTitle from './hooks/useDocumentTitle';
+import NotFoundPage from './pages/NotFoundPage';
 import {
   getStoredUser,
   authGetMe,
