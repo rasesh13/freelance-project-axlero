@@ -1,7 +1,13 @@
 // frontend/src/api/client.js
 // Unified Client API Layer connecting the entire Workverse React Frontend to the Express + SQLite Backend (port 5000)
 
-const API_BASE = '/api';
+// Base URL comes from VITE_API_URL (see .env.example), e.g. http://localhost:5000
+// If it is not set, we fall back to a relative '/api' path (works with a Vite dev proxy).
+const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+const API_BASE = `${API_ORIGIN}/api`;
+
+// Endpoints where a 401 means "wrong credentials", not "session expired"
+const AUTH_ENTRY_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/forgot-password'];
 
 export function getAuthToken() {
   try {
@@ -55,18 +61,45 @@ async function request(endpoint, options = {}) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${endpoint}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    // Network failure: server down, CORS blocked, offline, etc.
+    throw new Error('Unable to reach the server. Please check your connection and try again.');
+  }
 
   const contentType = res.headers.get('content-type');
   const isJson = contentType && contentType.includes('application/json');
-  const data = isJson ? await res.json() : await res.text();
+
+  let data;
+  try {
+    data = isJson ? await res.json() : await res.text();
+  } catch {
+    data = null;
+  }
 
   if (!res.ok) {
-    const errMsg = (data && data.error) || (data && data.message) || `HTTP error ${res.status}`;
-    throw new Error(errMsg);
+    // Expired or invalid token: clear the session and let the app redirect to login
+    if (
+      res.status === 401 &&
+      token &&
+      !AUTH_ENTRY_ENDPOINTS.some((path) => endpoint.startsWith(path))
+    ) {
+      authLogout();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('workverse:unauthorized'));
+      }
+    }
+
+    const errMsg =
+      (data && data.error) || (data && data.message) || `HTTP error ${res.status}`;
+    const error = new Error(errMsg);
+    error.status = res.status;
+    throw error;
   }
 
   if (
