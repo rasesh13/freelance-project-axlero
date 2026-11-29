@@ -1,16 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import SearchModal from './components/SearchModal';
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
-import HomePage from './pages/HomePage';
-import FindTalentPage from './pages/FindTalentPage';
-import FindWorkPage from './pages/FindWorkPage';
-import ProjectsHubPage from './pages/ProjectsHubPage';
-import PricingPage from './pages/PricingPage';
-import ResourcesPage from './pages/ResourcesPage';
-import AuthPage from './pages/AuthPage';
-import FreelancerProfilePage from './pages/FreelancerProfilePage';
+import PageLoader from './components/PageLoader';
+import useDocumentTitle from './hooks/useDocumentTitle';
 import {
   getStoredUser,
   authGetMe,
@@ -21,7 +15,31 @@ import {
   subscribeNetworkStatus,
 } from './api/client';
 
+// Pages are loaded on demand so the first visit downloads less code
+const HomePage = lazy(() => import('./pages/HomePage'));
+const FindTalentPage = lazy(() => import('./pages/FindTalentPage'));
+const FindWorkPage = lazy(() => import('./pages/FindWorkPage'));
+const ProjectsHubPage = lazy(() => import('./pages/ProjectsHubPage'));
+const PricingPage = lazy(() => import('./pages/PricingPage'));
+const ResourcesPage = lazy(() => import('./pages/ResourcesPage'));
+const AuthPage = lazy(() => import('./pages/AuthPage'));
+const FreelancerProfilePage = lazy(() => import('./pages/FreelancerProfilePage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+
 const PROTECTED_PAGES = new Set(['projects']);
+
+const VALID_PAGES = ['home', 'talent', 'work', 'projects', 'pricing', 'resources', 'auth', 'profile'];
+
+const PAGE_TITLES = {
+  home: 'Hire Freelancers',
+  talent: 'Find Talent',
+  work: 'Find Work',
+  projects: 'Projects Hub',
+  pricing: 'Pricing',
+  resources: 'Resources',
+  auth: 'Sign In',
+  notfound: 'Page not found',
+};
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState('home');
@@ -55,6 +73,16 @@ export default function App() {
   });
 
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+
+  // Always points at the latest navigateToPage so global shortcuts never use stale login state
+  const navigateRef = useRef(null);
+
+  // Browser tab title for the current page
+  const pageTitle =
+    currentPage === 'profile' && selectedFreelancer?.name
+      ? selectedFreelancer.name
+      : PAGE_TITLES[currentPage];
+  useDocumentTitle(pageTitle);
 
   useEffect(() => {
     return subscribeNetworkStatus((online) => {
@@ -156,11 +184,11 @@ export default function App() {
 
       // Alt + Number Keys for fast page navigation
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
-        if (e.key === '1') { e.preventDefault(); navigateToPage('home'); }
-        if (e.key === '2') { e.preventDefault(); navigateToPage('talent'); }
-        if (e.key === '3') { e.preventDefault(); navigateToPage('work'); }
-        if (e.key === '4') { e.preventDefault(); navigateToPage('projects'); }
-        if (e.key === '5') { e.preventDefault(); navigateToPage('pricing'); }
+        if (e.key === '1') { e.preventDefault(); navigateRef.current?.('home'); }
+        if (e.key === '2') { e.preventDefault(); navigateRef.current?.('talent'); }
+        if (e.key === '3') { e.preventDefault(); navigateRef.current?.('work'); }
+        if (e.key === '4') { e.preventDefault(); navigateRef.current?.('projects'); }
+        if (e.key === '5') { e.preventDefault(); navigateRef.current?.('pricing'); }
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
@@ -171,7 +199,13 @@ export default function App() {
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.replace('#', '');
-      if (['home', 'talent', 'work', 'projects', 'pricing', 'resources', 'auth', 'profile'].includes(hash)) {
+
+      if (!hash) {
+        setCurrentPage('home');
+        return;
+      }
+
+      if (VALID_PAGES.includes(hash)) {
         if (PROTECTED_PAGES.has(hash) && !getAuthToken()) {
           setPendingRedirect({ page: hash, options: {} });
           setAuthNotice('Sign in to access your Client Projects Hub or Freelancer Workspace.');
@@ -180,6 +214,8 @@ export default function App() {
           return;
         }
         setCurrentPage(hash);
+      } else {
+        setCurrentPage('notfound');
       }
     };
 
@@ -238,6 +274,11 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // Keep the ref pointing at the newest navigateToPage after every render
+  useEffect(() => {
+    navigateRef.current = navigateToPage;
+  });
+
   const handleAuthSuccess = (user, selectedRole) => {
     const effectiveRole = user?.role || selectedRole || 'client';
     if (user) setCurrentUser(user);
@@ -289,92 +330,96 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="flex-1">
-        {currentPage === 'home' && (
-          <HomePage
-            setCurrentPage={navigateToPage}
-            setSelectedFreelancer={setSelectedFreelancer}
-            setSelectedProject={setSelectedProject}
-            isLoggedIn={isLoggedIn}
-          />
-        )}
+        <Suspense fallback={<PageLoader />}>
+          {currentPage === 'home' && (
+            <HomePage
+              setCurrentPage={navigateToPage}
+              setSelectedFreelancer={setSelectedFreelancer}
+              setSelectedProject={setSelectedProject}
+              isLoggedIn={isLoggedIn}
+            />
+          )}
 
-        {currentPage === 'talent' && (
-          <FindTalentPage
-            setCurrentPage={navigateToPage}
-            setSelectedFreelancer={setSelectedFreelancer}
-            isLoggedIn={isLoggedIn}
-          />
-        )}
+          {currentPage === 'talent' && (
+            <FindTalentPage
+              setCurrentPage={navigateToPage}
+              setSelectedFreelancer={setSelectedFreelancer}
+              isLoggedIn={isLoggedIn}
+            />
+          )}
 
-        {currentPage === 'work' && (
-          <FindWorkPage
-            setCurrentPage={navigateToPage}
-            setSelectedProject={setSelectedProject}
-            isLoggedIn={isLoggedIn}
-          />
-        )}
+          {currentPage === 'work' && (
+            <FindWorkPage
+              setCurrentPage={navigateToPage}
+              setSelectedProject={setSelectedProject}
+              isLoggedIn={isLoggedIn}
+            />
+          )}
 
-        {currentPage === 'projects' && isLoggedIn && getAuthToken() && (
-          <ProjectsHubPage
-            setCurrentPage={navigateToPage}
-            initialTab={projectsInitialTab}
-            initialTabNonce={projectsTabNonce}
-            userRole={userRole}
-            setUserRole={handleSetUserRole}
-            currentUser={currentUser}
-            setCurrentUser={setCurrentUser}
-            setSelectedFreelancer={setSelectedFreelancer}
-          />
-        )}
+          {currentPage === 'projects' && isLoggedIn && getAuthToken() && (
+            <ProjectsHubPage
+              setCurrentPage={navigateToPage}
+              initialTab={projectsInitialTab}
+              initialTabNonce={projectsTabNonce}
+              userRole={userRole}
+              setUserRole={handleSetUserRole}
+              currentUser={currentUser}
+              setCurrentUser={setCurrentUser}
+              setSelectedFreelancer={setSelectedFreelancer}
+            />
+          )}
 
-        {currentPage === 'projects' && (!isLoggedIn || !getAuthToken()) && (
-          <AuthPage
-            setCurrentPage={navigateToPage}
-            setIsLoggedIn={handleSetIsLoggedIn}
-            userRole={userRole}
-            setUserRole={handleSetUserRole}
-            setCurrentUser={setCurrentUser}
-            authNotice={authNotice || 'Sign in to access your Client Projects Hub or Freelancer Workspace.'}
-            onAuthSuccess={handleAuthSuccess}
-          />
-        )}
+          {currentPage === 'projects' && (!isLoggedIn || !getAuthToken()) && (
+            <AuthPage
+              setCurrentPage={navigateToPage}
+              setIsLoggedIn={handleSetIsLoggedIn}
+              userRole={userRole}
+              setUserRole={handleSetUserRole}
+              setCurrentUser={setCurrentUser}
+              authNotice={authNotice || 'Sign in to access your Client Projects Hub or Freelancer Workspace.'}
+              onAuthSuccess={handleAuthSuccess}
+            />
+          )}
 
-        {currentPage === 'pricing' && (
-          <PricingPage
-            setCurrentPage={navigateToPage}
-            isLoggedIn={isLoggedIn}
-          />
-        )}
+          {currentPage === 'pricing' && (
+            <PricingPage
+              setCurrentPage={navigateToPage}
+              isLoggedIn={isLoggedIn}
+            />
+          )}
 
-        {currentPage === 'resources' && (
-          <ResourcesPage
-            setCurrentPage={navigateToPage}
-            isLoggedIn={isLoggedIn}
-          />
-        )}
+          {currentPage === 'resources' && (
+            <ResourcesPage
+              setCurrentPage={navigateToPage}
+              isLoggedIn={isLoggedIn}
+            />
+          )}
 
-        {currentPage === 'auth' && (
-          <AuthPage
-            setCurrentPage={navigateToPage}
-            setIsLoggedIn={handleSetIsLoggedIn}
-            userRole={userRole}
-            setUserRole={handleSetUserRole}
-            setCurrentUser={setCurrentUser}
-            authNotice={authNotice}
-            onAuthSuccess={handleAuthSuccess}
-          />
-        )}
+          {currentPage === 'auth' && (
+            <AuthPage
+              setCurrentPage={navigateToPage}
+              setIsLoggedIn={handleSetIsLoggedIn}
+              userRole={userRole}
+              setUserRole={handleSetUserRole}
+              setCurrentUser={setCurrentUser}
+              authNotice={authNotice}
+              onAuthSuccess={handleAuthSuccess}
+            />
+          )}
 
-        {currentPage === 'profile' && (
-          <FreelancerProfilePage
-            freelancer={selectedFreelancer}
-            setCurrentPage={navigateToPage}
-            isLoggedIn={isLoggedIn}
-            currentUser={currentUser}
-            setCurrentUser={setCurrentUser}
-            setSelectedFreelancer={setSelectedFreelancer}
-          />
-        )}
+          {currentPage === 'profile' && (
+            <FreelancerProfilePage
+              freelancer={selectedFreelancer}
+              setCurrentPage={navigateToPage}
+              isLoggedIn={isLoggedIn}
+              currentUser={currentUser}
+              setCurrentUser={setCurrentUser}
+              setSelectedFreelancer={setSelectedFreelancer}
+            />
+          )}
+
+          {currentPage === 'notfound' && <NotFoundPage setCurrentPage={navigateToPage} />}
+        </Suspense>
       </main>
 
       {/* Global Command Palette / Search Modal */}
