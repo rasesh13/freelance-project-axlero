@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ArrowRight, Check, Heart, Shield, Globe, X } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowRight, Check, Shield, Globe, X } from 'lucide-react';
 import { subscribeNewsletter } from '../api/client';
 
 const LEGAL_MODAL_CONTENT = {
