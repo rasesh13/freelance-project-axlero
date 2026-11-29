@@ -62,7 +62,6 @@ export default function Navbar({
   isLoggedIn,
   setIsLoggedIn,
   userRole = 'client',
-  setUserRole,
   currentUser,
   onLogout,
   onOpenSearch,

@@ -30,7 +30,7 @@ const SHORTCUT_GROUPS = [
   },
 ];
 
-export default function KeyboardShortcutsModal({ isOpen, onClose, navigateTo }) {
+export default function KeyboardShortcutsModal({ isOpen, onClose }) {
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e) => {

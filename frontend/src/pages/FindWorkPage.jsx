@@ -35,7 +35,7 @@ import {
   getAuthToken,
 } from '../api/client';
 
-export default function FindWorkPage({ setCurrentPage, setSelectedProject, isLoggedIn = false }) {
+export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'saved' | 'applied' | 'recommended'
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
