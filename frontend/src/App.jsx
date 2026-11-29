@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import SearchModal from './components/SearchModal';
@@ -185,11 +185,11 @@ export default function App() {
 
       // Alt + Number Keys for fast page navigation
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
-        if (e.key === '1') { e.preventDefault(); navigateRef.current?.('home'); }
-        if (e.key === '2') { e.preventDefault(); navigateRef.current?.('talent'); }
-        if (e.key === '3') { e.preventDefault(); navigateRef.current?.('work'); }
-        if (e.key === '4') { e.preventDefault(); navigateRef.current?.('projects'); }
-        if (e.key === '5') { e.preventDefault(); navigateRef.current?.('pricing'); }
+       if (e.key === '1') { e.preventDefault(); navigateRef.current?.('home'); }
+if (e.key === '2') { e.preventDefault(); navigateRef.current?.('talent'); }
+if (e.key === '3') { e.preventDefault(); navigateRef.current?.('work'); }
+if (e.key === '4') { e.preventDefault(); navigateRef.current?.('projects'); }
+if (e.key === '5') { e.preventDefault(); navigateRef.current?.('pricing'); }
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
@@ -276,9 +276,9 @@ export default function App() {
   };
 
   // Keep the ref pointing at the newest navigateToPage after every render
-  useEffect(() => {
-    navigateRef.current = navigateToPage;
-  });
+useEffect(() => {
+  navigateRef.current = navigateToPage;
+});
 
   const handleAuthSuccess = (user, selectedRole) => {
     const effectiveRole = user?.role || selectedRole || 'client';
