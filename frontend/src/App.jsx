@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import SearchModal from './components/SearchModal';
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
 import PageLoader from './components/PageLoader';
 import useDocumentTitle from './hooks/useDocumentTitle';
-import NotFoundPage from './pages/NotFoundPage';
+//import NotFoundPage from './pages/NotFoundPage';
 import {
   getStoredUser,
   authGetMe,
