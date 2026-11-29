@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import SearchModal from './components/SearchModal';
+import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
 import HomePage from './pages/HomePage';
 import FindTalentPage from './pages/FindTalentPage';
 import FindWorkPage from './pages/FindWorkPage';
@@ -10,18 +11,34 @@ import PricingPage from './pages/PricingPage';
 import ResourcesPage from './pages/ResourcesPage';
 import AuthPage from './pages/AuthPage';
 import FreelancerProfilePage from './pages/FreelancerProfilePage';
-import { FREELANCERS, PROJECTS } from './data/mockData';
+import {
+  getStoredUser,
+  authGetMe,
+  authLogout,
+  getAuthToken,
+  fetchTalents,
+  fetchProjects,
+  subscribeNetworkStatus,
+} from './api/client';
+
+const PROTECTED_PAGES = new Set(['projects']);
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState('home');
-  const [selectedFreelancer, setSelectedFreelancer] = useState(FREELANCERS[0]);
-  const [selectedProject, setSelectedProject] = useState(PROJECTS[0]);
+  const [selectedFreelancer, setSelectedFreelancer] = useState(null);
+  const [selectedProject, setSelectedProject] = useState(null);
   const [projectsInitialTab, setProjectsInitialTab] = useState('projects');
+  const [projectsTabNonce, setProjectsTabNonce] = useState(0);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [pendingRedirect, setPendingRedirect] = useState(null);
+  const [authNotice, setAuthNotice] = useState('');
+
+  const [currentUser, setCurrentUser] = useState(() => getStoredUser());
 
   const [isLoggedIn, setIsLoggedIn] = useState(() => {
     try {
-      return localStorage.getItem('wv_is_logged_in') === 'true';
+      return !!getAuthToken();
     } catch {
       return false;
     }
@@ -29,11 +46,62 @@ export default function App() {
 
   const [userRole, setUserRole] = useState(() => {
     try {
+      const stored = getStoredUser();
+      if (stored && stored.role) return stored.role;
       return localStorage.getItem('wv_user_role') || 'client';
     } catch {
       return 'client';
     }
   });
+
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+
+  useEffect(() => {
+    return subscribeNetworkStatus((online) => {
+      setIsOnline(online);
+    });
+  }, []);
+
+  // Verify session and hydrate initial defaults from live backend on mount
+  useEffect(() => {
+    const token = getAuthToken();
+    if (token) {
+      authGetMe()
+        .then((user) => {
+          if (user) {
+            setCurrentUser(user);
+            setIsLoggedIn(true);
+            if (user.role) setUserRole(user.role);
+          }
+        })
+        .catch(() => {
+          console.warn('Session expired, logging out');
+          authLogout();
+          setCurrentUser(null);
+          setIsLoggedIn(false);
+          if (window.location.hash === '#projects') {
+            setAuthNotice('Your session expired. Please sign in to access your Workspace.');
+            setPendingRedirect({ page: 'projects', options: {} });
+            setCurrentPage('auth');
+            window.location.hash = 'auth';
+          }
+        });
+    }
+
+    fetchTalents()
+      .then((list) => {
+        if (Array.isArray(list) && list.length) setSelectedFreelancer((prev) => prev || list[0]);
+      })
+      .catch(() => {});
+
+    fetchProjects()
+      .then((list) => {
+        if (Array.isArray(list) && list.length) {
+          setSelectedProject((prev) => prev || list[0]);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSetIsLoggedIn = (val) => {
     setIsLoggedIn(val);
@@ -53,23 +121,64 @@ export default function App() {
     }
   };
 
-  // Global Ctrl+K / Cmd+K Search Shortcut
+  const handleLogout = () => {
+    authLogout();
+    setCurrentUser(null);
+    setIsLoggedIn(false);
+    setUserRole('client');
+    setPendingRedirect(null);
+    setAuthNotice('');
+    if (currentPage === 'projects' || window.location.hash === '#projects') {
+      setCurrentPage('home');
+      window.location.hash = 'home';
+    }
+  };
+
+  // Global Hotkeys: Ctrl+K (Search), ? (Shortcuts Guide), Alt+1..5 (Quick Jump)
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
+      const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+      const isInput = activeTag === 'input' || activeTag === 'textarea' || document.activeElement?.isContentEditable;
+
+      // Ctrl/Cmd + K -> Toggle Global Search
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsSearchOpen((prev) => !prev);
+        return;
+      }
+
+      // '?' (Shift + /) when not typing in an input field -> Toggle Shortcuts Modal
+      if (e.key === '?' && !isInput && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        setIsShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      // Alt + Number Keys for fast page navigation
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (e.key === '1') { e.preventDefault(); navigateToPage('home'); }
+        if (e.key === '2') { e.preventDefault(); navigateToPage('talent'); }
+        if (e.key === '3') { e.preventDefault(); navigateToPage('work'); }
+        if (e.key === '4') { e.preventDefault(); navigateToPage('projects'); }
+        if (e.key === '5') { e.preventDefault(); navigateToPage('pricing'); }
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, []);
 
-  // Sync hash with page for browser back/forward navigation
+  // Sync hash with page for browser back/forward navigation & enforce protected route guard
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.replace('#', '');
       if (['home', 'talent', 'work', 'projects', 'pricing', 'resources', 'auth', 'profile'].includes(hash)) {
+        if (PROTECTED_PAGES.has(hash) && !getAuthToken()) {
+          setPendingRedirect({ page: hash, options: {} });
+          setAuthNotice('Sign in to access your Client Projects Hub or Freelancer Workspace.');
+          setCurrentPage('auth');
+          window.location.hash = 'auth';
+          return;
+        }
         setCurrentPage(hash);
       }
     };
@@ -83,11 +192,72 @@ export default function App() {
   }, []);
 
   const navigateToPage = (page, options = {}) => {
+    const authed = isLoggedIn && !!getAuthToken();
+    if (PROTECTED_PAGES.has(page) && !authed) {
+      setPendingRedirect({ page, options });
+      setAuthNotice(
+        options?.notice || 'Sign in to access your Client Projects Hub or Freelancer Workspace.'
+      );
+      setCurrentPage('auth');
+      window.location.hash = 'auth';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (page === 'profile' && options?.ownProfile) {
+      fetchTalents()
+        .then((list) => {
+          const own = Array.isArray(list) ? list.find((talent) => talent.userId === currentUser?.id) : null;
+          if (own) {
+            setSelectedFreelancer(own);
+            navigateToPage('profile');
+          } else navigateToPage('projects', { tab: 'profile' });
+        })
+        .catch(() => navigateToPage('projects', { tab: 'profile' }));
+      return;
+    }
+
+    if (page === 'auth') {
+      setAuthNotice(options?.notice || '');
+      if (options?.returnTo) {
+        setPendingRedirect({ page: options.returnTo, options: options.returnOptions || {} });
+      }
+    } else {
+      setAuthNotice('');
+    }
+
     if (options && options.tab) {
       setProjectsInitialTab(options.tab);
+      setProjectsTabNonce((n) => n + 1);
+    } else if (page === 'projects') {
+      setProjectsInitialTab('projects');
+      setProjectsTabNonce((n) => n + 1);
     }
     setCurrentPage(page);
     window.location.hash = page;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleAuthSuccess = (user, selectedRole) => {
+    const effectiveRole = user?.role || selectedRole || 'client';
+    if (user) setCurrentUser(user);
+    handleSetUserRole(effectiveRole);
+    handleSetIsLoggedIn(true);
+    setAuthNotice('');
+
+    const targetPage = pendingRedirect?.page || 'projects';
+    const targetOpts = pendingRedirect?.options || {};
+    setPendingRedirect(null);
+
+    if (targetOpts?.tab) {
+      setProjectsInitialTab(targetOpts.tab);
+      setProjectsTabNonce((n) => n + 1);
+    } else if (targetPage === 'projects') {
+      setProjectsInitialTab('projects');
+      setProjectsTabNonce((n) => n + 1);
+    }
+    setCurrentPage(targetPage);
+    window.location.hash = targetPage;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -112,6 +282,8 @@ export default function App() {
         setIsLoggedIn={handleSetIsLoggedIn}
         userRole={userRole}
         setUserRole={handleSetUserRole}
+        currentUser={currentUser}
+        onLogout={handleLogout}
         onOpenSearch={() => setIsSearchOpen(true)}
       />
 
@@ -122,6 +294,7 @@ export default function App() {
             setCurrentPage={navigateToPage}
             setSelectedFreelancer={setSelectedFreelancer}
             setSelectedProject={setSelectedProject}
+            isLoggedIn={isLoggedIn}
           />
         )}
 
@@ -129,6 +302,7 @@ export default function App() {
           <FindTalentPage
             setCurrentPage={navigateToPage}
             setSelectedFreelancer={setSelectedFreelancer}
+            isLoggedIn={isLoggedIn}
           />
         )}
 
@@ -136,27 +310,46 @@ export default function App() {
           <FindWorkPage
             setCurrentPage={navigateToPage}
             setSelectedProject={setSelectedProject}
+            isLoggedIn={isLoggedIn}
           />
         )}
 
-        {currentPage === 'projects' && (
+        {currentPage === 'projects' && isLoggedIn && getAuthToken() && (
           <ProjectsHubPage
             setCurrentPage={navigateToPage}
             initialTab={projectsInitialTab}
+            initialTabNonce={projectsTabNonce}
             userRole={userRole}
             setUserRole={handleSetUserRole}
+            currentUser={currentUser}
+            setCurrentUser={setCurrentUser}
+            setSelectedFreelancer={setSelectedFreelancer}
+          />
+        )}
+
+        {currentPage === 'projects' && (!isLoggedIn || !getAuthToken()) && (
+          <AuthPage
+            setCurrentPage={navigateToPage}
+            setIsLoggedIn={handleSetIsLoggedIn}
+            userRole={userRole}
+            setUserRole={handleSetUserRole}
+            setCurrentUser={setCurrentUser}
+            authNotice={authNotice || 'Sign in to access your Client Projects Hub or Freelancer Workspace.'}
+            onAuthSuccess={handleAuthSuccess}
           />
         )}
 
         {currentPage === 'pricing' && (
           <PricingPage
             setCurrentPage={navigateToPage}
+            isLoggedIn={isLoggedIn}
           />
         )}
 
         {currentPage === 'resources' && (
           <ResourcesPage
             setCurrentPage={navigateToPage}
+            isLoggedIn={isLoggedIn}
           />
         )}
 
@@ -166,6 +359,9 @@ export default function App() {
             setIsLoggedIn={handleSetIsLoggedIn}
             userRole={userRole}
             setUserRole={handleSetUserRole}
+            setCurrentUser={setCurrentUser}
+            authNotice={authNotice}
+            onAuthSuccess={handleAuthSuccess}
           />
         )}
 
@@ -173,6 +369,10 @@ export default function App() {
           <FreelancerProfilePage
             freelancer={selectedFreelancer}
             setCurrentPage={navigateToPage}
+            isLoggedIn={isLoggedIn}
+            currentUser={currentUser}
+            setCurrentUser={setCurrentUser}
+            setSelectedFreelancer={setSelectedFreelancer}
           />
         )}
       </main>
@@ -184,9 +384,24 @@ export default function App() {
         onSelectResult={handleSearchResultSelect}
       />
 
+      {/* Keyboard Shortcuts Cheat Sheet Modal */}
+      <KeyboardShortcutsModal
+        isOpen={isShortcutsOpen}
+        onClose={() => setIsShortcutsOpen(false)}
+        navigateTo={navigateToPage}
+      />
+
       {/* Footer on content pages */}
       {currentPage !== 'auth' && (
         <Footer setCurrentPage={navigateToPage} />
+      )}
+
+      {/* Offline Connectivity Notification Pill */}
+      {!isOnline && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#171717] text-white px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2.5 text-xs font-medium border border-white/10 animate-bounce">
+          <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+          <span>Offline mode active. Cached assets available.</span>
+        </div>
       )}
     </div>
   );

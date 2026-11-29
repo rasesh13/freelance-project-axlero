@@ -24,6 +24,7 @@ import {
   deleteNotification,
   getAuthToken,
 } from '../api/client';
+import { avatarSrc } from '../utils/avatar';
 
 function formatRelativeTime(isoOrSqlDate) {
   if (!isoOrSqlDate) return 'Just now';
@@ -405,7 +406,7 @@ export default function Navbar({
                             {notifFilter === 'unread' ? 'No unread notifications' : "You're all caught up!"}
                           </p>
                           <p className="text-xs text-[#777777]">
-                            New messages, proposals, milestones, and escrow payouts appear here live.
+                            New messages, proposals, milestones, and demo payment updates appear here.
                           </p>
                         </div>
                       ) : (
@@ -510,12 +511,7 @@ export default function Navbar({
                   className="flex items-center gap-2 p-1 rounded-full border border-[#EAE2DC] hover:border-[#F36B21] transition-all bg-white cursor-pointer"
                 >
                   <img
-                    src={
-                      currentUser?.avatar ||
-                      (userRole === 'client'
-                        ? 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80'
-                        : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80')
-                    }
+                    src={avatarSrc(currentUser?.avatar, currentUser?.name)}
                     alt={currentUser?.name || (userRole === 'client' ? 'Sarah Jenkins' : 'Arjun Mehta')}
                     className="w-8 h-8 rounded-full object-cover"
                   />
@@ -545,12 +541,12 @@ export default function Navbar({
                       <button
                         onClick={() => {
                           setUserDropdownOpen(false);
-                          handleNavClick('profile');
+                          handleNavClick(userRole === 'freelancer' ? 'profile' : 'projects', userRole === 'freelancer' ? { ownProfile: true } : { tab: 'settings' });
                         }}
                         className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-[#171717] rounded-xl hover:bg-[#FFF3EC] transition-colors cursor-pointer"
                       >
                         <User className="w-4 h-4 text-[#777777]" />
-                        <span>{userRole === 'client' ? 'Company Profile' : 'My Public Profile'}</span>
+                        <span>{userRole === 'client' ? 'Workspace Settings' : 'My Public Profile'}</span>
                       </button>
 
                       <button
@@ -650,7 +646,7 @@ export default function Navbar({
             {isLoggedIn ? (
               <>
                 <button
-                  onClick={() => handleNavClick('profile')}
+                  onClick={() => handleNavClick(userRole === 'freelancer' ? 'profile' : 'projects', userRole === 'freelancer' ? { ownProfile: true } : { tab: 'settings' })}
                   className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-white border border-[#EAE2DC] font-medium text-sm text-[#171717]"
                 >
                   <User className="w-4 h-4" />

@@ -32,13 +32,57 @@ function getOpenApiSpec(port = 5000) {
       { name: 'Messages, Files & Escrow', description: 'Real-time collaboration threads, deliverables, team, and escrow payouts' },
       { name: 'Platform Catalog', description: 'Pricing plans, resources hub, bookmarks, and newsletter' },
       { name: 'Notifications', description: 'Real-time role-aware workspace notifications and read status controls' },
+      { name: 'Audit & Compliance', description: 'Enterprise compliance audit logs and financial CSV exports' },
     ],
     paths: {
       '/api/health': {
         get: { tags: ['System'], summary: 'Health & SQLite connection check', responses: { 200: { description: 'OK' } } },
       },
+      '/api/system/metrics': {
+        get: {
+          tags: ['System'],
+          summary: 'Real-time server uptime, memory telemetry, and SQLite database health',
+          responses: {
+            200: {
+              description: 'System telemetry metrics',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      status: { type: 'string', example: 'ok' },
+                      uptime: {
+                        type: 'object',
+                        properties: {
+                          seconds: { type: 'integer', example: 1240 },
+                          formatted: { type: 'string', example: '0h 20m 40s' },
+                        },
+                      },
+                      memory: {
+                        type: 'object',
+                        properties: {
+                          rssMB: { type: 'number', example: 64.2 },
+                          heapTotalMB: { type: 'number', example: 42.1 },
+                          heapUsedMB: { type: 'number', example: 28.5 },
+                        },
+                      },
+                      database: {
+                        type: 'object',
+                        properties: {
+                          engine: { type: 'string', example: 'SQLite 3 (Built-in WAL Mode)' },
+                          healthy: { type: 'boolean', example: true },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
       '/api/stats': {
-        get: { tags: ['System'], summary: 'Live row counts across all 18 SQLite tables', responses: { 200: { description: 'OK' } } },
+        get: { tags: ['System'], summary: 'Live registered-user and workspace metrics from SQLite', responses: { 200: { description: 'OK' } } },
       },
       '/api/search': {
         get: {
@@ -60,13 +104,17 @@ function getOpenApiSpec(port = 5000) {
               },
             },
           },
-          responses: { 200: { description: 'JWT Token + User Object' }, 401: { description: 'Invalid credentials' } },
+          responses: {
+            200: { description: 'JWT Token + User Object' },
+            401: { description: 'Invalid credentials' },
+            429: { description: 'Too many authentication attempts (Rate limit: 60 req/min)' },
+          },
         },
       },
       '/api/auth/register': {
         post: {
           tags: ['Auth & Settings'],
-          summary: 'Create a new verified client or freelancer account',
+          summary: 'Create a new client or freelancer account',
           requestBody: {
             required: true,
             content: {
@@ -75,7 +123,11 @@ function getOpenApiSpec(port = 5000) {
               },
             },
           },
-          responses: { 201: { description: 'Created' }, 409: { description: 'Email already registered' } },
+          responses: {
+            201: { description: 'Created' },
+            409: { description: 'Email already registered' },
+            429: { description: 'Too many registration attempts (Rate limit: 60 req/min)' },
+          },
         },
       },
       '/api/auth/me': {
@@ -84,6 +136,22 @@ function getOpenApiSpec(port = 5000) {
           summary: 'Get authenticated current user profile',
           security: [{ bearerAuth: [] }],
           responses: { 200: { description: 'Current user' }, 401: { description: 'Unauthorized' } },
+        },
+      },
+      '/api/auth/profile': {
+        patch: {
+          tags: ['Auth & Settings'],
+          summary: 'Update the authenticated user and linked freelancer profile',
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                example: { name: 'Riya Kapoor', title: 'Product Engineer', hourlyRate: 65, skills: ['React', 'Node.js'] },
+              },
+            },
+          },
+          responses: { 200: { description: 'Profile updated' }, 400: { description: 'Invalid profile fields' } },
         },
       },
       '/api/auth/forgot-password': {
@@ -117,7 +185,7 @@ function getOpenApiSpec(port = 5000) {
       '/api/talents': {
         get: {
           tags: ['Talents & Projects'],
-          summary: 'List all verified freelancers with skills, portfolios, and reviews',
+          summary: 'List registered freelancers with their live profiles',
           parameters: [
             { name: 'search', in: 'query', schema: { type: 'string', default: '' } },
             { name: 'category', in: 'query', schema: { type: 'string', default: '' } },
@@ -203,6 +271,26 @@ function getOpenApiSpec(port = 5000) {
           responses: { 201: { description: 'Contract created & escrow funded' } },
         },
       },
+      '/api/contracts/{id}': {
+        get: {
+          tags: ['Contracts & Proposals'],
+          summary: 'Retrieve single contract details with linked project summary',
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { 200: { description: 'Contract details object' }, 403: { description: 'Unauthorized' }, 404: { description: 'Not found' } },
+        },
+        patch: {
+          tags: ['Contracts & Proposals'],
+          summary: 'Update contract delivery progress percentage or milestone status',
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { example: { progress: 75, status: 'In Review' } } },
+          },
+          responses: { 200: { description: 'Updated contract object' }, 400: { description: 'Invalid progress or status' } },
+        },
+      },
       '/api/proposals': {
         get: { tags: ['Contracts & Proposals'], summary: 'List submitted project proposals/bids', responses: { 200: { description: 'Proposals array' } } },
         post: {
@@ -259,13 +347,9 @@ function getOpenApiSpec(port = 5000) {
       '/api/wallet/withdraw': {
         post: {
           tags: ['Time & Wallet'],
-          summary: 'Withdraw available earnings via Stripe or Wire',
+          summary: 'Payouts unavailable until a payout provider is configured',
           security: [{ bearerAuth: [] }],
-          requestBody: {
-            required: true,
-            content: { 'application/json': { example: { amount: 250, method: 'stripe' } } },
-          },
-          responses: { 200: { description: 'Withdrawal completed' }, 400: { description: 'Insufficient funds' } },
+          responses: { 503: { description: 'Payouts not configured; balance unchanged' } },
         },
       },
       '/api/messages': {
@@ -285,17 +369,27 @@ function getOpenApiSpec(port = 5000) {
         },
       },
       '/api/files': {
-        get: { tags: ['Messages, Files & Escrow'], summary: 'List shared milestone deliverable files', responses: { 200: { description: 'Files array' } } },
+        get: { tags: ['Messages, Files & Escrow'], summary: 'List accessible uploaded deliverable files', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Files array' } } },
         post: {
           tags: ['Messages, Files & Escrow'],
-          summary: 'Save uploaded deliverable file metadata',
+          summary: 'Store a project file and metadata in SQLite',
+          security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
             content: {
-              'application/json': { example: { name: 'Architecture_Spec_v3.pdf', size: '4.8 MB', project: 'SaaS Dashboard Development' } },
+              'application/json': { example: { name: 'Architecture_Spec_v3.pdf', size: '4.8 MB', projectId: 'proj-1', mimeType: 'application/pdf', contentBase64: 'JVBERi0xLjQ...' } },
             },
           },
           responses: { 201: { description: 'File recorded' } },
+        },
+      },
+      '/api/files/{id}/download': {
+        get: {
+          tags: ['Messages, Files & Escrow'],
+          summary: 'Download an accessible stored project file',
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { 200: { description: 'File content and MIME metadata' }, 403: { description: 'No project access' }, 404: { description: 'File not found' } },
         },
       },
       '/api/team': {
@@ -323,20 +417,51 @@ function getOpenApiSpec(port = 5000) {
           responses: { 200: { description: 'Escrow released' }, 400: { description: 'Already released' } },
         },
       },
+      '/api/disputes': {
+        get: {
+          tags: ['Messages, Files & Escrow'],
+          summary: 'List disputes involving the authenticated user',
+          security: [{ bearerAuth: [] }],
+          responses: { 200: { description: 'Disputes array' } },
+        },
+        post: {
+          tags: ['Messages, Files & Escrow'],
+          summary: 'Open a persisted contract dispute and freeze pending payment',
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { example: { contractId: 'cnt-1', reason: 'Deliverable mismatch', notes: 'Milestone requirements were not met.' } } },
+          },
+          responses: { 201: { description: 'Dispute opened' }, 403: { description: 'No contract access' } },
+        },
+      },
       '/api/pricing': {
         get: { tags: ['Platform Catalog'], summary: 'List Workverse subscription tiers', responses: { 200: { description: 'Pricing plans' } } },
       },
       '/api/subscriptions': {
         post: {
           tags: ['Platform Catalog'],
-          summary: 'Activate subscription tier for user workspace',
+          summary: 'Switch workspace back to the Free demo plan',
           security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
-            content: { 'application/json': { example: { planId: 'pro', billingCycle: 'yearly' } } },
+            content: { 'application/json': { example: { planId: 'free', billingCycle: 'monthly' } } },
           },
-          responses: { 200: { description: 'Subscription activated' } },
+          responses: { 200: { description: 'Free plan activated without payment' } },
         },
+      },
+      '/api/billing/config': {
+        get: { tags: ['Platform Catalog'], summary: 'Describe demo-only billing mode', responses: { 200: { description: 'Simulation is always true' } } },
+      },
+      '/api/billing/checkout': {
+        post: {
+          tags: ['Platform Catalog'], summary: 'Simulate a plan payment; no real card or money is used', security: [{ bearerAuth: [] }],
+          requestBody: { required: true, content: { 'application/json': { example: { planId: 'pro', billingCycle: 'yearly', paymentMethod: 'demo_card' } } } },
+          responses: { 201: { description: 'Demo receipt and plan activation' }, 400: { description: 'Invalid demo selection' } },
+        },
+      },
+      '/api/billing/receipts': {
+        get: { tags: ['Platform Catalog'], summary: 'List only the signed-in user’s simulated receipts', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Demo receipts' } } },
       },
       '/api/resources': {
         get: { tags: ['Platform Catalog'], summary: 'List Workverse guides & tutorials', responses: { 200: { description: 'Articles array' } } },
@@ -399,6 +524,35 @@ function getOpenApiSpec(port = 5000) {
           summary: 'Delete/dismiss a notification permanently',
           parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
           responses: { 200: { description: 'Notification deleted' }, 404: { description: 'Not found' } },
+        },
+      },
+      '/api/audit-logs': {
+        get: {
+          tags: ['Audit & Compliance'],
+          summary: 'Retrieve compliance audit trail logs with filtering',
+          parameters: [
+            { name: 'action', in: 'query', schema: { type: 'string' } },
+            { name: 'entity_type', in: 'query', schema: { type: 'string' } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', default: 50 } },
+          ],
+          responses: { 200: { description: 'Array of audit log entries' } },
+        },
+        post: {
+          tags: ['Audit & Compliance'],
+          summary: 'Log a custom audit or security telemetry event',
+          requestBody: {
+            required: true,
+            content: { 'application/json': { example: { action: 'security.check', entity_type: 'device', details: 'Automated scan' } } },
+          },
+          responses: { 201: { description: 'Audit log event recorded' } },
+        },
+      },
+      '/api/finances/export': {
+        get: {
+          tags: ['Audit & Compliance'],
+          summary: 'Export complete wallet transaction & escrow ledger as RFC 4180 CSV',
+          parameters: [{ name: 'format', in: 'query', schema: { type: 'string', default: 'csv' } }],
+          responses: { 200: { description: 'Raw CSV file stream' } },
         },
       },
     },

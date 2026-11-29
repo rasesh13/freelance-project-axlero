@@ -23,12 +23,17 @@ import {
   Briefcase,
   TrendingUp,
 } from 'lucide-react';
-import { fetchPricingPlans, subscribeToPlan, getAuthToken } from '../api/client';
+import { fetchPricingPlans, subscribeToPlan, createCheckout, fetchDemoReceipts, authGetMe, getAuthToken, getStoredUser } from '../api/client';
 
 export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
   const [plans, setPlans] = useState([]);
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [plansError, setPlansError] = useState('');
   const [billingCycle, setBillingCycle] = useState('monthly'); // 'monthly' | 'yearly'
-  const [currency, setCurrency] = useState('USD'); // 'USD' | 'EUR' | 'INR'
+  const [activePlan, setActivePlan] = useState(() => getStoredUser()?.subscription_plan || 'free');
+  const [receipts, setReceipts] = useState([]);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
   const [selectedPlanModal, setSelectedPlanModal] = useState(null);
   const [subscriptionSuccessMsg, setSubscriptionSuccessMsg] = useState('');
   const [activeFaq, setActiveFaq] = useState(0);
@@ -36,6 +41,9 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
   const [isCompareOpen, setIsCompareOpen] = useState(false);
 
   const handleSelectPlan = (plan) => {
+    if (!plan) return;
+    setCheckoutError('');
+    setSubscriptionSuccessMsg('');
     if (!isLoggedIn || !getAuthToken()) {
       setCurrentPage('auth', {
         notice: `Sign in or create an account to activate the ${plan?.name || 'Workverse'} plan.`,
@@ -51,25 +59,22 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
       .then((data) => {
         if (Array.isArray(data)) setPlans(data);
       })
-      .catch((err) => console.error('Failed to load pricing plans:', err));
+      .catch((err) => setPlansError(err.message || 'Could not load pricing plans.'))
+      .finally(() => setPlansLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (isLoggedIn) {
+      authGetMe().then((user) => setActivePlan(user?.subscription_plan || 'free')).catch(() => {});
+      fetchDemoReceipts().then((data) => setReceipts(Array.isArray(data) ? data : [])).catch(() => {});
+    }
+  }, [isLoggedIn]);
 
   // Price formatting helper
   const getPrice = (plan) => {
-    if (!plan || plan.id === 'free') {
-      return currency === 'INR' ? '₹0' : currency === 'EUR' ? '€0' : '$0';
-    }
-
-    if (currency === 'INR') {
-      const val = billingCycle === 'monthly' ? plan.priceMonthly : plan.priceYearly;
-      return `₹${(val || 0).toLocaleString('en-IN')}`;
-    } else if (currency === 'EUR') {
-      const val = billingCycle === 'monthly' ? Math.round((plan.priceUsdMonthly || 0) * 0.92) : Math.round((plan.priceUsdYearly || 0) * 0.92);
-      return `€${val}`;
-    } else {
-      const val = billingCycle === 'monthly' ? plan.priceUsdMonthly : plan.priceUsdYearly;
-      return `$${val || 0}`;
-    }
+    if (!plan) return '—';
+    if (plan.id === 'free') return '$0';
+    return `$${billingCycle === 'monthly' ? plan.priceUsdMonthly : plan.priceUsdYearly}`;
   };
 
   // Savings calculations
@@ -81,48 +86,52 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
 
   // Split plans: 3 Core Cards + 1 Enterprise Band
   const corePlans = plans.filter((p) => p.id !== 'business');
-  const enterprisePlan = plans.find((p) => p.id === 'business') || {
-    id: 'business',
-    name: 'Business',
-    tagline: 'For organizations that need more.',
-    priceMonthly: 4999,
-    priceYearly: 3999,
-    priceUsdMonthly: 149,
-    priceUsdYearly: 119,
-    period: '/month',
-    buttonText: 'Contact Sales',
-    features: [],
-  };
+  const enterprisePlan = plans.find((p) => p.id === 'business');
 
   const faqs = [
     {
       q: 'How does milestone-based escrow billing work?',
-      a: 'When you commission a project or milestone, your funds are safely deposited into a regulated escrow account. The funds are only released to the freelancer once you review and approve the submitted deliverables.',
+      a: 'Project milestones can be tracked in your workspace. The plan checkout on this site is a simulation; it does not fund project milestones or hold real escrow.',
     },
     {
       q: 'Can I switch or cancel my plan at any time?',
-      a: 'Yes, absolutely. You can upgrade, downgrade, or cancel your subscription at any moment from your workspace settings with zero cancellation penalties or lock-in contracts.',
+      a: 'Yes. Select another demo plan here, or choose Free to end your demo paid tier. No real recurring charges are created.',
     },
     {
       q: 'What makes Workverse different from legacy freelance platforms?',
-      a: 'Legacy platforms charge high 20% commissions from freelancers and additional buyer fees. Workverse charges a predictable flat subscription with capped 4% escrow fees, giving you direct access to top-vetted talent with no middleman markup.',
+      a: 'Workverse provides project collaboration and a freelancer directory. Plan prices shown here are the subscription prices configured for checkout; project payment processing is separate.',
     },
     {
       q: 'What is included in the Team plan?',
-      a: 'The Team plan unlocks multi-seat workspaces (up to 10 members), shared milestone dashboards, team analytics, consolidated company billing, and priority candidate matching.',
+      a: 'The Team tier is a demo plan selection. Shared workspace features depend on the current app implementation; the tier does not enforce additional seat or billing capabilities.',
     },
     {
-      q: 'Do you offer a money-back trial guarantee?',
-      a: 'Yes. All paid subscriptions include a risk-free 14-day trial period. If Workverse does not accelerate your hiring and delivery workflow, you will receive an immediate full refund.',
+      q: 'How are plan changes handled on localhost?',
+      a: 'Plan selection is simulated and saved to your Workverse account, with a demo receipt. No payment details are collected or charged.',
     },
     {
       q: 'How does Enterprise custom invoicing work?',
-      a: 'For high-volume teams and venture-backed scaleups, our Business Enterprise plan supports custom MSA contracts, Net-30 invoicing, dedicated talent managers, and custom SOC-2 compliance workflows.',
+      a: 'The Business tier is an illustrative demo selection. Custom invoices and enterprise services are not offered by this local instance.',
     },
   ];
 
   return (
     <div className="w-full min-h-screen bg-[#FFF9F5] text-[#171717] pb-24 relative">
+      {(subscriptionSuccessMsg || checkoutError) && !selectedPlanModal && (
+        <div role="status" className="max-w-7xl mx-auto px-4 pt-5 text-sm font-semibold text-[#171717]">
+          {subscriptionSuccessMsg || checkoutError}
+        </div>
+      )}
+      {isLoggedIn && activePlan !== 'free' && (
+        <div className="max-w-7xl mx-auto px-4 pt-5 flex items-center justify-between gap-4 text-sm">
+          <span>Your {activePlan} demo plan is active. No real payment was made.</span>
+          <button className="text-[#F36B21] font-bold underline" onClick={async () => {
+            try { const result = await subscribeToPlan({ planId: 'free', billingCycle }); setActivePlan('free'); setSubscriptionSuccessMsg(result.message); }
+            catch (err) { setCheckoutError(err.message || 'Could not change your plan.'); }
+          }}>Switch to Free</button>
+        </div>
+      )}
+      {isLoggedIn && receipts.length > 0 && <div className="max-w-7xl mx-auto px-4 pt-3 text-xs text-[#777777]">Last demo receipt: {receipts[0].id} · ${(receipts[0].amountCents / 100).toFixed(2)} USD · simulated</div>}
       {/* ========================================================
           HERO BANNER: ASYMMETRIC 2-COLUMN ARCHITECTURAL HERO
           (Headline on Left pure ivory, Pavilion visual on Right with floating preview card)
@@ -172,7 +181,7 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
               </h1>
 
               <p className="text-base sm:text-lg text-[#666666] max-w-xl font-normal leading-relaxed">
-                We replaced traditional 35% staffing agency markups with transparent, predictable subscription tiers. Retain more capital and hire top 1% independent talent with zero friction.
+                Compare illustrative plans for your workspace. Checkout is a demo simulation; no real charges occur or extra features unlock automatically.
               </p>
 
               {/* Value Badges */}
@@ -183,7 +192,7 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#F36B21]" />
-                  <span>100% Escrow protected</span>
+                  <span>Demo checkout · no real payment</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#F36B21]" />
@@ -220,22 +229,7 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
                   </button>
                 </div>
 
-                {/* Currency Switch */}
-                <div className="flex items-center bg-white border border-[#EAE2DC] rounded-full p-1 text-xs shadow-xs">
-                  {['USD', 'EUR', 'INR'].map((curr) => (
-                    <button
-                      key={curr}
-                      onClick={() => setCurrency(curr)}
-                      className={`px-3 py-1.5 rounded-full font-bold transition-colors ${
-                        currency === curr
-                          ? 'bg-[#F36B21] text-white'
-                          : 'text-[#777777] hover:text-[#171717]'
-                      }`}
-                    >
-                      {curr === 'USD' ? 'USD ($)' : curr === 'EUR' ? 'EUR (€)' : 'INR (₹)'}
-                    </button>
-                  ))}
-                </div>
+                <span className="text-xs font-semibold text-[#777777]">Illustrative USD prices · demo only</span>
               </div>
             </div>
 
@@ -250,7 +244,7 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
                     </span>
                     <div>
                       <h3 className="text-sm font-bold text-[#171717]">Team Workspace</h3>
-                      <p className="text-[11px] text-[#777777]">Most Chosen by Startups</p>
+                      <p className="text-[11px] text-[#777777]">For collaborative teams</p>
                     </div>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full bg-[#FFF3EC] text-[#F36B21] text-[10px] font-extrabold border border-[#FCE2D3]">
@@ -262,17 +256,7 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
                 <div className="p-4 rounded-2xl bg-[#FFF9F5] border border-[#F3ECE7] flex items-baseline justify-between">
                   <div>
                     <span className="text-3xl font-extrabold text-[#171717] tracking-tight">
-                      {currency === 'INR'
-                        ? billingCycle === 'monthly'
-                          ? '₹1,499'
-                          : '₹1,199'
-                        : currency === 'EUR'
-                        ? billingCycle === 'monthly'
-                          ? '€45'
-                          : '€36'
-                        : billingCycle === 'monthly'
-                        ? '$49'
-                        : '$39'}
+                      {getPrice(plans.find((p) => p.id === 'team'))}
                     </span>
                     <span className="text-xs text-[#777777]">/month</span>
                   </div>
@@ -285,11 +269,11 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
                 <div className="space-y-2 text-xs">
                   <div className="flex items-center gap-2 text-[#444444]">
                     <CheckCircle2 className="w-4 h-4 text-[#F36B21] shrink-0" />
-                    <span>Priority talent matching (within 24 hrs)</span>
+                    <span>Shared team workspace</span>
                   </div>
                   <div className="flex items-center gap-2 text-[#444444]">
                     <CheckCircle2 className="w-4 h-4 text-[#F36B21] shrink-0" />
-                    <span>Regulated milestone escrow holding</span>
+                    <span>Milestone tracking in your workspace</span>
                   </div>
                   <div className="flex items-center gap-2 text-[#444444]">
                     <CheckCircle2 className="w-4 h-4 text-[#F36B21] shrink-0" />
@@ -298,22 +282,11 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
                 </div>
 
                 <button
-                  onClick={() =>
-                    handleSelectPlan(
-                      plans.find((p) => p.id === 'team') || {
-                        id: 'team',
-                        name: 'Team',
-                        period: '/month',
-                        priceMonthly: 1499,
-                        priceYearly: 1199,
-                        priceUsdMonthly: 49,
-                        priceUsdYearly: 39,
-                      }
-                    )
-                  }
+                  onClick={() => handleSelectPlan(plans.find((p) => p.id === 'team'))}
+                  disabled={!plans.some((p) => p.id === 'team')}
                   className="w-full py-3 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-orange-500/25 transition-all"
                 >
-                  <span>Start 14-Day Free Trial</span>
+                  <span>Choose Team</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -327,6 +300,8 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
           3 Spacious Core Cards + Full-Width Enterprise Concierge Band
       ======================================================== */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-6 sm:-mt-8 relative z-20 pb-16">
+        {plansLoading && <p className="mb-6 text-sm text-[#777777]">Loading plans…</p>}
+        {plansError && <p role="alert" className="mb-6 text-sm text-red-700">{plansError}</p>}
         {/* 3 Core Cards (Free, Pro, Team Showcase) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-stretch">
           {corePlans.map((plan) => {
@@ -465,7 +440,7 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
                     {plan.buttonText}
                   </button>
                   <p className="text-[11px] text-[#888888] text-center mt-2.5">
-                    {plan.id === 'free' ? 'No credit card needed' : '14-day risk-free trial'}
+                    {plan.id === 'free' ? 'No credit card needed' : 'Saved to your workspace account'}
                   </p>
                 </div>
               </div>
@@ -476,7 +451,7 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
         {/* ========================================================
             ENTERPRISE FULL-WIDTH CONCIERGE BAND (DIFFERENT FORMAT!)
         ======================================================== */}
-        <div className="mt-8 bg-white rounded-3xl border border-[#EAE2DC] hover:border-[#F36B21]/50 p-7 sm:p-10 shadow-[0_4px_24px_rgba(0,0,0,0.02)] transition-all">
+        {enterprisePlan && <div className="mt-8 bg-white rounded-3xl border border-[#EAE2DC] hover:border-[#F36B21]/50 p-7 sm:p-10 shadow-[0_4px_24px_rgba(0,0,0,0.02)] transition-all">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             {/* Left Info */}
             <div className="space-y-3 max-w-xl">
@@ -485,10 +460,10 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
                 <span>Enterprise & Custom Volume</span>
               </div>
               <h3 className="text-2xl sm:text-3xl font-bold text-[#171717] tracking-tight">
-                Scale with Dedicated Concierge Sourcing
+                Business Demo Tier
               </h3>
               <p className="text-xs sm:text-sm text-[#666666] leading-relaxed">
-                For venture-backed startups and organizations with high talent volume. Includes custom master service agreements (MSAs), Net-30 invoicing, dedicated talent partners, and SOC-2 compliance workflows.
+                An illustrative tier for larger workspaces. Selecting it records a demo plan and receipt; no enterprise service or real invoice is created.
               </p>
             </div>
 
@@ -496,38 +471,38 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
             <div className="grid grid-cols-2 gap-3 text-xs text-[#171717]">
               <div className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-[#F36B21] shrink-0" />
-                <span className="font-semibold">Unlimited Team Seats</span>
+                <span className="font-semibold">Workspace collaboration</span>
               </div>
               <div className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-[#F36B21] shrink-0" />
-                <span className="font-semibold">Dedicated Slack Channel</span>
+                <span className="font-semibold">Project tracking</span>
               </div>
               <div className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-[#F36B21] shrink-0" />
-                <span className="font-semibold">Custom NDAs & IP Legal</span>
+                <span className="font-semibold">Team conversations</span>
               </div>
               <div className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-[#F36B21] shrink-0" />
-                <span className="font-semibold">99.9% Support SLA</span>
+                <span className="font-semibold">Demo plan receipt</span>
               </div>
             </div>
 
             {/* Right Action */}
             <div className="shrink-0 text-left lg:text-right space-y-2">
               <div className="text-2xl sm:text-3xl font-extrabold text-[#171717]">
-                {currency === 'INR' ? '₹4,999' : currency === 'EUR' ? '€139' : '$149'}
+                {getPrice(enterprisePlan)}
                 <span className="text-xs font-normal text-[#777777]">/month</span>
               </div>
               <button
                 onClick={() => handleSelectPlan(enterprisePlan)}
                 className="px-8 py-3.5 rounded-full bg-[#171717] hover:bg-[#F36B21] text-white text-xs sm:text-sm font-bold transition-all shadow-md active:scale-95 flex items-center gap-2"
               >
-                <span>Contact Enterprise</span>
+                <span>Choose Business Demo</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>
-        </div>
+        </div>}
       </section>
 
       {/* ========================================================
@@ -549,7 +524,7 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
               </h2>
 
               <p className="text-xs sm:text-sm text-[#666666] leading-relaxed max-w-xl">
-                Staffing agencies charge 30% to 40% markups on every hour worked. Legacy freelance sites impose 20% fees. Workverse caps escrow processing at a flat 4%, saving your business tens of thousands in payroll costs.
+                Adjust the slider for an illustrative fee comparison. These assumptions are examples, not a quote or a promise of actual savings.
               </p>
 
               {/* Interactive Range Slider */}
@@ -608,7 +583,7 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
               {/* Workverse Bar */}
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs font-bold text-[#171717]">
-                  <span className="text-[#F36B21]">Workverse Capped Escrow (4%)</span>
+                  <span className="text-[#F36B21]">Illustrative 4% Platform Fee</span>
                   <span className="text-[#F36B21]">${workverseFee.toLocaleString()}</span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-[#FCE2D3]">
@@ -623,7 +598,7 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
                   ${annualSavings.toLocaleString()} <span className="text-sm font-normal text-[#777777]">/ yr</span>
                 </span>
                 <p className="text-[11px] text-emerald-600 font-semibold mt-1">
-                  Pure capital saved to accelerate your product roadmap
+                    Illustrative estimate based on assumed platform fees
                 </p>
               </div>
             </div>
@@ -696,11 +671,11 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
 
                   <tr>
                     <td colSpan={5} className="py-3 pt-5 font-bold uppercase tracking-wider text-[10px] text-[#F36B21]">
-                      Talent Matching & Escrow
+                      Collaboration & Payments
                     </td>
                   </tr>
                   <tr>
-                    <td className="py-3 text-[#171717] font-medium">Milestone Escrow Protection</td>
+                    <td className="py-3 text-[#171717] font-medium">Milestone Tracking</td>
                     <td className="py-3 px-4"><Check className="w-4 h-4 text-[#F36B21]" /></td>
                     <td className="py-3 px-4"><Check className="w-4 h-4 text-[#F36B21]" /></td>
                     <td className="py-3 px-4"><Check className="w-4 h-4 text-[#F36B21]" /></td>
@@ -759,7 +734,7 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
             Frequently Asked Questions
           </h2>
           <p className="text-xs sm:text-sm text-[#777777] max-w-md mx-auto">
-            Everything you need to know about plans, escrow protection, and billing terms.
+            Everything you need to know about plans, milestone tracking, and billing terms.
           </p>
         </div>
 
@@ -811,7 +786,7 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
             </div>
 
             <h3 className="text-xl font-bold text-[#171717]">
-              Subscribe to {selectedPlanModal.name} Plan
+              {selectedPlanModal.id === 'free' ? 'Choose Free' : `Demo checkout · ${selectedPlanModal.name}`}
             </h3>
 
             <p className="text-xs text-[#777777]">
@@ -832,14 +807,14 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
                     <span className="font-semibold text-[#171717] capitalize">{billingCycle}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#777777]">Escrow Protection:</span>
-                    <span className="font-semibold text-emerald-600">Active</span>
+                    <span className="text-[#777777]">Payment:</span>
+                    <span className="font-semibold text-[#171717]">{selectedPlanModal.id === 'free' ? 'No charge' : 'Demo card ·•••• 4242'}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#777777]">Trial Guarantee:</span>
-                    <span className="font-semibold text-[#171717]">14-Day Full Refund</span>
-                  </div>
+                  {selectedPlanModal.id !== 'free' && <div className="flex justify-between font-semibold"><span>Simulated total today:</span><span>${((billingCycle === 'yearly' ? selectedPlanModal.priceUsdYearly * 12 : selectedPlanModal.priceUsdMonthly) || 0).toFixed(2)} USD</span></div>}
+                  <p className="text-[#777777]">{selectedPlanModal.id === 'free' ? 'Your free plan activates immediately.' : 'This is a demo. No card details are entered, no money is taken, and no recurring charge is created.'}</p>
                 </div>
+
+                {checkoutError && <p role="alert" className="text-xs text-red-700 bg-red-50 rounded-xl p-3">{checkoutError}</p>}
 
                 <div className="flex items-center gap-3 pt-2">
                   <button
@@ -849,21 +824,32 @@ export default function PricingPage({ setCurrentPage, isLoggedIn = false }) {
                     Cancel
                   </button>
                   <button
+                    disabled={checkoutBusy}
                     onClick={async () => {
+                      setCheckoutBusy(true);
+                      setCheckoutError('');
                       try {
-                        const res = await subscribeToPlan({ planId: selectedPlanModal.id, billingCycle });
-                        setSubscriptionSuccessMsg(res.message || `Your ${selectedPlanModal.name} subscription is now active!`);
-                      } catch {
-                        setSubscriptionSuccessMsg(`Your ${selectedPlanModal.name} subscription is now active!`);
+                        if (selectedPlanModal.id === 'free') {
+                          const res = await subscribeToPlan({ planId: 'free', billingCycle });
+                          setSubscriptionSuccessMsg(res.message);
+                          setActivePlan('free');
+                        } else {
+                          const res = await createCheckout({ planId: selectedPlanModal.id, billingCycle });
+                          if (!res.simulation || !res.receipt) throw new Error('Demo checkout did not return a receipt');
+                          setSubscriptionSuccessMsg(`${res.message} Receipt: ${res.receipt.id}`);
+                          setActivePlan(selectedPlanModal.id);
+                          setReceipts((previous) => [res.receipt, ...previous]);
+                        }
+                        authGetMe().catch(() => {});
+                      } catch (err) {
+                        setCheckoutError(err.message || 'Checkout could not be started.');
+                      } finally {
+                        setCheckoutBusy(false);
                       }
-                      setTimeout(() => {
-                        setSubscriptionSuccessMsg('');
-                        setSelectedPlanModal(null);
-                      }, 1500);
                     }}
-                    className="flex-1 py-3 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-md shadow-orange-500/20"
+                    className="flex-1 py-3 rounded-full bg-[#F36B21] hover:bg-[#e05e16] disabled:opacity-50 text-white text-xs font-semibold shadow-md shadow-orange-500/20"
                   >
-                    Confirm & Activate
+                    {checkoutBusy ? 'Please wait…' : selectedPlanModal.id === 'free' ? 'Activate Free' : 'Simulate payment'}
                   </button>
                 </div>
               </>

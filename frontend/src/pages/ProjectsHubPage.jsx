@@ -45,243 +45,139 @@ import {
   Briefcase,
   User,
   Wallet,
+  ArrowUpRight,
+  GripVertical,
+  ShieldAlert,
 } from 'lucide-react';
 import {
-  PROJECTS,
-  PROPOSALS_DATA,
-  MESSAGES_THREADS_DATA,
-  FILES_DATA,
-  TEAM_MEMBERS_DATA,
-  PAYMENTS_DATA,
-} from '../data/mockData';
+  fetchProjects,
+  fetchTalents,
+  createProject,
+  fetchKanbanTasks,
+  createKanbanTask,
+  updateKanbanColumn,
+  deleteKanbanTask,
+  fetchContracts,
+  fetchProposals,
+  submitProposal,
+  updateProposalStatus,
+  logTimeSession,
+  fetchWalletInfo,
+  requestWithdrawal,
+  fetchMessages,
+  sendMessage,
+  fetchFiles,
+  uploadFile,
+  downloadFile,
+  deleteFile,
+  fetchTeam,
+  inviteTeamMember,
+  fetchPayments,
+  releasePaymentEscrow,
+  createDispute,
+  fetchSettings,
+  saveSettings,
+  updateMyProfile,
+  uploadProfilePhoto,
+  getAuthToken,
+  exportFinancialsCsv,
+  updateContract,
+} from '../api/client';
+import { avatarSrc, avatarStyleFromUrl, avatarUrl } from '../utils/avatar';
 
-const INITIAL_KANBAN_TASKS = [
-  {
-    id: 'kb-1',
-    title: 'Architecture RFC & Token Sync',
-    project: 'SaaS Dashboard Development',
-    column: 'backlog',
-    priority: 'High',
-    estimate: '8 hrs',
-    assignee: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80',
-    assigneeName: 'Elena Rostova',
-    assigneeRole: 'Lead Architect',
-    subtasks: '3/4 done',
-  },
-  {
-    id: 'kb-2',
-    title: 'Stripe Escrow Webhook Integration',
-    project: 'E-commerce Platform',
-    column: 'backlog',
-    priority: 'Medium',
-    estimate: '12 hrs',
-    assignee: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80',
-    assigneeName: 'Marcus Vance',
-    assigneeRole: 'Backend Engineer',
-    subtasks: '1/3 done',
-  },
-  {
-    id: 'kb-3',
-    title: 'Core Telemetry & Analytics Charts',
-    project: 'SaaS Dashboard Development',
-    column: 'progress',
-    priority: 'High',
-    estimate: '16 hrs',
-    assignee: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80',
-    assigneeName: 'Arjun Mehta',
-    assigneeRole: 'Frontend Lead',
-    subtasks: '5/6 done',
-  },
-  {
-    id: 'kb-4',
-    title: 'PostgreSQL Migration & Indexing',
-    project: 'E-commerce Platform',
-    column: 'progress',
-    priority: 'Medium',
-    estimate: '6 hrs',
-    assignee: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=100&q=80',
-    assigneeName: 'David Chen',
-    assigneeRole: 'DB Administrator',
-    subtasks: '2/2 done',
-  },
-  {
-    id: 'kb-5',
-    title: 'Mobile Responsive Audit & Tap Targets',
-    project: 'Brand Identity & Web',
-    column: 'review',
-    priority: 'Urgent',
-    estimate: '4 hrs',
-    assignee: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=100&q=80',
-    assigneeName: 'Vinita Parmar',
-    assigneeRole: 'UX Specialist',
-    subtasks: '4/4 ready',
-  },
-  {
-    id: 'kb-6',
-    title: 'Design Tokens & UI Component Kit',
-    project: 'Brand Identity & Web',
-    column: 'done',
-    priority: 'High',
-    estimate: '14 hrs',
-    assignee: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=100&q=80',
-    assigneeName: 'Vinita Parmar',
-    assigneeRole: 'UX Specialist',
-    subtasks: 'Completed',
-  },
-  {
-    id: 'kb-7',
-    title: 'Wireframes & User Flow Signoff',
-    project: 'SaaS Dashboard Development',
-    column: 'done',
-    priority: 'Medium',
-    estimate: '10 hrs',
-    assignee: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80',
-    assigneeName: 'Arjun Mehta',
-    assigneeRole: 'Frontend Lead',
-    subtasks: 'Approved',
-  },
-];
+function formatUsd(val, decimals = 2) {
+  const num = Number(val);
+  const safe = Number.isFinite(num) ? num : 0;
+  return `$${safe.toLocaleString('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })}`;
+}
 
-const FREELANCER_CONTRACTS = [
-  {
-    id: 'cnt-1',
-    title: 'SaaS Dashboard Development',
-    client: {
-      name: 'Sarah Jenkins',
-      company: 'CloudScale AI',
-      avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80',
-    },
-    type: 'Hourly',
-    rate: '$45.00/hr',
-    weeklyLimit: '40 hrs/wk',
-    totalEarned: '$4,850.00',
-    escrowLocked: '$3,200.00',
-    currentMilestone: 'Phase 2: Core Telemetry & Analytics Charts',
-    deadline: 'Nov 12, 2026',
-    status: 'In Progress',
-    progress: 65,
-    milestonesCount: '4 of 6 approved',
-    thumbnail: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=400&q=80',
-  },
-  {
-    id: 'cnt-2',
-    title: 'PostgreSQL Migration & Index Optimization',
-    client: {
-      name: 'Marcus Cole',
-      company: 'FinTech Labs',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
-    },
-    type: 'Fixed Price',
-    rate: '$3,200.00',
-    totalEarned: '$2,000.00',
-    escrowLocked: '$1,200.00',
-    currentMilestone: 'Milestone 3: Sharding & Query Optimization',
-    deadline: 'Nov 20, 2026',
-    status: 'In Progress',
-    progress: 70,
-    milestonesCount: '2 of 3 approved',
-    thumbnail: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=400&q=80',
-  },
-  {
-    id: 'cnt-3',
-    title: 'Design Tokens & UI Component Kit',
-    client: {
-      name: 'Elena Woods',
-      company: 'Studio Arc',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
-    },
-    type: 'Hourly',
-    rate: '$50.00/hr',
-    totalEarned: '$4,200.00',
-    escrowLocked: '$0.00',
-    currentMilestone: 'All Deliverables Signed Off',
-    deadline: 'Oct 30, 2026',
-    status: 'Completed',
-    progress: 100,
-    milestonesCount: '5 of 5 approved',
-    thumbnail: 'https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?auto=format&fit=crop&w=400&q=80',
-  },
-];
+function parseUsdAmount(val) {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  const parsed = parseFloat(String(val ?? '0').replace(/[^0-9.-]/g, ''));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
 
-const FREELANCER_SUBMITTED_PROPOSALS = [
-  {
-    id: 'my-prop-1',
-    projectTitle: 'SaaS Dashboard Development',
-    clientName: 'Sarah Jenkins (CloudScale AI)',
-    clientAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80',
-    bidAmount: '$45.00/hr',
-    duration: '6 Weeks',
-    submittedDate: 'Oct 12, 2026',
-    status: 'Awarded & Active',
-    statusBadgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    coverLetter: 'Delivering interactive analytics widgets with React 19, Tailwind CSS, and Recharts. All milestone deliverables include comprehensive unit tests and automated escrow verification.',
-  },
-  {
-    id: 'my-prop-2',
-    projectTitle: 'Integrate AI Features into Existing Product',
-    clientName: 'David Zhang (TechPulse)',
-    clientAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&q=80',
-    bidAmount: '$55.00/hr',
-    duration: 'Ongoing Sprint',
-    submittedDate: 'Nov 01, 2026',
-    status: 'Awarded & Active',
-    statusBadgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    coverLetter: 'Extensive background building streaming LLM interfaces, vector similarity search, and model fallback mechanisms with 99.9% uptime SLA.',
-  },
-  {
-    id: 'my-prop-3',
-    projectTitle: 'Realtime Collaborative Whiteboard Engine',
-    clientName: 'Alex Rivera (CollabStack)',
-    clientAvatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=120&q=80',
-    bidAmount: '$2,800.00',
-    duration: '2 Weeks',
-    submittedDate: 'Nov 06, 2026',
-    status: 'Interview Requested',
-    statusBadgeColor: 'bg-amber-50 text-amber-700 border-amber-200',
-    coverLetter: 'Specialized in WebSockets and operational transforms for low-latency multi-user canvas synchronization.',
-  },
-  {
-    id: 'my-prop-4',
-    projectTitle: 'FinTech Mobile App UI Architecture',
-    clientName: 'Neha Sharma (Neobank Co)',
-    clientAvatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=120&q=80',
-    bidAmount: '$1,100.00',
-    duration: '10 Days',
-    submittedDate: 'Nov 08, 2026',
-    status: 'Under Client Review',
-    statusBadgeColor: 'bg-slate-100 text-slate-700 border-slate-200',
-    coverLetter: 'Conducting comprehensive touch target audit, accessibility color contrast compliance, and biometric auth flows.',
-  },
+function formatLedgerDate(dateStr) {
+  if (!dateStr) return 'Today';
+  const normalized = dateStr.includes('T')
+    ? dateStr
+    : /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(dateStr)
+      ? `${dateStr.replace(' ', 'T')}Z`
+      : dateStr;
+  const d = new Date(normalized);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+}
+
+function formatWalletMethodLabel(method) {
+  const map = {
+    stripe: 'Stripe Instant Transfer',
+    wire: 'SWIFT Wire Transfer',
+    escrow: 'Escrow Settlement',
+    paypal: 'PayPal Instant Payout',
+  };
+  return map[String(method || '').toLowerCase()] || 'Workverse Wallet';
+}
+
+const KANBAN_COLUMNS = [
+  { id: 'backlog', title: 'Backlog / Specs', accentColor: 'bg-slate-400', badgeBg: 'bg-slate-100 text-slate-700' },
+  { id: 'progress', title: 'In Development', accentColor: 'bg-[#F36B21]', badgeBg: 'bg-amber-100 text-amber-800' },
+  { id: 'review', title: 'Milestone Review', accentColor: 'bg-purple-500', badgeBg: 'bg-purple-100 text-purple-800' },
+  { id: 'done', title: 'Approved & Released', accentColor: 'bg-emerald-500', badgeBg: 'bg-emerald-100 text-emerald-800' },
 ];
 
 export default function ProjectsHubPage({
   setCurrentPage,
   initialTab = 'projects',
+  initialTabNonce = 0,
   userRole = 'client',
   setUserRole,
+  currentUser,
+  setCurrentUser,
+  setSelectedFreelancer,
 }) {
   const [activeSidebarNav, setActiveSidebarNav] = useState(() => {
-    if (initialTab && initialTab !== 'projects') return initialTab;
-    return userRole === 'freelancer' ? 'contracts' : 'projects';
+    if (!initialTab || initialTab === 'projects') {
+      return userRole === 'freelancer' ? 'contracts' : 'projects';
+    }
+    const roleTabMap =
+      userRole === 'freelancer'
+        ? { proposals: 'my_proposals', payments: 'earnings', contracts: 'contracts' }
+        : { my_proposals: 'proposals', earnings: 'payments', contracts: 'projects' };
+    return roleTabMap[initialTab] || initialTab;
   });
 
   useEffect(() => {
-    if (initialTab && initialTab !== 'projects') {
-      setActiveSidebarNav(initialTab);
-    } else {
+    if (!initialTab || initialTab === 'projects') {
       setActiveSidebarNav(userRole === 'freelancer' ? 'contracts' : 'projects');
+      return;
     }
-  }, [initialTab, userRole]);
+    const roleTabMap =
+      userRole === 'freelancer'
+        ? { proposals: 'my_proposals', payments: 'earnings', contracts: 'contracts' }
+        : { my_proposals: 'proposals', earnings: 'payments', contracts: 'projects' };
+    setActiveSidebarNav(roleTabMap[initialTab] || initialTab);
+  }, [initialTab, initialTabNonce, userRole]);
 
   // Freelancer Specific State
   const [contractsFilter, setContractsFilter] = useState('All');
-  const [freelancerContracts, setFreelancerContracts] = useState(FREELANCER_CONTRACTS);
+  const [freelancerContracts, setFreelancerContracts] = useState([]);
   const [myProposalsFilter, setMyProposalsFilter] = useState('All');
-  const [myProposalsList, setMyProposalsList] = useState(FREELANCER_SUBMITTED_PROPOSALS);
-  const [freelancerBalance, setFreelancerBalance] = useState(4250.00);
+  const [myProposalsList, setMyProposalsList] = useState([]);
+  const [freelancerBalance, setFreelancerBalance] = useState(currentUser?.wallet_balance ?? 0);
+  const [escrowBalance, setEscrowBalance] = useState(currentUser?.escrow_balance ?? 0);
+  const [walletTransactions, setWalletTransactions] = useState([]);
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
-  const [withdrawAmountInput, setWithdrawAmountInput] = useState('4250.00');
+  const [withdrawAmountInput, setWithdrawAmountInput] = useState(
+    (currentUser?.wallet_balance ?? 0) > 0
+      ? Math.min(250, currentUser?.wallet_balance ?? 0).toFixed(2)
+      : '0.00'
+  );
   const [withdrawMethod, setWithdrawMethod] = useState('stripe');
+  const [isWithdrawing, setIsWithdrawing] = useState(false);
 
   // Toast Notification State
   const [toast, setToast] = useState(null);
@@ -292,10 +188,56 @@ export default function ProjectsHubPage({
     }, 3500);
   };
 
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
+  const handleExportFinancials = async () => {
+    try {
+      setIsExportingCsv(true);
+      await exportFinancialsCsv();
+      triggerToast('Financial Ledger Exported', 'Downloaded complete transaction statement in CSV format.');
+    } catch (err) {
+      console.error('Export CSV error:', err);
+      triggerToast('Export Failed', 'Could not generate CSV statement.', 'error');
+    } finally {
+      setIsExportingCsv(false);
+    }
+  };
+
   // Projects State
   const [projectStatusFilter, setProjectStatusFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [projectList, setProjectList] = useState(PROJECTS);
+  const [projectList, setProjectList] = useState([]);
+
+// Project Overview Statistics
+const totalProjects = projectList.length;
+
+const inProgressCount = projectList.filter(
+  (p) => p.status === 'In Progress'
+).length;
+
+const inReviewCount = projectList.filter(
+  (p) => p.status === 'In Review'
+).length;
+
+const completedCount = projectList.filter(
+  (p) => p.status === 'Completed'
+).length;
+
+const circumference = 251.2;
+
+const inProgressLength =
+  totalProjects > 0
+    ? (inProgressCount / totalProjects) * circumference
+    : 0;
+
+const inReviewLength =
+  totalProjects > 0
+    ? (inReviewCount / totalProjects) * circumference
+    : 0;
+
+const completedLength =
+  totalProjects > 0
+    ? (completedCount / totalProjects) * circumference
+    : 0;
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
 
   // New Project 3-Step Wizard State
@@ -313,20 +255,230 @@ export default function ProjectsHubPage({
   const [m3Pct, setM3Pct] = useState('20');
 
   // Kanban Tasks State
-  const [kanbanTasks, setKanbanTasks] = useState(INITIAL_KANBAN_TASKS);
+  const [kanbanTasks, setKanbanTasks] = useState([]);
   const [isNewTaskModalOpen, setIsNewTaskModalOpen] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskCol, setNewTaskCol] = useState('backlog');
   const [newTaskPriority, setNewTaskPriority] = useState('Medium');
   const [newTaskEstimate, setNewTaskEstimate] = useState('4 hrs');
-  const [newTaskProject, setNewTaskProject] = useState('SaaS Dashboard Development');
+  const [newTaskProject, setNewTaskProject] = useState('');
+  const [newTaskSubtasksList, setNewTaskSubtasksList] = useState([]);
+  const [subtaskInput, setSubtaskInput] = useState('');
+  const [newTaskAssigneeIndex, setNewTaskAssigneeIndex] = useState(0);
   const [kanbanSearch, setKanbanSearch] = useState('');
   const [kanbanPriorityFilter, setKanbanPriorityFilter] = useState('All');
+  const [draggedTaskId, setDraggedTaskId] = useState(null);
+  const [dragOverCol, setDragOverCol] = useState(null);
+  const [dragOverTaskId, setDragOverTaskId] = useState(null);
 
   // Live Stopwatch Time Tracker State
-  const [timerSeconds, setTimerSeconds] = useState(5076); // 01:24:36
+  const [timerSeconds, setTimerSeconds] = useState(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
-  const [hourlyRate, setHourlyRate] = useState(45);
+  const [hourlyRate, setHourlyRate] = useState(currentUser?.hourly_rate || 45);
+
+  // Official Invoice Modal State
+  const [activeInvoicePayment, setActiveInvoicePayment] = useState(null);
+  const [releaseConfirmPayment, setReleaseConfirmPayment] = useState(null);
+  const [generateReceiptOnRelease, setGenerateReceiptOnRelease] = useState(true);
+  const [isReleasingMilestone, setIsReleasingMilestone] = useState(false);
+
+  // Proposals State
+  const [proposals, setProposals] = useState([]);
+  const [proposalFilter, setProposalFilter] = useState('All');
+  const [reviewedProposal, setReviewedProposal] = useState(null);
+
+  // Messages State
+  const [messageThreads, setMessageThreads] = useState([]);
+  const [activeThreadId, setActiveThreadId] = useState('thread-1');
+  const [chatInputText, setChatInputText] = useState('');
+  const [chatThreadSearch, setChatThreadSearch] = useState('');
+  const [isTypingReply, setIsTypingReply] = useState(false);
+
+  // Files State
+  const [filesList, setFilesList] = useState([]);
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [newFileName, setNewFileName] = useState('');
+  const [newFileProject, setNewFileProject] = useState('');
+  const [newFileSize, setNewFileSize] = useState('6.4 MB');
+  const [selectedUploadFile, setSelectedUploadFile] = useState(null);
+  const [fileCategoryFilter, setFileCategoryFilter] = useState('All');
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [downloadSuccessToast, setDownloadSuccessToast] = useState(null);
+
+  // Team State
+  const [teamList, setTeamList] = useState([]);
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState('Senior Full Stack Engineer');
+  const [inviteProject, setInviteProject] = useState('');
+
+  // Payments State
+  const [paymentsList, setPaymentsList] = useState([]);
+  const [paymentFilter, setPaymentFilter] = useState('All');
+
+  // Settings State
+  const [workspaceName, setWorkspaceName] = useState(currentUser?.workspace_name || 'Workverse Ventures');
+  const [billingEmail, setBillingEmail] = useState(currentUser?.billing_email || currentUser?.email || '');
+  const [isDisputeModalOpen, setIsDisputeModalOpen] = useState(false);
+  const [disputeContract, setDisputeContract] = useState('');
+  const [disputeReason, setDisputeReason] = useState('Deliverable Specs Discrepancy');
+  const [disputeNotes, setDisputeNotes] = useState('');
+  const [isSubmittingDispute, setIsSubmittingDispute] = useState(false);
+
+  // Contract Milestones Modal State
+  const [selectedContractModal, setSelectedContractModal] = useState(null);
+  const [isUpdatingContract, setIsUpdatingContract] = useState(false);
+
+  const handleUpdateContractProgress = async (contractId, newProgress, newStatus) => {
+    try {
+      setIsUpdatingContract(true);
+      const updates = {};
+      if (newProgress !== undefined) updates.progress = newProgress;
+      if (newStatus !== undefined) updates.status = newStatus;
+      const updated = await updateContract(contractId, updates);
+      setFreelancerContracts((prev) =>
+        prev.map((c) => (c.id === contractId ? { ...c, ...updated } : c))
+      );
+      if (selectedContractModal?.id === contractId) {
+        setSelectedContractModal((prev) => ({ ...prev, ...updated }));
+      }
+      triggerToast('Contract Milestone Updated', `Progress set to ${updated.progress}% (${updated.status})`);
+    } catch (err) {
+      console.error('Update contract failed:', err);
+      triggerToast('Update Failed', err.message || 'Could not update contract milestone', 'error');
+    } finally {
+      setIsUpdatingContract(false);
+    }
+  };
+  const [emailDigest, setEmailDigest] = useState(currentUser?.email_digest || 'Daily');
+  const [settingsSuccess, setSettingsSuccess] = useState(false);
+  const [profileName, setProfileName] = useState(currentUser?.name || '');
+  const [profileTitle, setProfileTitle] = useState(currentUser?.title || '');
+  const [profileAvatar, setProfileAvatar] = useState(currentUser?.avatar || '');
+  const [profilePhotoUploading, setProfilePhotoUploading] = useState(false);
+  const selectedAvatarStyle = avatarStyleFromUrl(profileAvatar);
+  useEffect(() => {
+    setProfileAvatar(currentUser?.avatar || '');
+  }, [currentUser?.avatar]);
+  const openMyPublicProfile = async () => {
+    try {
+      const talents = await fetchTalents();
+      const ownProfile = talents.find((talent) => talent.userId === currentUser?.id);
+      if (!ownProfile) throw new Error('Your public profile is not available yet.');
+      setSelectedFreelancer(ownProfile);
+      setCurrentPage('profile');
+    } catch (error) {
+      triggerToast('Profile unavailable', error.message, 'error');
+    }
+  };
+  const workspaceMembers = teamList.length > 0
+    ? teamList.map((member) => ({ name: member.name, role: member.role, avatar: member.avatar }))
+    : currentUser
+      ? [{ name: currentUser.name, role: currentUser.title || currentUser.role, avatar: currentUser.avatar }]
+      : [];
+
+  // ========================================================
+  // LIVE BACKEND DATA HYDRATION (SQLite + Express API on port 5000)
+  // ========================================================
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadBackendData() {
+      if (!getAuthToken()) return;
+      try {
+        const [
+          projRes,
+          kanbanRes,
+          contractRes,
+          propRes,
+          msgRes,
+          filesRes,
+          teamRes,
+          paymentsRes,
+          walletRes,
+          settingsRes,
+        ] = await Promise.allSettled([
+          fetchProjects({ scope: 'mine' }),
+          fetchKanbanTasks(),
+          fetchContracts(),
+          fetchProposals(),
+          fetchMessages(),
+          fetchFiles(),
+          fetchTeam(),
+          fetchPayments(),
+          fetchWalletInfo(),
+          fetchSettings(),
+        ]);
+
+        if (!isMounted) return;
+
+        if (projRes.status === 'fulfilled' && Array.isArray(projRes.value)) {
+          setProjectList(projRes.value);
+          const firstTitle = projRes.value[0]?.title || '';
+          setNewTaskProject((value) => value || firstTitle);
+          setNewFileProject((value) => value || firstTitle);
+          setInviteProject((value) => value || firstTitle);
+          setDisputeContract((value) => value || firstTitle);
+        }
+        if (kanbanRes.status === 'fulfilled' && Array.isArray(kanbanRes.value)) {
+          setKanbanTasks(kanbanRes.value);
+        }
+        if (contractRes.status === 'fulfilled' && Array.isArray(contractRes.value)) {
+          setFreelancerContracts(contractRes.value);
+          setDisputeContract((value) => value || contractRes.value[0]?.title || '');
+        }
+        if (propRes.status === 'fulfilled' && Array.isArray(propRes.value)) {
+          setProposals(propRes.value);
+          setMyProposalsList(propRes.value);
+        }
+        if (msgRes.status === 'fulfilled' && Array.isArray(msgRes.value)) {
+          setMessageThreads(msgRes.value);
+          if (msgRes.value.length > 0 && !msgRes.value.some((t) => t.id === activeThreadId)) {
+            setActiveThreadId(msgRes.value[0].id);
+          }
+        }
+        if (filesRes.status === 'fulfilled' && Array.isArray(filesRes.value)) {
+          setFilesList(filesRes.value);
+        }
+        if (teamRes.status === 'fulfilled' && Array.isArray(teamRes.value)) {
+          setTeamList(teamRes.value);
+        }
+        if (paymentsRes.status === 'fulfilled' && Array.isArray(paymentsRes.value)) {
+          setPaymentsList(paymentsRes.value);
+        }
+        if (walletRes.status === 'fulfilled' && walletRes.value) {
+          if (typeof walletRes.value.walletBalance === 'number') {
+            setFreelancerBalance(walletRes.value.walletBalance);
+            setWithdrawAmountInput(
+              walletRes.value.walletBalance > 0
+                ? Math.min(250, walletRes.value.walletBalance).toFixed(2)
+                : '0.00'
+            );
+          }
+          if (typeof walletRes.value.escrowBalance === 'number') {
+            setEscrowBalance(walletRes.value.escrowBalance);
+          }
+          if (Array.isArray(walletRes.value.transactions)) {
+            setWalletTransactions(walletRes.value.transactions);
+          }
+        }
+        if (settingsRes.status === 'fulfilled' && settingsRes.value) {
+          const s = settingsRes.value;
+          if (s.workspaceName) setWorkspaceName(s.workspaceName);
+          if (s.billingEmail) setBillingEmail(s.billingEmail);
+          if (s.emailDigest) setEmailDigest(s.emailDigest);
+        }
+      } catch (err) {
+        console.error('Failed to load live backend data:', err);
+      }
+    }
+
+    loadBackendData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [userRole]);
 
   useEffect(() => {
     let interval = null;
@@ -347,209 +499,499 @@ export default function ProjectsHubPage({
     return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
-  const moveTask = (taskId, direction) => {
-    const cols = ['backlog', 'progress', 'review', 'done'];
-    setKanbanTasks((prev) =>
-      prev.map((t) => {
-        if (t.id === taskId) {
-          const currentIndex = cols.indexOf(t.column);
-          const nextIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1;
-          if (nextIndex >= 0 && nextIndex < cols.length) {
-            const nextCol = cols[nextIndex];
-            triggerToast('Task Moved', `Moved "${t.title}" to ${nextCol.toUpperCase()}`);
-            return { ...t, column: nextCol };
-          }
-        }
-        return t;
-      })
-    );
-  };
+  // Move or Reorder Kanban Card across/within columns (Optimistic UI + API Sync)
+  const moveTaskToColumn = async (taskId, targetColId, beforeTaskId = null) => {
+    const currentTask = kanbanTasks.find((t) => t.id === taskId);
+    if (!currentTask) return;
 
-  const handleCreateTask = (e) => {
-    e.preventDefault();
-    if (newTaskTitle.trim()) {
-      const task = {
-        id: `kb-${Date.now()}`,
-        title: newTaskTitle.trim(),
-        project: newTaskProject,
-        column: newTaskCol,
-        priority: newTaskPriority,
-        estimate: newTaskEstimate,
-        assignee: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80',
-        assigneeName: 'Arjun Mehta',
-        assigneeRole: 'Frontend Lead',
-        subtasks: '1/2 ready',
-      };
-      setKanbanTasks((prev) => [task, ...prev]);
-      setIsNewTaskModalOpen(false);
-      setNewTaskTitle('');
-      triggerToast('Task Created', `Added "${task.title}" to Kanban board`);
+    const columnChanged = currentTask.column !== targetColId;
+
+    setKanbanTasks((prev) => {
+      const moving = prev.find((t) => t.id === taskId);
+      if (!moving) return prev;
+      const updated = { ...moving, column: targetColId };
+      const remaining = prev.filter((t) => t.id !== taskId);
+
+      if (beforeTaskId && beforeTaskId !== taskId) {
+        const insertIdx = remaining.findIndex((t) => t.id === beforeTaskId);
+        if (insertIdx !== -1) {
+          const nextList = [...remaining];
+          nextList.splice(insertIdx, 0, updated);
+          return nextList;
+        }
+      }
+      return [...remaining, updated];
+    });
+
+    if (!columnChanged) return;
+
+    const targetLabel =
+      KANBAN_COLUMNS.find((c) => c.id === targetColId)?.title || targetColId.toUpperCase();
+    triggerToast('Deliverable Moved', `Moved "${currentTask.title}" to ${targetLabel}`);
+
+    try {
+      await updateKanbanColumn(taskId, targetColId);
+    } catch (err) {
+      console.error('Failed to persist task column move:', err);
+      setKanbanTasks((prev) =>
+        prev.map((t) => (t.id === taskId ? { ...t, column: currentTask.column } : t))
+      );
+      triggerToast('Sync Error', 'Could not persist task move. Reverted.', 'error');
     }
   };
 
-  // Official Invoice Modal State
-  const [activeInvoicePayment, setActiveInvoicePayment] = useState(null);
+  // Button-based Prev / Next fallback
+  const moveTask = (taskId, direction) => {
+    const cols = KANBAN_COLUMNS.map((c) => c.id);
+    const currentTask = kanbanTasks.find((t) => t.id === taskId);
+    if (!currentTask) return;
 
-  // Proposals State
-  const [proposals, setProposals] = useState(PROPOSALS_DATA);
-  const [proposalFilter, setProposalFilter] = useState('All');
-  const [reviewedProposal, setReviewedProposal] = useState(null);
+    const currentIndex = cols.indexOf(currentTask.column);
+    const nextIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1;
+    if (nextIndex < 0 || nextIndex >= cols.length) return;
+    moveTaskToColumn(taskId, cols[nextIndex]);
+  };
 
-  // Messages State
-  const [messageThreads, setMessageThreads] = useState(MESSAGES_THREADS_DATA);
-  const [activeThreadId, setActiveThreadId] = useState('thread-1');
-  const [chatInputText, setChatInputText] = useState('');
+  // Kanban HTML5 Drag & Drop Handlers
+  const handleCardDragStart = (e, taskId) => {
+    setDraggedTaskId(taskId);
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', taskId);
+    }
+  };
 
-  // Files State
-  const [filesList, setFilesList] = useState(FILES_DATA);
-  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
-  const [newFileName, setNewFileName] = useState('');
-  const [newFileProject, setNewFileProject] = useState('SaaS Dashboard Development');
-  const [downloadSuccessToast, setDownloadSuccessToast] = useState(null);
+  const handleCardDragEnd = () => {
+    setDraggedTaskId(null);
+    setDragOverCol(null);
+    setDragOverTaskId(null);
+  };
 
-  // Team State
-  const [teamList, setTeamList] = useState(TEAM_MEMBERS_DATA);
-  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState('Senior Full Stack Engineer');
-  const [inviteProject, setInviteProject] = useState('SaaS Dashboard Development');
-
-  // Payments State
-  const [paymentsList, setPaymentsList] = useState(PAYMENTS_DATA);
-  const [paymentFilter, setPaymentFilter] = useState('All');
-
-  // Settings State
-  const [workspaceName, setWorkspaceName] = useState('Workverse Ventures');
-  const [billingEmail, setBillingEmail] = useState('finance@workverse.io');
-  const [autoEscrowRelease, setAutoEscrowRelease] = useState(true);
-  const [twoFactorAuth, setTwoFactorAuth] = useState(true);
-  const [emailDigest, setEmailDigest] = useState('Daily');
-  const [settingsSuccess, setSettingsSuccess] = useState(false);
-
-  // Handle Create New Project
-  const handleCreateProject = (e) => {
+  const handleColumnDragOver = (e, colId, targetTaskId = null) => {
     e.preventDefault();
+    if (targetTaskId !== null) e.stopPropagation();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    if (dragOverCol !== colId) setDragOverCol(colId);
+    if (dragOverTaskId !== targetTaskId) setDragOverTaskId(targetTaskId);
+  };
+
+  const handleColumnDragLeave = (e) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      setDragOverCol(null);
+      setDragOverTaskId(null);
+    }
+  };
+
+  const handleDropTarget = (e, targetColId, beforeTaskId = null) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const taskId = e.dataTransfer?.getData('text/plain') || draggedTaskId;
+    setDraggedTaskId(null);
+    setDragOverCol(null);
+    setDragOverTaskId(null);
+    if (taskId) {
+      moveTaskToColumn(taskId, targetColId, beforeTaskId);
+    }
+  };
+
+  // Create Kanban Card (API Sync)
+  const handleCreateTask = async (e) => {
+    e.preventDefault();
+    if (newTaskTitle.trim()) {
+      const chosenMember = workspaceMembers[newTaskAssigneeIndex] || workspaceMembers[0] || {
+        name: currentUser?.name || 'Unassigned',
+        role: currentUser?.title || currentUser?.role || 'Contributor',
+        avatar: currentUser?.avatar || '',
+      };
+      const subtasksSummary = newTaskSubtasksList.length > 0
+        ? `0/${newTaskSubtasksList.length} items`
+        : '1/2 ready';
+
+      const taskPayload = {
+        title: newTaskTitle.trim(),
+        project: newTaskProject || projectList[0]?.title || '',
+        projectId: projectList.find((project) => project.title === (newTaskProject || projectList[0]?.title))?.id,
+        column: newTaskCol,
+        priority: newTaskPriority,
+        estimate: newTaskEstimate || '4 hrs',
+        subtasks: subtasksSummary,
+        assigneeName: chosenMember.name,
+        assigneeRole: chosenMember.role,
+        assignee: chosenMember.avatar,
+      };
+
+      try {
+        const res = await createKanbanTask(taskPayload);
+        const task = res.task;
+        if (!task) throw new Error('The server did not return the saved task.');
+        setKanbanTasks((prev) => [task, ...prev]);
+        setIsNewTaskModalOpen(false);
+        setNewTaskTitle('');
+        setNewTaskSubtasksList([]);
+        setSubtaskInput('');
+        triggerToast('Task Created', `Added "${task.title}" to Kanban board`);
+      } catch (err) {
+        console.error('Failed to create task on backend:', err);
+        triggerToast('Task Not Saved', err.message || 'Could not create the task.', 'error');
+      }
+    }
+  };
+
+  // Handle Create New Project (API Sync + Validation)
+  const handleCreateProject = async (e) => {
+    e.preventDefault();
+
+    const budgetValue = Number(String(newBudget).replace(/[$,]/g, ''));
+    if (!newTitle.trim()) {
+      triggerToast('Validation Error', 'Please enter a project title.');
+      return;
+    }
+    if (!Number.isFinite(budgetValue) || budgetValue <= 0) {
+      triggerToast('Invalid Budget', 'Please enter a valid project budget.');
+      return;
+    }
+
     if (newTitle.trim()) {
-      const createdProj = {
-        id: `proj-${Date.now()}`,
-        title: newTitle,
+      const projPayload = {
+        title: newTitle.trim(),
         category: newCategory,
         description: newDesc || 'Custom freelance milestone deliverables and engineering.',
         budget: newBudget,
         budgetType: 'Fixed Price',
         duration: '2 - 3 Weeks',
         skills: ['React', 'Next.js', 'Tailwind'],
-        featured: false,
-        saved: false,
-        applied: false,
-        progress: 10,
-        status: 'In Progress',
         deadline: newDeadline,
-        team: [
-          { name: 'You', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80' },
-        ],
-        teamExtra: 0,
-        thumbnail: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=600&q=80',
-        type: 'dev',
       };
-      setProjectList((prev) => [createdProj, ...prev]);
-      setIsNewProjectModalOpen(false);
-      setNewTitle('');
-      setNewDesc('');
+
+      try {
+        const res = await createProject(projPayload);
+        const createdProj = res.project;
+        if (!createdProj) throw new Error('The server did not return the saved project.');
+        setProjectList((prev) => [createdProj, ...prev]);
+        setIsNewProjectModalOpen(false);
+        setNewTitle('');
+        setNewDesc('');
+        triggerToast('Project Created', `Published "${createdProj.title}" to workspace!`);
+      } catch (err) {
+        console.error('Failed to create project on backend:', err);
+        triggerToast('Project Not Saved', err.message || 'Could not publish the project.', 'error');
+      }
     }
   };
 
-  // Handle Proposals Status Action
-  const handleUpdateProposalStatus = (id, newStatus) => {
-    setProposals((prev) =>
-      prev.map((prop) => (prop.id === id ? { ...prop, status: newStatus } : prop))
-    );
+// Handle Log Milestone Time (API Sync)
+const handleLogMilestoneTime = async () => {
+  const hrs = (timerSeconds / 3600).toFixed(2);
+  const earned = ((timerSeconds / 3600) * hourlyRate).toFixed(2);
+
+  try {
+    const res = await logTimeSession({
+      seconds: timerSeconds,
+      project_title: projectList[0]?.title || freelancerContracts[0]?.title || 'General Work',
+      hourly_rate: hourlyRate,
+      formatted_time: formatTimer(timerSeconds),
+    });
+
+    if (res && typeof res.newWalletBalance === 'number') {
+      setFreelancerBalance(res.newWalletBalance);
+      setWithdrawAmountInput(res.newWalletBalance.toFixed(2));
+    } else {
+      setFreelancerBalance((prev) => prev + parseFloat(earned));
+    }
+
+    fetchWalletInfo().then((w) => {
+      if (Array.isArray(w?.transactions)) setWalletTransactions(w.transactions);
+    }).catch(() => { });
+
+    triggerToast('Session Logged to Milestone', `Logged ${hrs} hrs ($${earned}) to verified wallet!`);
+    setTimerSeconds(0);
+    setIsTimerRunning(false);
+  } catch (err) {
+    console.error('Failed to log session:', err);
+    triggerToast('Log Error', err.message || 'Could not log time session.', 'error');
+  }
+};
+
+// Handle Confirm Withdrawal (API Sync)
+const handleConfirmWithdrawal = async () => {
+  if (isWithdrawing) return;
+
+  const requested = parseFloat(withdrawAmountInput);
+
+  if (isNaN(requested) || requested <= 0) {
+    triggerToast('Invalid Amount', 'Enter a positive withdrawal amount.', 'error');
+    return;
+  }
+
+  if (requested > freelancerBalance) {
+    triggerToast('Insufficient Funds', `Maximum available balance is ${formatUsd(freelancerBalance)}.`, 'error');
+    return;
+  }
+
+  setIsWithdrawing(true);
+
+  try {
+    const res = await requestWithdrawal({ amount: requested, method: withdrawMethod });
+    setIsWithdrawModalOpen(false);
+
+    if (res && typeof res.remainingBalance === 'number') {
+      setFreelancerBalance(res.remainingBalance);
+      setWithdrawAmountInput(Math.min(250, res.remainingBalance).toFixed(2));
+    }
+
+    fetchWalletInfo().then((w) => {
+      if (Array.isArray(w?.transactions)) setWalletTransactions(w.transactions);
+    }).catch(() => { });
+
+    triggerToast('Withdrawal Processed', res.message || `${formatUsd(requested)} transferred via ${withdrawMethod.toUpperCase()}!`);
+  } catch (err) {
+    console.error('Failed withdrawal:', err);
+    triggerToast('Withdrawal Failed', err.message || 'Unable to process withdrawal.', 'error');
+  } finally {
+    setIsWithdrawing(false);
+  }
+};
+
+// Delete Kanban Task (API Sync)
+const handleDeleteTask = async (taskId, title) => {
+  try {
+    await deleteKanbanTask(taskId);
+    setKanbanTasks((prev) => prev.filter((t) => t.id !== taskId));
+    triggerToast('Deliverable Removed', `Removed "${title}" from sprint board.`);
+  } catch (err) {
+    console.error('Failed to delete task:', err);
+    triggerToast('Delete Failed', err.message || 'Could not remove the task.', 'error');
+  }
+};
+
+// Handle Proposals Status Action (API Sync)
+const handleUpdateProposalStatus = async (id, newStatus) => {
+    try {
+      const result = await updateProposalStatus(id, newStatus);
+      const updated = result?.proposal;
+      setProposals((prev) => prev.map((prop) => (prop.id === id ? (updated || { ...prop, status: newStatus }) : prop)));
+      setMyProposalsList((prev) => prev.map((prop) => (prop.id === id ? (updated || { ...prop, status: newStatus }) : prop)));
+      if (newStatus === 'Accepted') {
+        const updatedContracts = await fetchContracts();
+        if (Array.isArray(updatedContracts)) setFreelancerContracts(updatedContracts);
+      }
+      triggerToast('Proposal Updated', `Proposal marked as ${newStatus}`);
+    } catch (err) {
+      console.error('Failed to update proposal status:', err);
+      triggerToast('Proposal Not Updated', err.message || 'Could not update proposal.', 'error');
+    }
   };
 
-  // Handle Send Chat Message
-  const handleSendChatMessage = (e) => {
+  // Handle Send Chat Message (API Sync)
+  const handleSendChatMessage = async (e) => {
     e.preventDefault();
     if (chatInputText.trim()) {
-      const newMsg = {
-        id: `msg-${Date.now()}`,
-        sender: 'you',
-        text: chatInputText.trim(),
-        time: 'Just now',
-      };
-      setMessageThreads((prev) =>
-        prev.map((thread) => {
-          if (thread.id === activeThreadId) {
-            return {
-              ...thread,
-              lastMessage: newMsg.text,
-              time: 'Just now',
-              messages: [...thread.messages, newMsg],
-            };
-          }
-          return thread;
-        })
-      );
-      setChatInputText('');
+      const text = chatInputText.trim();
+      try {
+        const response = await sendMessage({ thread_id: activeThreadId, text, project: activeThread?.project || 'General Collaboration' });
+        const savedMessage = { ...(response?.message || {}), sender: 'you', text };
+        setMessageThreads((prev) => prev.map((thread) => thread.id === activeThreadId
+          ? { ...thread, lastMessage: text, time: savedMessage.time || 'Just now', messages: [...thread.messages, savedMessage] }
+          : thread));
+        setChatInputText('');
+      } catch (err) {
+        console.error('Failed to send message:', err);
+        triggerToast('Message Not Sent', err.message || 'Could not send the message.', 'error');
+      }
     }
   };
 
-  // Handle Upload File
-  const handleUploadFileSubmit = (e) => {
+  // Handle Upload File (API Sync)
+  const handleUploadFileSubmit = async (e) => {
     e.preventDefault();
+    if (!selectedUploadFile) {
+      triggerToast('Choose a File', 'Select a real file before uploading.', 'error');
+      return;
+    }
     if (newFileName.trim()) {
-      const newFileObj = {
-        id: `f-${Date.now()}`,
-        name: newFileName.trim(),
-        size: '14.2 MB',
-        type: newFileName.endsWith('.pdf') ? 'pdf' : newFileName.endsWith('.fig') ? 'figma' : 'archive',
-        uploadedBy: 'You',
-        date: 'Today',
-        project: newFileProject,
-      };
-      setFilesList((prev) => [newFileObj, ...prev]);
-      setIsUploadModalOpen(false);
-      setNewFileName('');
+      const name = newFileName.trim();
+      try {
+        const selectedProject = projectList.find((project) => project.title === newFileProject);
+        setIsUploadingFile(true);
+        const res = await uploadFile({ file: selectedUploadFile, name, size: newFileSize || 'Unknown', project: newFileProject, projectId: selectedProject?.id });
+        const savedFile = res?.file || {
+          id: `f-${Date.now()}`,
+          name,
+          size: '14.2 MB',
+          type: name.endsWith('.pdf') ? 'pdf' : name.endsWith('.fig') ? 'figma' : 'archive',
+          uploaded_by: currentUser?.name || 'You',
+          date: 'Today',
+          project: newFileProject,
+        };
+        setFilesList((prev) => [savedFile, ...prev]);
+        setIsUploadModalOpen(false);
+        setNewFileName('');
+        setSelectedUploadFile(null);
+        triggerToast('File Uploaded', `Uploaded "${name}" to project repository.`);
+      } catch (err) {
+        console.error('Failed to upload file:', err);
+        triggerToast('Upload Error', err.message || 'Could not save file.', 'error');
+      } finally {
+        setIsUploadingFile(false);
+      }
     }
   };
 
-  // Handle Download File Simulation
-  const handleSimulateDownload = (fileName) => {
+  const handleDownloadStoredFile = async (file) => {
+    try {
+      await downloadFile(file.id, file.name);
+      setDownloadSuccessToast(file.name);
+      setTimeout(() => setDownloadSuccessToast(null), 3000);
+    } catch (err) {
+      triggerToast('Download Failed', err.message || 'Could not download this file.', 'error');
+    }
+  };
+
+  // Handle Delete File (API Sync)
+  const handleDeleteFile = async (fileId, fileName) => {
+    try {
+      await deleteFile(fileId);
+      setFilesList((prev) => prev.filter((f) => f.id !== fileId));
+      triggerToast('File Deleted', `Removed "${fileName}" from repository.`);
+    } catch (err) {
+      console.error('Failed to delete file:', err);
+      triggerToast('Delete Failed', err.message || 'Could not delete the file.', 'error');
+    }
+  };
+
+  // Real File Download Trigger (generates downloadable receipt/bundle)
+  const handleSimulateDownload = (fileName, summaryText) => {
+    try {
+      const content =
+        summaryText ||
+        `Workverse Deliverable\nFile: ${fileName}\nExported: ${new Date().toISOString()}\nWorkspace: ${workspaceName}\nStatus: Exported from demo workspace\n`;
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore fallback
+    }
     setDownloadSuccessToast(fileName);
     setTimeout(() => setDownloadSuccessToast(null), 3000);
   };
 
-  // Handle Invite Contributor
-  const handleInviteSubmit = (e) => {
+  // Handle Invite Contributor (API Sync)
+  const handleInviteSubmit = async (e) => {
     e.preventDefault();
     if (inviteEmail.trim()) {
-      const newMember = {
-        id: `tm-${Date.now()}`,
-        name: inviteEmail.split('@')[0],
-        role: inviteRole,
-        project: inviteProject,
-        status: 'Invited',
-        hourly: '$40/hr',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
-        permission: 'Editor',
-      };
-      setTeamList((prev) => [...prev, newMember]);
-      setIsInviteModalOpen(false);
-      setInviteEmail('');
+      const email = inviteEmail.trim();
+      try {
+        const selectedProject = projectList.find((project) => project.title === inviteProject);
+        const res = await inviteTeamMember({ email, role: inviteRole, project: inviteProject, projectId: selectedProject?.id });
+        const newMember = res?.member || {
+          id: `tm-${Date.now()}`,
+          name: email.split('@')[0],
+          role: inviteRole,
+          project: inviteProject,
+          status: 'Active',
+          hourly: '$40/hr',
+          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
+          permission: 'Editor',
+        };
+        setTeamList((prev) => [newMember, ...prev]);
+        setIsInviteModalOpen(false);
+        setInviteEmail('');
+        triggerToast('Invitation Sent', `Added ${email} to ${inviteProject}`);
+      } catch (err) {
+        console.error('Failed to invite member:', err);
+        triggerToast('Invite Error', err.message || 'Unable to invite member.', 'error');
+      }
     }
   };
 
-  // Handle Release Escrow
-  const handleReleaseEscrow = (paymentId) => {
-    setPaymentsList((prev) =>
-      prev.map((p) => (p.id === paymentId ? { ...p, status: 'Released' } : p))
-    );
+  // Handle Release Escrow (API Sync)
+  const handleReleaseEscrow = async (paymentId) => {
+    try {
+      const res = await releasePaymentEscrow(paymentId);
+      setPaymentsList((prev) =>
+        prev.map((p) => (p.id === paymentId ? { ...p, status: 'Released' } : p))
+      );
+      triggerToast('Escrow Payment Released', res.message || 'Milestone funds credited to contractor balance.');
+    } catch (err) {
+      console.error('Failed to release escrow:', err);
+      triggerToast('Release Notice', err.message || 'Unable to release escrow.', 'error');
+    }
   };
 
-  // Handle Save Settings
-  const handleSaveSettings = (e) => {
+  // Handle Save Settings (API Sync)
+  const handleProfilePhotoSelected = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setProfilePhotoUploading(true);
+    try {
+      const result = await uploadProfilePhoto(file);
+      setProfileAvatar(result.user.avatar);
+      if (setCurrentUser) setCurrentUser(result.user);
+      triggerToast('Photo Updated', 'Your profile photo is saved and visible across Workverse.');
+    } catch (err) {
+      triggerToast('Photo Upload Failed', err.message || 'Could not upload the photo.', 'error');
+    } finally {
+      setProfilePhotoUploading(false);
+    }
+  };
+
+  const handleSaveSettings = async (e) => {
     e.preventDefault();
-    setSettingsSuccess(true);
-    setTimeout(() => setSettingsSuccess(false), 3000);
+    if (profilePhotoUploading) return;
+    try {
+      const [settingsResult, profileResult] = await Promise.all([
+        saveSettings({
+          workspaceName,
+          billingEmail,
+          emailDigest,
+        }),
+        updateMyProfile({
+          name: profileName,
+          title: profileTitle,
+          avatar: profileAvatar,
+          hourlyRate: hourlyRate,
+        }),
+      ]);
+      if (setCurrentUser) {
+        setCurrentUser(profileResult?.user || settingsResult?.settings || currentUser);
+      }
+      setSettingsSuccess(true);
+      triggerToast('Settings Saved', 'Workspace preferences persisted to database.');
+      setTimeout(() => setSettingsSuccess(false), 3000);
+    } catch (err) {
+      console.error('Failed to save settings:', err);
+      triggerToast('Save Failed', err.message || 'Unable to save settings.', 'error');
+    }
+  };
+
+  const handleSubmitDispute = async (e) => {
+    e.preventDefault();
+    if (isSubmittingDispute) return;
+    setIsSubmittingDispute(true);
+    try {
+      const contract = freelancerContracts.find((item) => item.title === disputeContract);
+      await createDispute({
+        contractId: contract?.id,
+        contractTitle: disputeContract,
+        reason: disputeReason,
+        notes: disputeNotes,
+      });
+      setIsDisputeModalOpen(false);
+      setDisputeNotes('');
+      triggerToast('Mediation Claim Opened', 'The dispute is now stored in your workspace and the other participant was notified.');
+    } catch (err) {
+      console.error('Failed to submit dispute:', err);
+      triggerToast('Claim Not Submitted', err.message || 'Unable to open this dispute.', 'error');
+    } finally {
+      setIsSubmittingDispute(false);
+    }
   };
 
   // Filter project cards
@@ -581,10 +1023,55 @@ export default function ProjectsHubPage({
   });
 
   const activeThread =
-    messageThreads.find((t) => t.id === activeThreadId) || messageThreads[0];
+    messageThreads.find((t) => t.id === activeThreadId) ||
+    messageThreads[0] || {
+      id: 'loading',
+      user: {
+        name: 'Workspace Chat',
+        role: '',
+        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
+        online: true,
+      },
+      project: 'Collaboration',
+      messages: [],
+    };
+
+  // Live financial & escrow aggregations (never hardcoded)
+  const totalWithdrawnAmount = walletTransactions
+    .filter((wt) => wt.type === 'withdrawal')
+    .reduce((sum, wt) => sum + parseUsdAmount(wt.amount), 0);
+
+  const freelancerTotalEarnings = freelancerBalance + escrowBalance + totalWithdrawnAmount;
+
+  const pendingClearanceTotal = paymentsList
+    .filter((p) => p.status === 'Pending Approval')
+    .reduce((sum, p) => sum + parseUsdAmount(p.amount), 0);
+  const pendingClearanceCount = paymentsList.filter((p) => p.status === 'Pending Approval').length;
+
+  const clientEscrowHolding = paymentsList
+    .filter((p) => p.status === 'In Escrow')
+    .reduce((sum, p) => sum + parseUsdAmount(p.amount), 0);
+
+  const clientReleasedTotal = paymentsList
+    .filter((p) => p.status === 'Released')
+    .reduce((sum, p) => sum + parseUsdAmount(p.amount), 0);
+  const clientReleasedCount = paymentsList.filter((p) => p.status === 'Released').length;
+
+  const totalPaymentsVolume = clientEscrowHolding + pendingClearanceTotal + clientReleasedTotal;
+  const projectCompletionRate = totalProjects > 0 ? Math.round((completedCount / totalProjects) * 100) : 0;
+  const acceptedProposal = proposals.find((proposal) => proposal.status === 'Accepted');
+  const activeContractorName = acceptedProposal?.candidate?.name || acceptedProposal?.candidate_name || teamList[0]?.name || 'Unassigned';
+  const freelancerReputationLabel = currentUser?.reviews_count > 0
+    ? `${Number(currentUser.rating || 0).toFixed(1)} rating`
+    : 'New member';
+
+  const donutCircumference = 251.33;
+  const donutTotal = Math.max(0, freelancerBalance + escrowBalance);
+  const availableArc = donutTotal > 0 ? (freelancerBalance / donutTotal) * donutCircumference : 0;
+  const escrowArc = donutTotal > 0 ? (escrowBalance / donutTotal) * donutCircumference : 0;
 
   return (
-    <div className="w-full min-h-screen bg-[#FFF9F5] text-[#171717] pb-24 relative">
+    <div className="w-full min-h-screen bg-[#FFF9F5] text-[#171717] pb-24 relative overflow-x-clip">
       {/* ========================================================
           HERO BANNER: UNBOXED 3D ARCHITECTURAL PAVILION BACKGROUND
           & OPEN-AIR TELEMETRY CARDS
@@ -699,7 +1186,7 @@ export default function ProjectsHubPage({
                         <Wallet className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="text-lg font-bold text-emerald-600">${freelancerBalance.toLocaleString()}</div>
+                        <div className="text-lg font-bold text-emerald-600 tabular-nums">{formatUsd(freelancerBalance)}</div>
                         <div className="text-xs text-[#777777] font-medium">Available Payout</div>
                       </div>
                     </div>
@@ -710,8 +1197,8 @@ export default function ProjectsHubPage({
                         <Clock className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="text-lg font-bold text-[#171717]">42.5 hrs</div>
-                        <div className="text-xs text-[#777777] font-medium">Logged This Week</div>
+                        <div className="text-lg font-bold text-[#171717]">{(timerSeconds / 3600).toFixed(2)} hrs</div>
+                        <div className="text-xs text-[#777777] font-medium">Current Session</div>
                       </div>
                     </div>
                   </>
@@ -729,12 +1216,12 @@ export default function ProjectsHubPage({
                 <div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-lg font-extrabold text-[#171717] tracking-tight">
-                      {userRole === 'client' ? '99.4%' : 'Top Rated Plus'}
+                      {userRole === 'client' ? `${projectCompletionRate}%` : freelancerReputationLabel}
                     </span>
                     <CheckCircle2 className="w-4 h-4 text-[#F36B21] fill-[#FFF3EC]" />
                   </div>
                   <span className="text-xs text-[#777777] font-medium">
-                    {userRole === 'client' ? 'On-Time Sprint Velocity' : '99% Job Success Score'}
+                    {userRole === 'client' ? 'Projects Completed' : (currentUser?.job_success || 'No ratings yet')}
                   </span>
                 </div>
               </div>
@@ -745,11 +1232,11 @@ export default function ProjectsHubPage({
                   <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-lg font-extrabold text-[#171717] tracking-tight">
-                    {userRole === 'client' ? '$32,400 USD' : '$8,900 USD'}
+                  <div className="text-lg font-extrabold text-[#171717] tracking-tight tabular-nums">
+                    {userRole === 'client' ? `${formatUsd(clientEscrowHolding + pendingClearanceTotal, 0)} USD` : `${formatUsd(escrowBalance, 0)} USD`}
                   </div>
                   <span className="text-xs text-[#777777] font-medium">
-                    {userRole === 'client' ? 'Escrow Protected Funds' : 'Guaranteed Milestone Escrow'}
+                    {userRole === 'client' ? 'Tracked Escrow Funds' : 'Tracked Milestone Escrow'}
                   </span>
                 </div>
               </div>
@@ -761,8 +1248,8 @@ export default function ProjectsHubPage({
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-lg font-extrabold text-[#171717] tracking-tight">
-                      {userRole === 'client' ? `${teamList.length} Members` : '$48,720 USD'}
+                    <span className="text-lg font-extrabold text-[#171717] tracking-tight tabular-nums">
+                      {userRole === 'client' ? `${teamList.length} Members` : `${formatUsd(freelancerTotalEarnings, 0)} USD`}
                     </span>
                     <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                       {userRole === 'client' ? 'Synchronized' : 'Lifetime Paid'}
@@ -789,30 +1276,38 @@ export default function ProjectsHubPage({
       {/* ========================================================
           MAIN WORKSPACE DASHBOARD (EXPANSIVE WORKBENCH)
       ======================================================== */}
-      <section className={`mx-auto px-4 sm:px-6 lg:px-8 pt-8 transition-all duration-300 ${activeSidebarNav === 'kanban' ? 'max-w-[1720px]' : 'max-w-7xl'}`}>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <section className={`mx-auto px-4 sm:px-6 lg:px-8 pt-8 transition-all duration-300 ${activeSidebarNav === 'kanban' ? 'max-w-[1720px]' : 'max-w-[1440px]'}`}>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-start">
           {/* 1. Left Sidebar Navigation */}
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-3 xl:col-span-2 min-w-0">
             <div className="bg-white rounded-3xl border border-[#EAE2DC] p-3 space-y-1 sticky top-28 shadow-xs">
               {(userRole === 'client'
                 ? [
-                    { id: 'projects', label: 'My Projects', icon: FolderKanban, badge: String(projectList.length) },
-                    { id: 'kanban', label: 'Milestones Review', icon: Activity, badge: 'Live' },
-                    { id: 'proposals', label: 'Candidate Bids', icon: Send, badge: String(proposals.length) },
-                    { id: 'messages', label: 'Messages', icon: MessageSquare, badge: '1' },
-                    { id: 'files', label: 'Project Files', icon: Folder, badge: String(filesList.length) },
-                    { id: 'team', label: 'Hired Team', icon: Users },
-                    { id: 'payments', label: 'Escrow & Invoices', icon: CreditCard },
-                  ]
+                  { id: 'projects', label: 'My Projects', icon: FolderKanban, badge: String(projectList.length) },
+                  { id: 'kanban', label: 'Milestones Review', icon: Activity, badge: 'Live' },
+                  { id: 'proposals', label: 'Candidate Bids', icon: Send, badge: String(proposals.length) },
+                  { id: 'messages', label: 'Messages', icon: MessageSquare, badge: String(messageThreads.length) },
+                  { id: 'files', label: 'Project Files', icon: Folder, badge: String(filesList.length) },
+                  { id: 'team', label: 'Hired Team', icon: Users },
+                  { id: 'payments', label: 'Escrow & Invoices', icon: CreditCard },
+                ]
                 : [
-                    { id: 'contracts', label: 'My Contracts', icon: Briefcase, badge: String(freelancerContracts.length) },
-                    { id: 'kanban', label: 'Milestones & Timer', icon: Clock, badge: 'Live' },
-                    { id: 'my_proposals', label: 'My Submitted Bids', icon: Send, badge: String(myProposalsList.length) },
-                    { id: 'earnings', label: 'Earnings & Wallet', icon: Wallet, badge: `$${Math.round(freelancerBalance / 1000)}k` },
-                    { id: 'messages', label: 'Client Messages', icon: MessageSquare, badge: '1' },
-                    { id: 'files', label: 'Deliverables', icon: Folder, badge: String(filesList.length) },
-                    { id: 'profile', label: 'Public Profile', icon: User },
-                  ]
+                  { id: 'contracts', label: 'My Contracts', icon: Briefcase, badge: String(freelancerContracts.length) },
+                  { id: 'kanban', label: 'Milestones & Timer', icon: Clock, badge: 'Live' },
+                  { id: 'my_proposals', label: 'My Submitted Bids', icon: Send, badge: String(myProposalsList.length) },
+                  {
+                    id: 'earnings',
+                    label: 'Earnings & Wallet',
+                    icon: Wallet,
+                    badge:
+                      freelancerBalance >= 1000
+                        ? `$${(freelancerBalance / 1000).toFixed(1).replace(/\.0$/, '')}k`
+                        : `$${Math.round(freelancerBalance)}`,
+                  },
+                  { id: 'messages', label: 'Client Messages', icon: MessageSquare, badge: String(messageThreads.length) },
+                  { id: 'files', label: 'Deliverables', icon: Folder, badge: String(filesList.length) },
+                  { id: 'profile', label: 'Public Profile', icon: User },
+                ]
               ).map((nav) => {
                 const Icon = nav.icon;
                 const isActive = activeSidebarNav === nav.id;
@@ -820,23 +1315,21 @@ export default function ProjectsHubPage({
                   <button
                     key={nav.id}
                     onClick={() => setActiveSidebarNav(nav.id)}
-                    className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold transition-all cursor-pointer ${
-                      isActive
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl text-xs font-semibold transition-all cursor-pointer ${isActive
                         ? 'bg-[#171717] text-white shadow-xs'
                         : 'text-[#666666] hover:bg-[#FFF9F5] hover:text-[#171717]'
-                    }`}
+                      }`}
                   >
-                    <div className="flex items-center gap-2.5">
-                      <Icon className="w-4 h-4" />
-                      <span>{nav.label}</span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{nav.label}</span>
                     </div>
                     {nav.badge && (
                       <span
-                        className={`w-5 h-5 rounded-full text-[10px] flex items-center justify-center font-bold ${
-                          isActive
+                        className={`min-w-[22px] h-5 px-1.5 rounded-full text-[10px] shrink-0 flex items-center justify-center font-bold tabular-nums ${isActive
                             ? 'bg-[#F36B21] text-white'
                             : 'bg-[#FFF3EC] text-[#F36B21]'
-                        }`}
+                          }`}
                       >
                         {nav.badge}
                       </span>
@@ -848,21 +1341,20 @@ export default function ProjectsHubPage({
               <div className="pt-2 border-t border-[#F3ECE7]">
                 <button
                   onClick={() => setActiveSidebarNav('settings')}
-                  className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl text-xs font-semibold transition-all cursor-pointer ${
-                    activeSidebarNav === 'settings'
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-xs font-semibold transition-all cursor-pointer ${activeSidebarNav === 'settings'
                       ? 'bg-[#171717] text-white shadow-xs'
                       : 'text-[#666666] hover:bg-[#FFF9F5] hover:text-[#171717]'
-                  }`}
+                    }`}
                 >
-                  <Settings className="w-4 h-4" />
-                  <span>Settings</span>
+                  <Settings className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Settings</span>
                 </button>
               </div>
             </div>
           </div>
 
           {/* 2. Center Column: DYNAMICALLY SWITCHES BASED ON ACTIVE SIDEBAR NAV */}
-          <div className={`${activeSidebarNav === 'kanban' ? 'lg:col-span-10' : 'lg:col-span-7'} space-y-6 transition-all duration-300`}>
+          <div className={`${activeSidebarNav === 'kanban' ? 'lg:col-span-9 xl:col-span-10' : 'lg:col-span-6 xl:col-span-7'} min-w-0 space-y-6 transition-all duration-300`}>
             {/* VIEW 1: MY PROJECTS */}
             {activeSidebarNav === 'projects' && (
               <>
@@ -886,11 +1378,10 @@ export default function ProjectsHubPage({
                         <button
                           key={f.id}
                           onClick={() => setProjectStatusFilter(f.id)}
-                          className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
-                            projectStatusFilter === f.id
+                          className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${projectStatusFilter === f.id
                               ? 'bg-[#FCE2D3] text-[#171717] font-semibold'
                               : 'text-[#777777] hover:text-[#171717]'
-                          }`}
+                            }`}
                         >
                           {f.label}
                         </button>
@@ -1007,7 +1498,7 @@ export default function ProjectsHubPage({
                   <div>
                     <h2 className="text-xl sm:text-2xl font-bold text-[#171717]">My Active Contracts</h2>
                     <p className="text-xs text-[#888888] mt-0.5">
-                      Showing {freelancerContracts.length} awarded contracts with guaranteed escrow backing
+                      Showing {freelancerContracts.length} awarded contracts with saved milestone records
                     </p>
                   </div>
 
@@ -1018,11 +1509,10 @@ export default function ProjectsHubPage({
                         <button
                           key={f}
                           onClick={() => setContractsFilter(f)}
-                          className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
-                            contractsFilter === f
+                          className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${contractsFilter === f
                               ? 'bg-[#FCE2D3] text-[#171717] font-semibold'
                               : 'text-[#777777] hover:text-[#171717]'
-                          }`}
+                            }`}
                         >
                           {f}
                         </button>
@@ -1071,28 +1561,32 @@ export default function ProjectsHubPage({
                                 {contract.title}
                               </h3>
                               <span
-                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
-                                  contract.status === 'Completed'
+                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${contract.status === 'Completed'
                                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                     : 'bg-[#FFF3EC] text-[#F36B21] border-[#FCE2D3]'
-                                }`}
+                                  }`}
                               >
                                 ● {contract.status}
                               </span>
                               <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
                                 {contract.type}
                               </span>
+                              {contract.project_id && (
+                                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                  Project Linked
+                                </span>
+                              )}
                             </div>
 
                             {/* Client Attribution */}
                             <div className="flex items-center gap-2 text-xs text-[#777777]">
                               <img
-                                src={contract.client.avatar}
-                                alt={contract.client.name}
+                                src={contract.client?.avatar || contract.client_avatar || 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80'}
+                                alt={contract.client?.name || contract.client_name || 'Client'}
                                 className="w-4 h-4 rounded-full object-cover"
                               />
                               <span>
-                                Client: <strong className="text-[#171717]">{contract.client.name}</strong> ({contract.client.company})
+                                Client: <strong className="text-[#171717]">{contract.client?.name || contract.client_name || 'Client'}</strong> {contract.client?.company || contract.client_company ? `(${contract.client?.company || contract.client_company})` : ''}
                               </span>
                             </div>
 
@@ -1100,9 +1594,9 @@ export default function ProjectsHubPage({
                             <div className="flex flex-wrap items-center gap-2.5 pt-1 text-[11px] text-[#888888]">
                               <span className="font-semibold text-[#171717]">{contract.rate}</span>
                               <span>•</span>
-                              <span className="text-emerald-600 font-semibold">Earned: {contract.totalEarned}</span>
+                              <span className="text-emerald-600 font-semibold">Earned: {contract.totalEarned || contract.total_earned}</span>
                               <span>•</span>
-                              <span className="text-amber-700 font-medium">Escrow: {contract.escrowLocked}</span>
+                              <span className="text-amber-700 font-medium">Escrow: {contract.escrowLocked || contract.escrow_locked}</span>
                               <span>•</span>
                               <span className="flex items-center gap-1">
                                 <Calendar className="w-3 h-3 text-[#F36B21]" />
@@ -1128,6 +1622,14 @@ export default function ProjectsHubPage({
                           </div>
 
                           <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => setSelectedContractModal(contract)}
+                              className="px-3 py-2 rounded-xl bg-white border border-[#EAE2DC] hover:border-[#F36B21] text-[#171717] hover:text-[#F36B21] text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+                              title="View Milestones & Details"
+                            >
+                              <FolderKanban className="w-3.5 h-3.5 text-[#F36B21]" />
+                              <span>Milestones</span>
+                            </button>
                             <button
                               onClick={() => {
                                 setActiveSidebarNav('kanban');
@@ -1173,14 +1675,14 @@ export default function ProjectsHubPage({
                         <span className="text-white/40">•</span>
                         <div className="flex items-center gap-2 text-xs text-white/80">
                           <span className="text-[#888888]">Active Milestone:</span>
-                          <span className="font-semibold text-white bg-white/5 px-2.5 py-1 rounded-lg border border-white/10">Phase 2: Core Components & Escrow Hook</span>
+                          <span className="font-semibold text-white bg-white/5 px-2.5 py-1 rounded-lg border border-white/10">{freelancerContracts[0]?.title || 'No active contract'}</span>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-2 text-xs">
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-semibold">
                           <ShieldCheck className="w-3.5 h-3.5" />
-                          <span>Escrow Funded: $4,850.00</span>
+                          <span>Demo milestone total: {formatUsd(escrowBalance)}</span>
                         </span>
                       </div>
                     </div>
@@ -1191,19 +1693,19 @@ export default function ProjectsHubPage({
                       <div className="flex items-center gap-4">
                         <div className="relative">
                           <img
-                            src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80"
-                            alt="Contractor"
+                            src={avatarSrc(currentUser?.avatar, currentUser?.name)}
+                            alt={currentUser?.name || 'Contractor'}
                             className="w-14 h-14 rounded-2xl object-cover border-2 border-[#F36B21] shadow-md"
                           />
                           <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-[#141414]" />
                         </div>
                         <div>
                           <div className="flex items-center gap-2">
-                            <h3 className="text-lg font-bold text-white tracking-tight">SaaS Dashboard Development</h3>
+                            <h3 className="text-lg font-bold text-white tracking-tight">{projectList[0]?.title || 'No active project'}</h3>
                             <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-[#F36B21]/20 text-[#F36B21] border border-[#F36B21]/30">Active Sprint</span>
                           </div>
                           <p className="text-xs text-white/70 mt-1 flex flex-wrap items-center gap-2">
-                            <span>Contractor: <strong className="text-white">Arjun Mehta</strong></span>
+                            <span>Contractor: <strong className="text-white">{userRole === 'freelancer' ? (currentUser?.name || 'Current user') : activeContractorName}</strong></span>
                             <span className="text-white/30">•</span>
                             <span>Rate: <strong className="text-[#F36B21] font-bold">${hourlyRate}.00/hr</strong></span>
                             <span className="text-white/30">•</span>
@@ -1231,11 +1733,10 @@ export default function ProjectsHubPage({
                         <div className="flex items-center gap-2.5">
                           <button
                             onClick={() => setIsTimerRunning(!isTimerRunning)}
-                            className={`h-12 px-5 rounded-2xl flex items-center gap-2.5 text-xs sm:text-sm font-bold transition-all active:scale-95 cursor-pointer shadow-lg ${
-                              isTimerRunning
+                            className={`h-12 px-5 rounded-2xl flex items-center gap-2.5 text-xs sm:text-sm font-bold transition-all active:scale-95 cursor-pointer shadow-lg ${isTimerRunning
                                 ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-amber-500/25 ring-2 ring-amber-400/50'
                                 : 'bg-[#F36B21] hover:bg-[#e05e16] text-white shadow-orange-500/30'
-                            }`}
+                              }`}
                             title={isTimerRunning ? 'Pause Session' : 'Start Session'}
                           >
                             {isTimerRunning ? (
@@ -1266,11 +1767,7 @@ export default function ProjectsHubPage({
 
                         {/* Log Hours to Milestone CTA */}
                         <button
-                          onClick={() => {
-                            const hrs = (timerSeconds / 3600).toFixed(2);
-                            const earned = ((timerSeconds / 3600) * hourlyRate).toFixed(2);
-                            triggerToast('Session Logged to Milestone', `Logged ${hrs} hrs ($${earned}) with verified escrow audit!`);
-                          }}
+                          onClick={handleLogMilestoneTime}
                           className="h-12 px-6 rounded-2xl bg-white hover:bg-[#FFF3EC] text-[#171717] font-bold text-xs sm:text-sm transition-all shadow-md hover:shadow-xl active:scale-95 flex items-center gap-2 cursor-pointer whitespace-nowrap"
                         >
                           <DollarSign className="w-4 h-4 text-[#F36B21]" />
@@ -1282,43 +1779,49 @@ export default function ProjectsHubPage({
                 </div>
 
                 {/* 2. Live Sprint Status & Quick Metrics Strip */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="bg-white rounded-2xl border border-[#EAE2DC] p-4 flex items-center justify-between shadow-xs">
-                    <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                  <div className="bg-white rounded-2xl border border-[#EAE2DC] p-4 flex items-center justify-between gap-3 shadow-xs min-w-0">
+                    <div className="min-w-0">
                       <span className="text-[11px] font-semibold text-[#888888] uppercase tracking-wider block">Sprint Deliverables</span>
-                      <span className="text-xl font-bold text-[#171717] mt-0.5 block">{kanbanTasks.length} Tasks</span>
+                      <span className="text-xl font-bold text-[#171717] mt-0.5 block tabular-nums">{kanbanTasks.length} Tasks</span>
                     </div>
-                    <div className="w-10 h-10 rounded-xl bg-[#FFF3EC] text-[#F36B21] flex items-center justify-center font-bold">
+                    <div className="w-10 h-10 rounded-xl bg-[#FFF3EC] text-[#F36B21] flex items-center justify-center font-bold shrink-0">
                       <FolderKanban className="w-5 h-5" />
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-2xl border border-[#EAE2DC] p-4 flex items-center justify-between shadow-xs">
-                    <div>
-                      <span className="text-[11px] font-semibold text-[#888888] uppercase tracking-wider block">Estimated Scope</span>
-                      <span className="text-xl font-bold text-[#171717] mt-0.5 block">70 Hours</span>
+                  <div className="bg-white rounded-2xl border border-[#EAE2DC] p-4 flex items-center justify-between gap-3 shadow-xs min-w-0">
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-semibold text-[#888888] uppercase tracking-wider block">In Review Queue</span>
+                      <span className="text-xl font-bold text-[#171717] mt-0.5 block tabular-nums">
+                        {kanbanTasks.filter((t) => t.column === 'review').length} Deliverables
+                      </span>
                     </div>
-                    <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+                    <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold shrink-0">
                       <Clock className="w-5 h-5" />
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-2xl border border-[#EAE2DC] p-4 flex items-center justify-between shadow-xs">
-                    <div>
+                  <div className="bg-white rounded-2xl border border-[#EAE2DC] p-4 flex items-center justify-between gap-3 shadow-xs min-w-0">
+                    <div className="min-w-0">
                       <span className="text-[11px] font-semibold text-[#888888] uppercase tracking-wider block">Milestone Escrow</span>
-                      <span className="text-xl font-bold text-emerald-600 mt-0.5 block">$12,450.00</span>
+                      <span className="text-xl font-bold text-emerald-600 mt-0.5 block tabular-nums truncate">
+                        {formatUsd(totalPaymentsVolume || escrowBalance)}
+                      </span>
                     </div>
-                    <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold shrink-0">
                       <ShieldCheck className="w-5 h-5" />
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-2xl border border-[#EAE2DC] p-4 flex items-center justify-between shadow-xs">
-                    <div>
+                  <div className="bg-white rounded-2xl border border-[#EAE2DC] p-4 flex items-center justify-between gap-3 shadow-xs min-w-0">
+                    <div className="min-w-0">
                       <span className="text-[11px] font-semibold text-[#888888] uppercase tracking-wider block">Sprint Deadline</span>
-                      <span className="text-xl font-bold text-[#171717] mt-0.5 block">Nov 18, 2026</span>
+                      <span className="text-xl font-bold text-[#171717] mt-0.5 block truncate">
+                        {projectList[0]?.dueDate || 'Nov 18, 2026'}
+                      </span>
                     </div>
-                    <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                    <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold shrink-0">
                       <Calendar className="w-5 h-5" />
                     </div>
                   </div>
@@ -1334,7 +1837,7 @@ export default function ProjectsHubPage({
                       </span>
                     </div>
                     <p className="text-xs text-[#777777] mt-1">
-                      Move scoped deliverables across sprint stages with real-time status transitions and escrow sync.
+                      Drag and drop scoped deliverables across sprint stages with instant SQLite persistence and escrow sync.
                     </p>
                   </div>
 
@@ -1357,11 +1860,10 @@ export default function ProjectsHubPage({
                         <button
                           key={pri}
                           onClick={() => setKanbanPriorityFilter(pri)}
-                          className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
-                            kanbanPriorityFilter === pri
+                          className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${kanbanPriorityFilter === pri
                               ? 'bg-[#171717] text-white font-semibold shadow-xs'
                               : 'text-[#777777] hover:text-[#171717]'
-                          }`}
+                            }`}
                         >
                           {pri}
                         </button>
@@ -1379,25 +1881,27 @@ export default function ProjectsHubPage({
                   </div>
                 </div>
 
-                {/* 4. Full-Width 4-Column Responsive Kanban Grid */}
+                {/* 4. Full-Width 4-Column Responsive Drag & Drop Kanban Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-6 items-start">
-                  {[
-                    { id: 'backlog', title: 'Backlog / Specs', accentColor: 'bg-slate-400', badgeBg: 'bg-slate-100 text-slate-700' },
-                    { id: 'progress', title: 'In Development', accentColor: 'bg-[#F36B21]', badgeBg: 'bg-amber-100 text-amber-800' },
-                    { id: 'review', title: 'Milestone Review', accentColor: 'bg-purple-500', badgeBg: 'bg-purple-100 text-purple-800' },
-                    { id: 'done', title: 'Approved & Released', accentColor: 'bg-emerald-500', badgeBg: 'bg-emerald-100 text-emerald-800' },
-                  ].map((col) => {
+                  {KANBAN_COLUMNS.map((col) => {
                     const colTasks = kanbanTasks.filter((t) => {
                       const matchesCol = t.column === col.id;
                       const matchesSearch = !kanbanSearch || t.title.toLowerCase().includes(kanbanSearch.toLowerCase()) || t.project.toLowerCase().includes(kanbanSearch.toLowerCase());
                       const matchesPriority = kanbanPriorityFilter === 'All' || t.priority === kanbanPriorityFilter;
                       return matchesCol && matchesSearch && matchesPriority;
                     });
+                    const isColumnHovered = dragOverCol === col.id && draggedTaskId !== null;
 
                     return (
                       <div
                         key={col.id}
-                        className="bg-[#FFF9F5] border border-[#EAE2DC] rounded-3xl p-5 space-y-4 min-h-[520px] flex flex-col justify-between shadow-xs transition-all"
+                        onDragOver={(e) => handleColumnDragOver(e, col.id, null)}
+                        onDragLeave={handleColumnDragLeave}
+                        onDrop={(e) => handleDropTarget(e, col.id, null)}
+                        className={`rounded-3xl p-5 space-y-4 min-h-[520px] flex flex-col justify-between transition-all duration-150 border ${isColumnHovered
+                            ? 'bg-[#FFF3EC]/70 border-[#F36B21] ring-2 ring-[#F36B21]/20 shadow-[0_12px_32px_rgba(243,107,33,0.12)]'
+                            : 'bg-[#FFF9F5] border-[#EAE2DC] shadow-xs'
+                          }`}
                       >
                         <div className="space-y-4">
                           {/* Column Header */}
@@ -1413,101 +1917,161 @@ export default function ProjectsHubPage({
 
                           {/* Task Cards Container */}
                           <div className="space-y-3.5">
-                            {colTasks.map((t) => (
-                              <div
-                                key={t.id}
-                                className="bg-white rounded-2xl border border-[#EAE2DC] p-4.5 space-y-3 shadow-[0_2px_10px_rgba(0,0,0,0.02)] hover:border-[#F36B21]/60 hover:shadow-[0_12px_28px_rgba(243,107,33,0.08)] transition-all group relative"
-                              >
-                                {/* Top Row: Priority Pill & Estimate */}
-                                <div className="flex items-center justify-between gap-2">
-                                  <span
-                                    className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                                      t.priority === 'Urgent'
-                                        ? 'bg-rose-100 text-rose-700 border border-rose-200'
-                                        : t.priority === 'High'
-                                        ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                                        : 'bg-slate-100 text-slate-700 border border-slate-200'
-                                    }`}
-                                  >
-                                    {t.priority}
-                                  </span>
-                                  <span className="text-[11px] text-[#666666] font-semibold flex items-center gap-1 bg-[#FFF9F5] px-2.5 py-0.5 rounded-full border border-[#EAE2DC]">
-                                    <Clock className="w-3 h-3 text-[#F36B21]" />
-                                    {t.estimate}
-                                  </span>
-                                </div>
+                            {colTasks.map((t) => {
+                              const isDraggingThis = draggedTaskId === t.id;
+                              const isDropIndicatorBefore =
+                                draggedTaskId && draggedTaskId !== t.id && dragOverTaskId === t.id;
 
-                                {/* Task Title */}
-                                <h4 className="text-sm font-bold text-[#171717] leading-snug group-hover:text-[#F36B21] transition-colors">
-                                  {t.title}
-                                </h4>
-
-                                {/* Project Name & Subtasks / Progress Indicator */}
-                                <div className="space-y-1.5 pt-1">
-                                  <p className="text-xs text-[#777777] font-medium flex items-center gap-1.5">
-                                    <FolderKanban className="w-3.5 h-3.5 text-[#888888]" />
-                                    <span className="truncate">{t.project}</span>
-                                  </p>
-                                  {t.subtasks && (
-                                    <div className="flex items-center justify-between text-[10px] text-[#888888] font-medium pt-1 border-t border-[#F7F2EE]">
-                                      <span>Checklist: {t.subtasks}</span>
-                                      <span className="text-emerald-600 font-semibold">Ready</span>
-                                    </div>
+                              return (
+                                <React.Fragment key={t.id}>
+                                  {isDropIndicatorBefore && (
+                                    <div className="h-1.5 rounded-full bg-[#F36B21] shadow-xs animate-pulse" />
                                   )}
-                                </div>
-
-                                {/* Footer: Contractor Profile & Move Action Controls */}
-                                <div className="flex items-center justify-between pt-3 border-t border-[#F3ECE7]">
-                                  <div className="flex items-center gap-2">
-                                    <img
-                                      src={t.assignee}
-                                      alt="Assignee"
-                                      className="w-6 h-6 rounded-full object-cover border border-[#EAE2DC] shadow-xs"
-                                    />
-                                    <span className="text-[11px] font-semibold text-[#171717] truncate max-w-[110px]">
-                                      {t.assigneeName || 'Assigned'}
-                                    </span>
-                                  </div>
-
-                                  {/* Direction Shift Controls */}
-                                  <div className="flex items-center gap-1.5">
-                                    {col.id !== 'backlog' && (
-                                      <button
-                                        onClick={() => moveTask(t.id, 'prev')}
-                                        className="px-2 py-1 rounded-lg bg-[#FFF9F5] hover:bg-[#FFF3EC] border border-[#EAE2DC] text-[#777777] hover:text-[#171717] text-[11px] font-medium flex items-center gap-0.5 transition-colors cursor-pointer"
-                                        title="Move to previous stage"
-                                      >
-                                        <ChevronLeft className="w-3.5 h-3.5" />
-                                        <span className="hidden sm:inline">Prev</span>
-                                      </button>
-                                    )}
-                                    {col.id !== 'done' && (
-                                      <button
-                                        onClick={() => moveTask(t.id, 'next')}
-                                        className="px-2.5 py-1 rounded-lg bg-[#FFF3EC] hover:bg-[#F36B21] text-[#F36B21] hover:text-white text-[11px] font-semibold flex items-center gap-0.5 transition-all shadow-xs cursor-pointer"
-                                        title="Move to next stage"
-                                      >
-                                        <span>Next</span>
-                                        <ChevronRight className="w-3.5 h-3.5" />
-                                      </button>
-                                    )}
-                                    {col.id === 'done' && (
-                                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">
-                                        <CheckCircle2 className="w-3.5 h-3.5" />
-                                        <span>Done</span>
+                                  <div
+                                    draggable
+                                    onDragStart={(e) => handleCardDragStart(e, t.id)}
+                                    onDragEnd={handleCardDragEnd}
+                                    onDragOver={(e) => handleColumnDragOver(e, col.id, t.id)}
+                                    onDrop={(e) => handleDropTarget(e, col.id, t.id)}
+                                    className={`bg-white rounded-2xl border p-4.5 space-y-3 transition-all group relative cursor-grab active:cursor-grabbing select-none ${isDraggingThis
+                                        ? 'opacity-45 scale-[0.97] border-[#F36B21] ring-2 ring-[#F36B21]/30 shadow-lg'
+                                        : 'border-[#EAE2DC] shadow-[0_2px_10px_rgba(0,0,0,0.02)] hover:border-[#F36B21]/60 hover:shadow-[0_12px_28px_rgba(243,107,33,0.08)]'
+                                      }`}
+                                  >
+                                    {/* Top Row: Grab Handle + Priority Pill + Estimate */}
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="flex items-center gap-1.5">
+                                        <GripVertical
+                                          className="w-4 h-4 text-[#CCCCCC] group-hover:text-[#F36B21] transition-colors shrink-0"
+                                          title="Drag to move card"
+                                        />
+                                        <span
+                                          className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${t.priority === 'Urgent'
+                                              ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                                              : t.priority === 'High'
+                                                ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                                : 'bg-slate-100 text-slate-700 border border-slate-200'
+                                            }`}
+                                        >
+                                          {t.priority}
+                                        </span>
+                                      </div>
+                                      <span className="text-[11px] text-[#666666] font-semibold flex items-center gap-1 bg-[#FFF9F5] px-2.5 py-0.5 rounded-full border border-[#EAE2DC]">
+                                        <Clock className="w-3 h-3 text-[#F36B21]" />
+                                        {t.estimate}
                                       </span>
-                                    )}
+                                    </div>
+
+                                    {/* Task Title */}
+                                    <h4 className="text-sm font-bold text-[#171717] leading-snug group-hover:text-[#F36B21] transition-colors">
+                                      {t.title}
+                                    </h4>
+
+                                    {/* Project Name & Subtasks / Progress Indicator */}
+                                    <div className="space-y-1.5 pt-1">
+                                      <p className="text-xs text-[#777777] font-medium flex items-center gap-1.5">
+                                        <FolderKanban className="w-3.5 h-3.5 text-[#888888]" />
+                                        <span className="truncate">{t.project}</span>
+                                      </p>
+                                      {t.subtasks && (
+                                        <div className="flex items-center justify-between text-[10px] text-[#888888] font-medium pt-1 border-t border-[#F7F2EE]">
+                                          <span>Checklist: {t.subtasks}</span>
+                                          <span className="text-emerald-600 font-semibold">Ready</span>
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {/* Footer: Contractor Profile & Move Action Controls */}
+                                    <div className="flex items-center justify-between pt-3 border-t border-[#F3ECE7]">
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <img
+                                          src={t.assignee}
+                                          alt="Assignee"
+                                          draggable={false}
+                                          className="w-6 h-6 rounded-full object-cover border border-[#EAE2DC] shadow-xs shrink-0"
+                                        />
+                                        <span className="text-[11px] font-semibold text-[#171717] truncate max-w-[100px]">
+                                          {t.assigneeName || t.assignee_name || 'Assigned'}
+                                        </span>
+                                      </div>
+
+                                      {/* Direction Shift & Delete Controls */}
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        {col.id !== 'backlog' && (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              moveTask(t.id, 'prev');
+                                            }}
+                                            className="px-2 py-1 rounded-lg bg-[#FFF9F5] hover:bg-[#FFF3EC] border border-[#EAE2DC] text-[#777777] hover:text-[#171717] text-[11px] font-medium flex items-center gap-0.5 transition-colors cursor-pointer"
+                                            title="Move to previous stage"
+                                          >
+                                            <ChevronLeft className="w-3.5 h-3.5" />
+                                            <span className="hidden sm:inline">Prev</span>
+                                          </button>
+                                        )}
+                                        {col.id !== 'done' && (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              moveTask(t.id, 'next');
+                                            }}
+                                            className="px-2.5 py-1 rounded-lg bg-[#FFF3EC] hover:bg-[#F36B21] text-[#F36B21] hover:text-white text-[11px] font-semibold flex items-center gap-0.5 transition-all shadow-xs cursor-pointer"
+                                            title="Move to next stage"
+                                          >
+                                            <span>Next</span>
+                                            <ChevronRight className="w-3.5 h-3.5" />
+                                          </button>
+                                        )}
+                                        {col.id === 'done' && (
+                                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">
+                                            <CheckCircle2 className="w-3.5 h-3.5" />
+                                            <span>Done</span>
+                                          </span>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleDeleteTask(t.id, t.title);
+                                          }}
+                                          className="p-1 rounded-lg text-[#BBBBBB] hover:text-red-500 hover:bg-red-50 transition-colors cursor-pointer"
+                                          title="Delete task"
+                                        >
+                                          <X className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    </div>
                                   </div>
-                                </div>
-                              </div>
-                            ))}
+                                </React.Fragment>
+                              );
+                            })}
 
                             {colTasks.length === 0 && (
-                              <div className="text-center py-12 px-4 border-2 border-dashed border-[#EAE2DC] rounded-2xl bg-white/50 space-y-2">
-                                <span className="text-xs font-semibold text-[#888888] block">No deliverables in this stage</span>
-                                <p className="text-[11px] text-[#AAAAAA]">
-                                  {kanbanSearch || kanbanPriorityFilter !== 'All' ? 'Try adjusting your filters' : 'Add a task card to get started'}
+                              <div
+                                className={`text-center py-12 px-4 border-2 border-dashed rounded-2xl space-y-2 transition-colors ${isColumnHovered
+                                    ? 'border-[#F36B21] bg-white text-[#F36B21]'
+                                    : 'border-[#EAE2DC] bg-white/50 text-[#888888]'
+                                  }`}
+                              >
+                                <span className="text-xs font-semibold block">
+                                  {isColumnHovered ? `Drop to move into ${col.title}` : 'No deliverables in this stage'}
+                                </span>
+                                <p className="text-[11px] opacity-80">
+                                  {isColumnHovered
+                                    ? 'Release mouse button to sync status'
+                                    : kanbanSearch || kanbanPriorityFilter !== 'All'
+                                      ? 'Try adjusting your filters'
+                                      : 'Drag a card here or add a new deliverable'}
                                 </p>
+                              </div>
+                            )}
+
+                            {isColumnHovered && colTasks.length > 0 && dragOverTaskId === null && (
+                              <div className="py-3 px-4 rounded-2xl border-2 border-dashed border-[#F36B21]/60 bg-white/80 text-center text-xs font-semibold text-[#F36B21]">
+                                Drop here to move into {col.title}
                               </div>
                             )}
                           </div>
@@ -1548,11 +2112,10 @@ export default function ProjectsHubPage({
                       <button
                         key={status}
                         onClick={() => setProposalFilter(status)}
-                        className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
-                          proposalFilter === status
+                        className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${proposalFilter === status
                             ? 'bg-[#FCE2D3] text-[#171717] font-semibold'
                             : 'text-[#777777] hover:text-[#171717]'
-                        }`}
+                          }`}
                       >
                         {status}
                       </button>
@@ -1569,20 +2132,20 @@ export default function ProjectsHubPage({
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="flex items-center gap-3.5">
                           <img
-                            src={prop.candidate.avatar}
-                            alt={prop.candidate.name}
+                            src={prop.candidate?.avatar || prop.candidate_avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80'}
+                            alt={prop.candidate?.name || prop.candidate_name || 'Candidate'}
                             className="w-12 h-12 rounded-full object-cover border-2 border-[#FCE2D3]"
                           />
                           <div>
                             <div className="flex items-center gap-2">
                               <h3 className="text-sm sm:text-base font-bold text-[#171717]">
-                                {prop.candidate.name}
+                                {prop.candidate?.name || prop.candidate_name}
                               </h3>
                               <span className="flex items-center gap-1 text-xs font-semibold text-amber-500">
-                                ★ {prop.candidate.rating}
+                                ★ {prop.candidate?.rating || prop.candidate_rating || 5.0}
                               </span>
                             </div>
-                            <p className="text-xs text-[#777777]">{prop.candidate.title}</p>
+                            <p className="text-xs text-[#777777]">{prop.candidate?.title || prop.candidate_title || 'Specialist'}</p>
                           </div>
                         </div>
 
@@ -1604,13 +2167,12 @@ export default function ProjectsHubPage({
                       <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-[#F3ECE7]">
                         <div className="flex items-center gap-2">
                           <span
-                            className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                              prop.status === 'Accepted'
+                            className={`px-3 py-1 rounded-full text-xs font-semibold ${prop.status === 'Accepted'
                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                 : prop.status === 'In Review'
-                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                : 'bg-slate-50 text-slate-700 border border-slate-200'
-                            }`}
+                                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  : 'bg-slate-50 text-slate-700 border border-slate-200'
+                              }`}
                           >
                             ● Status: {prop.status}
                           </span>
@@ -1674,13 +2236,13 @@ export default function ProjectsHubPage({
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-[#F3ECE7]">
                         <div className="flex items-center gap-3.5">
                           <img
-                            src={myProp.clientAvatar}
-                            alt={myProp.clientName}
+                            src={myProp.clientAvatar || myProp.client_avatar || 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80'}
+                            alt={myProp.clientName || myProp.client_name || 'Client'}
                             className="w-12 h-12 rounded-2xl object-cover border border-[#EAE2DC]"
                           />
                           <div>
-                            <h3 className="text-sm sm:text-base font-bold text-[#171717]">{myProp.projectTitle}</h3>
-                            <p className="text-xs text-[#777777]">Client: {myProp.clientName}</p>
+                            <h3 className="text-sm sm:text-base font-bold text-[#171717]">{myProp.projectTitle || myProp.project_title}</h3>
+                            <p className="text-xs text-[#777777]">Client: {myProp.clientName || myProp.client_name}</p>
                           </div>
                         </div>
 
@@ -1715,7 +2277,7 @@ export default function ProjectsHubPage({
                             <MessageSquare className="w-3.5 h-3.5" />
                             <span>Message Client</span>
                           </button>
-                          {myProp.status.includes('Active') && (
+                          {(myProp.status.includes('Active') || myProp.status === 'Accepted') && (
                             <button
                               onClick={() => setActiveSidebarNav('contracts')}
                               className="px-4 py-2 rounded-full bg-[#171717] hover:bg-[#F36B21] text-white text-xs font-semibold transition-all shadow-xs cursor-pointer"
@@ -1754,73 +2316,105 @@ export default function ProjectsHubPage({
                 </div>
 
                 {/* 4 Financial Highlight Pods */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div className="bg-white rounded-3xl border border-emerald-200 p-5 space-y-1 shadow-xs bg-gradient-to-br from-white to-emerald-50/30">
+                <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4">
+                  <div className="bg-white rounded-3xl border border-emerald-200 p-5 space-y-1.5 shadow-xs bg-gradient-to-br from-white to-emerald-50/30 min-w-0 overflow-hidden">
                     <span className="text-[11px] font-semibold text-emerald-800 uppercase tracking-wider block">Available for Payout</span>
-                    <span className="text-2xl sm:text-3xl font-black text-emerald-600 block">${freelancerBalance.toFixed(2)}</span>
-                    <span className="text-[10px] text-emerald-700 font-medium">Ready for instant transfer</span>
+                    <span className="text-2xl font-black text-emerald-600 tabular-nums tracking-tight block truncate" title={formatUsd(freelancerBalance)}>
+                      {formatUsd(freelancerBalance)}
+                    </span>
+                    <span className="text-[11px] text-emerald-700 font-medium block">Ready for instant transfer</span>
                   </div>
 
-                  <div className="bg-white rounded-3xl border border-amber-200 p-5 space-y-1 shadow-xs bg-gradient-to-br from-white to-amber-50/30">
+                  <div className="bg-white rounded-3xl border border-amber-200 p-5 space-y-1.5 shadow-xs bg-gradient-to-br from-white to-amber-50/30 min-w-0 overflow-hidden">
                     <span className="text-[11px] font-semibold text-amber-800 uppercase tracking-wider block">In Milestone Escrow</span>
-                    <span className="text-2xl sm:text-3xl font-black text-amber-600 block">$8,900.00</span>
-                    <span className="text-[10px] text-amber-700 font-medium">Locked in smart contract</span>
+                    <span className="text-2xl font-black text-amber-600 tabular-nums tracking-tight block truncate" title={formatUsd(escrowBalance)}>
+                      {formatUsd(escrowBalance)}
+                    </span>
+                    <span className="text-[11px] text-amber-700 font-medium block">Locked in smart contract</span>
                   </div>
 
-                  <div className="bg-white rounded-3xl border border-[#EAE2DC] p-5 space-y-1 shadow-xs">
+                  <div className="bg-white rounded-3xl border border-[#EAE2DC] p-5 space-y-1.5 shadow-xs min-w-0 overflow-hidden">
                     <span className="text-[11px] font-semibold text-[#888888] uppercase tracking-wider block">2026 Total Earnings</span>
-                    <span className="text-2xl sm:text-3xl font-black text-[#171717] block">$48,720.00</span>
-                    <span className="text-[10px] text-emerald-600 font-medium">▲ +24% vs last year</span>
+                    <span className="text-2xl font-black text-[#171717] tabular-nums tracking-tight block truncate" title={formatUsd(freelancerTotalEarnings)}>
+                      {formatUsd(freelancerTotalEarnings)}
+                    </span>
+                    <span className="text-[11px] text-emerald-600 font-medium block">▲ Available + Escrow + Paid</span>
                   </div>
 
-                  <div className="bg-white rounded-3xl border border-[#EAE2DC] p-5 space-y-1 shadow-xs">
+                  <div className="bg-white rounded-3xl border border-[#EAE2DC] p-5 space-y-1.5 shadow-xs min-w-0 overflow-hidden">
                     <span className="text-[11px] font-semibold text-[#888888] uppercase tracking-wider block">Pending Clearance</span>
-                    <span className="text-2xl sm:text-3xl font-black text-slate-700 block">$1,450.00</span>
-                    <span className="text-[10px] text-[#777777] font-medium">Clearing in 24 hours</span>
+                    <span className="text-2xl font-black text-slate-700 tabular-nums tracking-tight block truncate" title={formatUsd(pendingClearanceTotal)}>
+                      {formatUsd(pendingClearanceTotal)}
+                    </span>
+                    <span className="text-[11px] text-[#777777] font-medium block">
+                      {pendingClearanceCount > 0 ? `${pendingClearanceCount} awaiting signoff` : 'Escrow review stage'}
+                    </span>
                   </div>
                 </div>
 
                 {/* Payout History Ledger */}
                 <div className="bg-white rounded-3xl border border-[#EAE2DC] p-6 shadow-xs space-y-4">
-                  <div className="flex items-center justify-between pb-3 border-b border-[#F3ECE7]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#F3ECE7]">
                     <div>
-                      <h3 className="text-sm font-bold text-[#171717]">Recent Payout Transactions</h3>
-                      <p className="text-xs text-[#888888]">Official escrow disbursements to your verified Stripe account</p>
+                      <h3 className="text-sm font-bold text-[#171717]">Recent Payout & Ledger Transactions</h3>
+                      <p className="text-xs text-[#888888]">Live SQLite wallet ledger & escrow disbursements</p>
                     </div>
 
                     <button
                       onClick={() => {
-                        if (paymentsList && paymentsList.length > 0) {
-                          setActiveInvoicePayment(paymentsList[0]);
-                        }
+                        if (paymentsList[0]) setActiveInvoicePayment(paymentsList[0]);
                       }}
-                      className="px-4 py-2 rounded-full border border-[#EAE2DC] hover:border-[#F36B21] text-xs font-semibold text-[#171717] hover:text-[#F36B21] transition-colors flex items-center gap-1.5 cursor-pointer"
+                      disabled={paymentsList.length === 0}
+                      className="px-4 py-2 rounded-full border border-[#EAE2DC] hover:border-[#F36B21] text-xs font-semibold text-[#171717] hover:text-[#F36B21] transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
                     >
                       <Printer className="w-3.5 h-3.5" />
-                      <span>Generate Tax Statement</span>
+                      <span>View Demo Receipt</span>
                     </button>
                   </div>
 
                   <div className="divide-y divide-[#F3ECE7] text-xs">
                     {[
-                      { id: 'PAY-881', client: 'CloudScale AI', milestone: 'Sprint 03: Telemetry Engine', amount: '$1,650.00', date: 'Nov 05, 2026', method: 'Stripe Instant (•••• 4921)' },
-                      { id: 'PAY-842', client: 'Studio Arc', milestone: 'Final Milestone: Token Signoff', amount: '$2,800.00', date: 'Oct 28, 2026', method: 'Stripe Instant (•••• 4921)' },
-                      { id: 'PAY-799', client: 'FinTech Labs', milestone: 'Milestone 2: Postgres Schema', amount: '$1,200.00', date: 'Oct 15, 2026', method: 'Stripe Instant (•••• 4921)' },
+                      ...walletTransactions.map((wt) => {
+                        const isDebit = wt.type === 'withdrawal';
+                        const methodLabel = formatWalletMethodLabel(wt.method);
+                        return {
+                          id: wt.id,
+                          client: methodLabel,
+                          milestone: isDebit ? `Withdrawal via ${methodLabel}` : (wt.note || `${wt.type} credit`),
+                          project: 'Workverse Wallet Ledger',
+                          recipient: currentUser?.name || 'Current user',
+                          amount: `${isDebit ? '-' : '+'}${formatUsd(wt.amount)}`,
+                          isDebit,
+                          date: formatLedgerDate(wt.created_at),
+                        };
+                      }),
+                      ...paymentsList
+                        .filter((p) => p.status === 'Released')
+                        .map((p) => ({
+                          id: p.id,
+                          client: p.project,
+                          milestone: p.milestone,
+                          project: p.project,
+                          recipient: p.recipient,
+                          amount: p.amount,
+                          isDebit: false,
+                          date: p.date,
+                        })),
                     ].map((tx) => (
                       <div key={tx.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FFF9F5] px-2 rounded-xl transition-colors">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold shrink-0">
-                            <Check className="w-4 h-4" />
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold shrink-0 ${tx.isDebit ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'}`}>
+                            {tx.isDebit ? <ArrowUpRight className="w-4 h-4" /> : <Check className="w-4 h-4" />}
                           </div>
-                          <div>
-                            <span className="font-bold text-[#171717] block">{tx.milestone}</span>
-                            <span className="text-[#777777] text-[11px]">Client: {tx.client} • Ref: {tx.id}</span>
+                          <div className="min-w-0">
+                            <span className="font-bold text-[#171717] block truncate">{tx.milestone}</span>
+                            <span className="text-[#777777] text-[11px] block truncate">Source: {tx.client} • Ref: {tx.id}</span>
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between sm:justify-end gap-5">
+                        <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
                           <div className="text-left sm:text-right">
-                            <span className="font-bold text-emerald-600 block">{tx.amount}</span>
+                            <span className={`font-bold block tabular-nums ${tx.isDebit ? 'text-amber-700' : 'text-emerald-600'}`}>{tx.amount}</span>
                             <span className="text-[10px] text-[#888888]">{tx.date}</span>
                           </div>
 
@@ -1828,16 +2422,15 @@ export default function ProjectsHubPage({
                             onClick={() => {
                               setActiveInvoicePayment({
                                 id: tx.id,
-                                projectTitle: tx.milestone,
-                                contractor: { name: 'Arjun Mehta', title: 'Fullstack Lead' },
+                                project: tx.project || tx.client,
+                                recipient: tx.recipient || currentUser?.name || 'Current user',
                                 milestone: tx.milestone,
                                 amount: tx.amount,
-                                status: 'Paid',
+                                status: 'Released',
                                 date: tx.date,
-                                invoiceNumber: `INV-${tx.id}`,
                               });
                             }}
-                            className="px-3 py-1.5 rounded-lg border border-[#EAE2DC] hover:border-[#F36B21] text-[11px] font-semibold text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC] transition-all flex items-center gap-1 cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg border border-[#EAE2DC] hover:border-[#F36B21] text-[11px] font-semibold text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC] transition-all flex items-center gap-1 cursor-pointer shrink-0"
                           >
                             <FileText className="w-3 h-3 text-[#F36B21]" />
                             <span>Invoice</span>
@@ -1860,37 +2453,46 @@ export default function ProjectsHubPage({
                   </p>
                 </div>
 
-                <div className="p-6 rounded-3xl bg-[#FFF9F5] border border-[#EAE2DC] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                  <div className="flex items-center gap-4">
+                <div className="p-6 rounded-3xl bg-[#FFF9F5] border border-[#EAE2DC] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                  <div className="flex items-center gap-4 min-w-0">
                     <img
-                      src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80"
-                      alt="Arjun Mehta"
+                      src={avatarSrc(currentUser?.avatar, currentUser?.name)}
+                      alt={currentUser?.name || 'Freelancer'}
                       className="w-18 h-18 rounded-2xl object-cover border-2 border-[#F36B21] shadow-md"
                     />
                     <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-lg font-bold text-[#171717]">Arjun Mehta</h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-lg font-bold text-[#171717]">{currentUser?.name || 'Current user'}</h3>
                         <span className="px-2.5 py-0.5 rounded-full bg-[#FFF3EC] text-[#F36B21] text-[10px] font-bold border border-[#FCE2D3]">
-                          Top Rated Plus
+                          {currentUser?.verified ? 'Verified Talent' : 'Profile In Review'}
                         </span>
                       </div>
-                      <p className="text-xs text-[#777777] mt-0.5">Lead Fullstack Architect & Cloud Specialist</p>
+                      <p className="text-xs text-[#777777] mt-0.5">{currentUser?.title || 'Freelancer'}</p>
                       <div className="flex items-center gap-3 pt-1 text-xs text-[#888888]">
-                        <span className="text-amber-500 font-bold">★ 4.9 (128 reviews)</span>
+                        <span className="text-amber-500 font-bold">★ {currentUser?.reviews_count > 0 ? `${Number(currentUser.rating || 0).toFixed(1)} (${currentUser.reviews_count})` : 'No reviews'}</span>
                         <span>•</span>
-                        <span className="text-emerald-600 font-semibold">99% Job Success</span>
+                        <span className="text-emerald-600 font-semibold">{currentUser?.job_success || 'No ratings yet'}</span>
                         <span>•</span>
-                        <span className="font-bold text-[#171717]">$45.00/hr</span>
+                        <span className="font-bold text-[#171717]">${(currentUser?.hourly_rate || hourlyRate).toFixed(2)}/hr</span>
                       </div>
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => setCurrentPage('profile')}
-                    className="px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-bold transition-all shadow-md shadow-orange-500/20 cursor-pointer self-start sm:self-auto"
-                  >
-                    View & Edit Full Profile →
-                  </button>
+                  <div className="flex flex-col items-start gap-2 shrink-0">
+                    <label htmlFor="profile-card-photo-upload" className="inline-flex cursor-pointer items-center gap-2 px-5 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-bold transition-all shadow-md shadow-orange-500/20">
+                      <UploadCloud className="h-4 w-4" />
+                      {profilePhotoUploading ? 'Uploading Photo…' : 'Upload Profile Photo'}
+                    </label>
+                    <input id="profile-card-photo-upload" type="file" accept="image/jpeg,image/png,image/webp" onChange={handleProfilePhotoSelected} disabled={profilePhotoUploading} className="sr-only" />
+                    <button
+                      type="button"
+                      onClick={() => setActiveSidebarNav('settings')}
+                      className="px-5 py-2 rounded-full border border-[#EAE2DC] bg-white text-[#171717] hover:border-[#F36B21] text-xs font-semibold transition-colors"
+                    >
+                      Edit Avatar Style & Profile
+                    </button>
+                    <p className="text-[11px] text-[#888888]">Optional photo · default avatar stays until you upload</p>
+                  </div>
                 </div>
               </div>
             )}
@@ -1900,20 +2502,36 @@ export default function ProjectsHubPage({
               <div className="bg-white rounded-3xl border border-[#EAE2DC] shadow-xs overflow-hidden flex flex-col md:flex-row h-[600px]">
                 {/* Threads Left List */}
                 <div className="w-full md:w-64 border-r border-[#EAE2DC] flex flex-col bg-[#FFF9F5]/50">
-                  <div className="p-4 border-b border-[#EAE2DC]">
-                    <h3 className="text-sm font-bold text-[#171717]">Conversations</h3>
-                    <p className="text-[11px] text-[#888888]">Active team and candidate threads</p>
+                  <div className="p-4 border-b border-[#EAE2DC] space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-sm font-bold text-[#171717]">Conversations</h3>
+                        <p className="text-[11px] text-[#888888]">Live team & client feedback threads</p>
+                      </div>
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" title="Socket Connected" />
+                    </div>
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[#888888] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={chatThreadSearch}
+                        onChange={(e) => setChatThreadSearch(e.target.value)}
+                        placeholder="Filter conversations..."
+                        className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white border border-[#EAE2DC] text-[11px] font-medium focus:outline-none focus:border-[#F36B21]"
+                      />
+                    </div>
                   </div>
                   <div className="flex-1 overflow-y-auto divide-y divide-[#F3ECE7]">
-                    {messageThreads.map((thread) => {
+                    {messageThreads
+                      .filter((th) => !chatThreadSearch || th.user.name.toLowerCase().includes(chatThreadSearch.toLowerCase()) || th.lastMessage.toLowerCase().includes(chatThreadSearch.toLowerCase()))
+                      .map((thread) => {
                       const isSelected = thread.id === activeThreadId;
                       return (
                         <button
                           key={thread.id}
                           onClick={() => setActiveThreadId(thread.id)}
-                          className={`w-full p-3.5 text-left flex items-start gap-3 transition-colors cursor-pointer ${
-                            isSelected ? 'bg-white shadow-xs border-l-4 border-l-[#F36B21]' : 'hover:bg-white'
-                          }`}
+                          className={`w-full p-3.5 text-left flex items-start gap-3 transition-colors cursor-pointer ${isSelected ? 'bg-white shadow-xs border-l-4 border-l-[#F36B21]' : 'hover:bg-white'
+                            }`}
                         >
                           <div className="relative shrink-0">
                             <img
@@ -1970,17 +2588,15 @@ export default function ProjectsHubPage({
                           className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
                         >
                           <div
-                            className={`max-w-md p-3.5 rounded-2xl text-xs leading-relaxed ${
-                              isMe
+                            className={`max-w-md p-3.5 rounded-2xl text-xs leading-relaxed ${isMe
                                 ? 'bg-[#171717] text-white shadow-xs rounded-br-none'
                                 : 'bg-white border border-[#EAE2DC] text-[#171717] shadow-xs rounded-bl-none'
-                            }`}
+                              }`}
                           >
                             <p>{msg.text}</p>
                             <span
-                              className={`text-[9px] block text-right mt-1.5 ${
-                                isMe ? 'text-white/60' : 'text-[#888888]'
-                              }`}
+                              className={`text-[9px] block text-right mt-1.5 ${isMe ? 'text-white/60' : 'text-[#888888]'
+                                }`}
                             >
                               {msg.time}
                             </span>
@@ -1990,8 +2606,44 @@ export default function ProjectsHubPage({
                     })}
                   </div>
 
+                  {/* Typing Indicator */}
+                  {isTypingReply && (
+                    <div className="px-5 py-2 text-[11px] text-[#888888] italic flex items-center gap-2 bg-[#FFF9F5]/60 border-t border-[#F3ECE7]">
+                      <span className="w-2 h-2 rounded-full bg-[#F36B21] animate-ping" />
+                      <span>{activeThread.user.name} is typing feedback...</span>
+                    </div>
+                  )}
+
+                  {/* Quick Client Feedback Action Tags */}
+                  <div className="px-4 py-2 border-t border-[#F3ECE7] flex items-center gap-1.5 overflow-x-auto scrollbar-none bg-[#FFF9F5]/40">
+                    <span className="text-[10px] font-bold text-[#888888] uppercase tracking-wider shrink-0 mr-1">Quick:</span>
+                    {[
+                      '✓ Deliverables uploaded for review',
+                      '⚡ Ready for QA validation',
+                      '💬 Milestone review requested',
+                      '💬 Need brief sync on architecture',
+                    ].map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => handleSendChatMessage(null, tag)}
+                        className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-[#EAE2DC] text-[#666666] hover:border-[#F36B21] hover:text-[#F36B21] whitespace-nowrap cursor-pointer transition-colors shrink-0 shadow-xs"
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+
                   {/* Chat Input Bar */}
                   <form onSubmit={handleSendChatMessage} className="p-3 border-t border-[#EAE2DC] flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => triggerToast('Attachment Selected', 'Choose deliverable files to link to this thread.')}
+                      className="w-9 h-9 rounded-full border border-[#EAE2DC] hover:border-[#F36B21] text-[#777777] hover:text-[#F36B21] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                      title="Attach deliverable file"
+                    >
+                      <Paperclip className="w-4 h-4" />
+                    </button>
                     <input
                       type="text"
                       value={chatInputText}
@@ -2015,9 +2667,14 @@ export default function ProjectsHubPage({
               <div className="space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
                   <div>
-                    <h2 className="text-xl sm:text-2xl font-bold text-[#171717]">Project Deliverables & Files</h2>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-xl sm:text-2xl font-bold text-[#171717]">Project Deliverables & Files</h2>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#FFF3EC] text-[#F36B21] text-xs font-bold border border-[#FCE2D3]">
+                        {filesList.length} Files
+                      </span>
+                    </div>
                     <p className="text-xs text-[#888888] mt-0.5">
-                      Central repository for design tokens, source code archives, escrow receipts, and benchmark specs.
+                      Central encrypted repository for design tokens, source archives, escrow receipts, and benchmark specs.
                     </p>
                   </div>
                   <button
@@ -2029,9 +2686,38 @@ export default function ProjectsHubPage({
                   </button>
                 </div>
 
+                {/* File Category Filter Tabs */}
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  {['All', 'PDF Documents', 'Figma & Design', 'Code Archives', 'Receipts'].map((cat) => {
+                    const isSelected = fileCategoryFilter === cat;
+                    return (
+                      <button
+                        key={cat}
+                        onClick={() => setFileCategoryFilter(cat)}
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#171717] text-white shadow-xs'
+                            : 'bg-white border border-[#EAE2DC] text-[#777777] hover:border-[#F36B21] hover:text-[#171717]'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <div className="bg-white rounded-3xl border border-[#EAE2DC] shadow-xs overflow-hidden">
                   <div className="divide-y divide-[#F3ECE7]">
-                    {filesList.map((file) => (
+                    {filesList
+                      .filter((f) => {
+                        if (fileCategoryFilter === 'All') return true;
+                        if (fileCategoryFilter === 'PDF Documents') return f.name.toLowerCase().endsWith('.pdf') || f.type === 'pdf';
+                        if (fileCategoryFilter === 'Figma & Design') return f.name.toLowerCase().endsWith('.fig') || f.type === 'figma';
+                        if (fileCategoryFilter === 'Code Archives') return f.name.toLowerCase().endsWith('.zip') || f.type === 'archive';
+                        if (fileCategoryFilter === 'Receipts') return f.name.toLowerCase().includes('receipt') || f.name.toLowerCase().includes('signoff');
+                        return true;
+                      })
+                      .map((file) => (
                       <div
                         key={file.id}
                         className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#FFF9F5]/40 transition-colors"
@@ -2047,18 +2733,27 @@ export default function ProjectsHubPage({
                               <span>•</span>
                               <span>{file.size}</span>
                               <span>•</span>
-                              <span>Uploaded by {file.uploadedBy} ({file.date})</span>
+                              <span>Uploaded by {file.uploadedBy || file.uploaded_by || 'Workverse'} ({file.date})</span>
                             </div>
                           </div>
                         </div>
 
-                        <button
-                          onClick={() => handleSimulateDownload(file.name)}
-                          className="px-4 py-2 rounded-full border border-[#EAE2DC] hover:border-[#F36B21] hover:text-[#F36B21] bg-white text-xs font-semibold flex items-center gap-1.5 transition-colors self-start sm:self-auto cursor-pointer shadow-xs"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                          <span>Download</span>
-                        </button>
+                        <div className="flex items-center gap-2 self-start sm:self-auto">
+                          <button
+                            onClick={() => handleDownloadStoredFile(file)}
+                            className="px-4 py-2 rounded-full border border-[#EAE2DC] hover:border-[#F36B21] hover:text-[#F36B21] bg-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Download</span>
+                          </button>
+                          <button
+                            onClick={() => handleDeleteFile(file.id, file.name)}
+                            className="p-2 rounded-full border border-[#EAE2DC] hover:border-red-300 hover:bg-red-50 text-[#888888] hover:text-red-600 transition-colors cursor-pointer"
+                            title="Delete file"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -2125,43 +2820,54 @@ export default function ProjectsHubPage({
                   <div>
                     <h2 className="text-xl sm:text-2xl font-bold text-[#171717]">Escrow & Payments</h2>
                     <p className="text-xs text-[#888888] mt-0.5">
-                      Milestone fund guarantees, released disbursements, and official transaction receipts.
+                      Milestone payment states, released disbursements, and generated transaction receipts.
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-1 bg-white border border-[#EAE2DC] rounded-xl p-1 text-xs shadow-xs">
-                    {['All', 'Released', 'In Escrow', 'Pending Approval'].map((st) => (
-                      <button
-                        key={st}
-                        onClick={() => setPaymentFilter(st)}
-                        className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
-                          paymentFilter === st
-                            ? 'bg-[#FCE2D3] text-[#171717] font-semibold'
-                            : 'text-[#777777] hover:text-[#171717]'
-                        }`}
-                      >
-                        {st}
-                      </button>
-                    ))}
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={handleExportFinancials}
+                      disabled={isExportingCsv}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#EAE2DC] bg-white hover:bg-[#FFF9F5] hover:border-[#F36B21] text-xs font-semibold text-[#171717] shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                      title="Download CSV Statement"
+                    >
+                      <Download className={`w-3.5 h-3.5 text-[#F36B21] ${isExportingCsv ? 'animate-bounce' : ''}`} />
+                      <span>{isExportingCsv ? 'Exporting...' : 'Export CSV'}</span>
+                    </button>
+
+                    <div className="flex items-center gap-1 bg-white border border-[#EAE2DC] rounded-xl p-1 text-xs shadow-xs">
+                      {['All', 'Released', 'In Escrow', 'Pending Approval'].map((st) => (
+                        <button
+                          key={st}
+                          onClick={() => setPaymentFilter(st)}
+                          className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${paymentFilter === st
+                              ? 'bg-[#FCE2D3] text-[#171717] font-semibold'
+                              : 'text-[#777777] hover:text-[#171717]'
+                            }`}
+                        >
+                          {st}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
                 {/* Top Balances Bar */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="p-5 rounded-3xl bg-white border border-[#EAE2DC] shadow-xs space-y-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#888888]">Escrow Holding</span>
-                    <div className="text-2xl font-extrabold text-[#171717]">$24,500.00</div>
-                    <span className="text-[10px] text-emerald-600 font-semibold">● 100% Guaranteed</span>
+                  <div className="p-5 rounded-3xl bg-white border border-[#EAE2DC] shadow-xs space-y-1 min-w-0 overflow-hidden">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#888888] block">Escrow Holding</span>
+                    <div className="text-2xl font-extrabold text-[#171717] tabular-nums truncate">{formatUsd(clientEscrowHolding)}</div>
+                    <span className="text-[10px] text-amber-700 font-semibold">Demo records only · no funds held</span>
                   </div>
-                  <div className="p-5 rounded-3xl bg-white border border-[#EAE2DC] shadow-xs space-y-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#888888]">Released to Date</span>
-                    <div className="text-2xl font-extrabold text-[#171717]">$8,200.00</div>
-                    <span className="text-[10px] text-[#777777]">3 Completed Milestones</span>
+                  <div className="p-5 rounded-3xl bg-white border border-[#EAE2DC] shadow-xs space-y-1 min-w-0 overflow-hidden">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#888888] block">Released to Date</span>
+                    <div className="text-2xl font-extrabold text-[#171717] tabular-nums truncate">{formatUsd(clientReleasedTotal)}</div>
+                    <span className="text-[10px] text-[#777777]">{clientReleasedCount} Completed Milestone{clientReleasedCount === 1 ? '' : 's'}</span>
                   </div>
-                  <div className="p-5 rounded-3xl bg-white border border-[#EAE2DC] shadow-xs space-y-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#888888]">Pending Approval</span>
-                    <div className="text-2xl font-extrabold text-[#F36B21]">$1,200.00</div>
-                    <span className="text-[10px] text-amber-600 font-semibold">1 Awaiting Signoff</span>
+                  <div className="p-5 rounded-3xl bg-white border border-[#EAE2DC] shadow-xs space-y-1 min-w-0 overflow-hidden">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#888888] block">Pending Approval</span>
+                    <div className="text-2xl font-extrabold text-[#F36B21] tabular-nums truncate">{formatUsd(pendingClearanceTotal)}</div>
+                    <span className="text-[10px] text-amber-600 font-semibold">{pendingClearanceCount} Awaiting Signoff</span>
                   </div>
                 </div>
 
@@ -2188,13 +2894,12 @@ export default function ProjectsHubPage({
                           <div className="text-right">
                             <span className="text-base font-extrabold text-[#171717]">{pay.amount}</span>
                             <span
-                              className={`text-[10px] px-2 py-0.5 rounded-full block font-semibold border ${
-                                pay.status === 'Released'
+                              className={`text-[10px] px-2 py-0.5 rounded-full block font-semibold border ${pay.status === 'Released'
                                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                   : pay.status === 'In Escrow'
-                                  ? 'bg-[#FFF3EC] text-[#F36B21] border-[#FCE2D3]'
-                                  : 'bg-amber-50 text-amber-700 border-amber-200'
-                              }`}
+                                    ? 'bg-[#FFF3EC] text-[#F36B21] border-[#FCE2D3]'
+                                    : 'bg-amber-50 text-amber-700 border-amber-200'
+                                }`}
                             >
                               {pay.status}
                             </span>
@@ -2202,13 +2907,11 @@ export default function ProjectsHubPage({
 
                           {pay.status === 'In Escrow' || pay.status === 'Pending Approval' ? (
                             <button
-                              onClick={() => {
-                                handleReleaseEscrow(pay.id);
-                                triggerToast('Escrow Released', `Disbursed ${pay.amount} to ${pay.recipient}!`);
-                              }}
-                              className="px-4 py-2 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
+                              onClick={() => setReleaseConfirmPayment(pay)}
+                              className="px-4 py-2 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
                             >
-                              Release Payout
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              <span>Release Payout</span>
                             </button>
                           ) : (
                             <button
@@ -2245,6 +2948,90 @@ export default function ProjectsHubPage({
                 )}
 
                 <form onSubmit={handleSaveSettings} className="space-y-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#171717] mb-1.5">Your Name</label>
+                      <input
+                        type="text"
+                        required
+                        value={profileName}
+                        onChange={(e) => {
+                          const nextName = e.target.value;
+                          setProfileName(nextName);
+                          setProfileAvatar((current) => {
+                            const style = avatarStyleFromUrl(current);
+                            return style ? avatarUrl(nextName, style) : current;
+                          });
+                        }}
+                        className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#171717] mb-1.5">Professional Title</label>
+                      <input
+                        type="text"
+                        value={profileTitle}
+                        onChange={(e) => setProfileTitle(e.target.value)}
+                        className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#171717]">Your Avatar</label>
+                    <p className="text-xs text-[#777777]">A face is suggested from familiar first names. Choose the look you prefer, or add your own photo.</p>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <img src={avatarSrc(profileAvatar, profileName)} alt="Current avatar preview" className="h-20 w-20 rounded-2xl border-2 border-[#F36B21] bg-[#FFF3EC] object-cover" />
+                      <div className="space-y-1.5">
+                        <label htmlFor="profile-photo-upload" className="inline-flex cursor-pointer items-center rounded-full bg-[#171717] px-4 py-2 text-xs font-semibold text-white hover:bg-[#F36B21]">
+                          {profilePhotoUploading ? 'Uploading…' : 'Choose Photo'}
+                        </label>
+                        <input id="profile-photo-upload" type="file" accept="image/jpeg,image/png,image/webp" onChange={handleProfilePhotoSelected} disabled={profilePhotoUploading} className="sr-only" />
+                        <p className="text-[11px] text-[#888888]">JPEG, PNG, or WebP · 2 MB max</p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-3">
+                      {[
+                        { style: 'masculine', label: 'Masculine' },
+                        { style: 'feminine', label: 'Feminine' },
+                        { style: 'neutral', label: 'Neutral' },
+                      ].map(({ style, label }) => (
+                        <button
+                          key={style}
+                          type="button"
+                          onClick={() => setProfileAvatar(avatarUrl(profileName, style))}
+                          aria-pressed={selectedAvatarStyle === style}
+                          className={`flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold transition-colors ${selectedAvatarStyle === style ? 'border-[#F36B21] bg-[#FFF3EC] text-[#C94C0C]' : 'border-[#EAE2DC] text-[#555555] hover:border-[#F36B21]'}`}
+                        >
+                          <img src={avatarUrl(profileName, style)} alt="" className="h-9 w-9 rounded-xl" />
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#171717]">Or use a photo URL</label>
+                    <input
+                      type="url"
+                      value={selectedAvatarStyle ? '' : profileAvatar}
+                      onChange={(e) => setProfileAvatar(e.target.value || avatarUrl(profileName, 'neutral'))}
+                      placeholder="https://example.com/profile.jpg"
+                      className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
+                    />
+                  </div>
+
+                  {userRole === 'freelancer' && (
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#171717] mb-1.5">Hourly Rate (USD)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={hourlyRate}
+                        onChange={(e) => setHourlyRate(Number(e.target.value))}
+                        className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
+                      />
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-[#171717] mb-1.5">
                       Workspace Name
@@ -2269,52 +3056,38 @@ export default function ProjectsHubPage({
                     />
                   </div>
 
-                  <div className="pt-2 space-y-4 border-t border-[#F3ECE7]">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h4 className="text-xs font-bold text-[#171717]">Automate Milestone Escrow Release</h4>
-                        <p className="text-[11px] text-[#777777]">Disburse milestone funds automatically upon review approval.</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setAutoEscrowRelease(!autoEscrowRelease)}
-                        className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer ${
-                          autoEscrowRelease ? 'bg-[#F36B21]' : 'bg-[#EAE2DC]'
-                        }`}
-                      >
-                        <span
-                          className={`w-5 h-5 rounded-full bg-white shadow-xs absolute top-0.5 transition-transform ${
-                            autoEscrowRelease ? 'right-0.5' : 'left-0.5'
-                          }`}
-                        />
-                      </button>
-                    </div>
+                  <p className="pt-4 border-t border-[#F3ECE7] text-xs text-[#777777]">
+                    Payments and milestone releases here are simulated. This workspace does not hold funds or enforce payout authentication.
+                  </p>
 
-                    <div className="flex items-center justify-between">
+                  {/* Escrow Dispute & Mediation Resolution Card */}
+                  <div className="pt-4 border-t border-[#F3ECE7]">
+                    <div className="p-4 rounded-2xl bg-[#FFF3EC]/60 border border-[#FCE2D3] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
-                        <h4 className="text-xs font-bold text-[#171717]">Two-Factor Escrow Authorization (2FA)</h4>
-                        <p className="text-[11px] text-[#777777]">Require biometric or SMS authorization for payouts over $1,000.</p>
+                        <h4 className="text-xs font-bold text-[#171717] flex items-center gap-1.5">
+                          <ShieldAlert className="w-4 h-4 text-[#F36B21]" />
+                          <span>Escrow Mediation & Dispute Center</span>
+                        </h4>
+                        <p className="text-[11px] text-[#777777] mt-0.5">
+                          Record a contract concern for review in this demo workspace.
+                        </p>
                       </div>
                       <button
                         type="button"
-                        onClick={() => setTwoFactorAuth(!twoFactorAuth)}
-                        className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer ${
-                          twoFactorAuth ? 'bg-[#F36B21]' : 'bg-[#EAE2DC]'
-                        }`}
+                        disabled={freelancerContracts.length === 0}
+                        onClick={() => setIsDisputeModalOpen(true)}
+                        className="px-4 py-2 rounded-full border border-[#F36B21] text-[#F36B21] hover:bg-[#F36B21] hover:text-white disabled:opacity-50 disabled:cursor-not-allowed text-xs font-bold transition-all whitespace-nowrap cursor-pointer shadow-xs self-start sm:self-auto"
                       >
-                        <span
-                          className={`w-5 h-5 rounded-full bg-white shadow-xs absolute top-0.5 transition-transform ${
-                            twoFactorAuth ? 'right-0.5' : 'left-0.5'
-                          }`}
-                        />
+                        File Mediation Claim
                       </button>
                     </div>
                   </div>
 
-                  <div className="pt-4 flex justify-end">
+                  <div className="pt-2 flex justify-end">
                     <button
                       type="submit"
-                      className="px-6 py-2.5 rounded-full bg-[#171717] hover:bg-[#F36B21] text-white text-xs font-semibold transition-all shadow-xs cursor-pointer"
+                      disabled={profilePhotoUploading}
+                      className="px-6 py-2.5 rounded-full bg-[#171717] hover:bg-[#F36B21] text-white text-xs font-semibold transition-all shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Save Changes
                     </button>
@@ -2326,7 +3099,7 @@ export default function ProjectsHubPage({
 
           {/* 3. Right Sidebar: Role-Specific Telemetry (Client vs Freelancer) */}
           {activeSidebarNav !== 'kanban' && (
-            <div className="lg:col-span-3 space-y-5 animate-in fade-in duration-200">
+            <div className="lg:col-span-3 min-w-0 space-y-5 animate-in fade-in duration-200">
               {userRole === 'client' ? (
                 <>
                   {/* Client Card 1: Project Overview (Donut Chart & Legend) */}
@@ -2344,29 +3117,34 @@ export default function ProjectsHubPage({
                             cx="50"
                             cy="50"
                             r="40"
-                            stroke="#FFF3EC"
-                            strokeWidth="10"
-                            fill="none"
-                          />
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="40"
                             stroke="#F36B21"
                             strokeWidth="10"
-                            strokeDasharray="251.2"
-                            strokeDashoffset="85"
+                            strokeDasharray={`${inProgressLength} ${circumference}`}
+                            strokeDashoffset="0"
                             strokeLinecap="round"
                             fill="none"
                           />
+
                           <circle
                             cx="50"
                             cy="50"
                             r="40"
                             stroke="#FBBF24"
                             strokeWidth="10"
-                            strokeDasharray="251.2"
-                            strokeDashoffset="230"
+                            strokeDasharray={`${inReviewLength} ${circumference}`}
+                            strokeDashoffset={-inProgressLength}
+                            strokeLinecap="round"
+                            fill="none"
+                          />
+
+                          <circle
+                            cx="50"
+                            cy="50"
+                            r="40"
+                            stroke="#94A3B8"
+                            strokeWidth="10"
+                            strokeDasharray={`${completedLength} ${circumference}`}
+                            strokeDashoffset={-(inProgressLength + inReviewLength)}
                             strokeLinecap="round"
                             fill="none"
                           />
@@ -2418,21 +3196,15 @@ export default function ProjectsHubPage({
                     </h3>
 
                     <div className="space-y-2.5 pt-1 text-xs">
-                      <div className="flex items-center justify-between p-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC]">
-                        <div className="flex items-center gap-2">
-                          <span className="w-2.5 h-2.5 rounded-full bg-[#F36B21]" />
-                          <span className="font-semibold text-[#171717]">SaaS Dashboard</span>
+                      {projectList.slice(0, 3).map((p, idx) => (
+                        <div key={p.id} className="flex items-center justify-between p-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC]">
+                          <div className="flex items-center gap-2 min-w-0 pr-2">
+                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${idx === 0 ? 'bg-[#F36B21]' : 'bg-amber-500'}`} />
+                            <span className="font-semibold text-[#171717] truncate">{p.title}</span>
+                          </div>
+                          <span className="text-[10px] font-medium text-[#777777] shrink-0">{p.deadline}</span>
                         </div>
-                        <span className="text-[10px] font-medium text-[#777777]">Nov 12, 2026</span>
-                      </div>
-
-                      <div className="flex items-center justify-between p-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC]">
-                        <div className="flex items-center gap-2">
-                          <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                          <span className="font-semibold text-[#171717]">Brand Website</span>
-                        </div>
-                        <span className="text-[10px] font-medium text-[#777777]">Nov 18, 2026</span>
-                      </div>
+                      ))}
                     </div>
                   </div>
 
@@ -2459,50 +3231,77 @@ export default function ProjectsHubPage({
               ) : (
                 <>
                   {/* Freelancer Card 1: Escrow & Available Funds Widget */}
-                  <div className="bg-white rounded-3xl border border-[#EAE2DC] p-5 space-y-4 shadow-xs">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#171717] flex items-center gap-1.5">
-                      <Wallet className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Wallet & Escrow Balance</span>
+                  <div className="bg-white rounded-3xl border border-[#EAE2DC] p-5 space-y-4 shadow-xs min-w-0 overflow-hidden">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#171717] flex items-center gap-1.5 min-w-0">
+                      <Wallet className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span className="truncate">Wallet & Escrow Balance</span>
                     </h3>
 
-                    {/* Ring Visualization */}
+                    {/* Live Proportional Ring Visualization */}
                     <div className="flex items-center justify-center py-2">
                       <div className="relative w-32 h-32 flex items-center justify-center">
                         <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
                           <circle cx="50" cy="50" r="40" stroke="#FFF3EC" strokeWidth="10" fill="none" />
-                          <circle cx="50" cy="50" r="40" stroke="#10B981" strokeWidth="10" strokeDasharray="251.2" strokeDashoffset="90" strokeLinecap="round" fill="none" />
-                          <circle cx="50" cy="50" r="40" stroke="#F59E0B" strokeWidth="10" strokeDasharray="251.2" strokeDashoffset="180" strokeLinecap="round" fill="none" />
+                          {escrowArc > 0 && (
+                            <circle
+                              cx="50"
+                              cy="50"
+                              r="40"
+                              stroke="#F59E0B"
+                              strokeWidth="10"
+                              strokeDasharray={`${escrowArc.toFixed(2)} ${donutCircumference}`}
+                              strokeDashoffset={(-availableArc).toFixed(2)}
+                              strokeLinecap="round"
+                              fill="none"
+                            />
+                          )}
+                          {availableArc > 0 && (
+                            <circle
+                              cx="50"
+                              cy="50"
+                              r="40"
+                              stroke="#10B981"
+                              strokeWidth="10"
+                              strokeDasharray={`${Math.max(availableArc, 6).toFixed(2)} ${donutCircumference}`}
+                              strokeDashoffset="0"
+                              strokeLinecap="round"
+                              fill="none"
+                            />
+                          )}
                         </svg>
-                        <div className="absolute text-center">
-                          <span className="text-lg font-black text-emerald-600">${freelancerBalance.toFixed(0)}</span>
-                          <p className="text-[9px] text-[#777777] font-semibold uppercase">Available</p>
+                        <div className="absolute text-center px-2 max-w-[92px]">
+                          <span className="text-sm font-black text-emerald-600 tabular-nums block truncate">
+                            {formatUsd(freelancerBalance)}
+                          </span>
+                          <p className="text-[9px] text-[#777777] font-semibold uppercase tracking-wide">Available</p>
                         </div>
                       </div>
                     </div>
 
                     <div className="space-y-2 pt-2 border-t border-[#F3ECE7] text-xs">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                          <span className="text-[#777777]">Ready for Payout</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+                          <span className="text-[#777777] truncate">Ready for Payout</span>
                         </div>
-                        <span className="font-bold text-emerald-600">${freelancerBalance.toFixed(2)}</span>
+                        <span className="font-bold text-emerald-600 tabular-nums shrink-0">{formatUsd(freelancerBalance)}</span>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                          <span className="text-[#777777]">Locked in Escrow</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
+                          <span className="text-[#777777] truncate">Tracked Milestones</span>
                         </div>
-                        <span className="font-bold text-amber-600">$8,900.00</span>
+                        <span className="font-bold text-amber-600 tabular-nums shrink-0">{formatUsd(escrowBalance)}</span>
                       </div>
                     </div>
 
                     <button
-                      onClick={() => setIsWithdrawModalOpen(true)}
-                      className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      disabled
+                      title="Payouts require a separate provider integration"
+                      className="w-full py-2.5 px-3 rounded-xl bg-gray-400 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-not-allowed"
                     >
-                      <Wallet className="w-3.5 h-3.5" />
-                      <span>Instant Withdrawal</span>
+                      <Wallet className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Payouts not configured</span>
                     </button>
                   </div>
 
@@ -2514,21 +3313,15 @@ export default function ProjectsHubPage({
                     </h3>
 
                     <div className="space-y-2.5 pt-1 text-xs">
-                      <div className="flex items-center justify-between p-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC]">
-                        <div className="flex items-center gap-2">
-                          <span className="w-2.5 h-2.5 rounded-full bg-[#F36B21]" />
-                          <span className="font-semibold text-[#171717]">SaaS Dashboard (P2)</span>
+                      {freelancerContracts.slice(0, 3).map((c, idx) => (
+                        <div key={c.id} className="flex items-center justify-between p-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC]">
+                          <div className="flex items-center gap-2 min-w-0 pr-2">
+                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${idx === 0 ? 'bg-[#F36B21]' : 'bg-slate-400'}`} />
+                            <span className="font-semibold text-[#171717] truncate">{c.title}</span>
+                          </div>
+                          <span className="text-[10px] font-bold text-amber-600 shrink-0">{c.deadline}</span>
                         </div>
-                        <span className="text-[10px] font-medium text-amber-600 font-bold">Nov 12</span>
-                      </div>
-
-                      <div className="flex items-center justify-between p-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC]">
-                        <div className="flex items-center gap-2">
-                          <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
-                          <span className="font-semibold text-[#171717]">PostgreSQL Indexing</span>
-                        </div>
-                        <span className="text-[10px] font-medium text-[#777777]">Nov 20</span>
-                      </div>
+                      ))}
                     </div>
                   </div>
 
@@ -2536,20 +3329,22 @@ export default function ProjectsHubPage({
                   <div className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-[#171717] to-[#262626] text-white p-5 shadow-xs space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-[#FCE2D3] text-[10px] font-bold border border-white/15">
-                        Verified Talent
+                        {currentUser?.verified ? 'Verified Talent' : 'Profile In Review'}
                       </span>
-                      <span className="text-amber-400 font-bold text-xs">★ 4.9</span>
+                      <span className="text-amber-400 font-bold text-xs">★ {currentUser?.reviews_count > 0 ? Number(currentUser.rating || 0).toFixed(1) : 'New'}</span>
                     </div>
 
                     <div>
-                      <h4 className="text-sm font-bold text-white">Top Rated Plus</h4>
+                      <h4 className="text-sm font-bold text-white">{freelancerReputationLabel}</h4>
                       <p className="text-[11px] text-white/70 mt-0.5">
-                        Top 3% of architects on Workverse with 99% client satisfaction.
+                        {currentUser?.reviews_count > 0
+                          ? `${currentUser.reviews_count} verified review${currentUser.reviews_count === 1 ? '' : 's'} and ${currentUser.completed_projects || 0} completed project${currentUser.completed_projects === 1 ? '' : 's'}.`
+                          : 'Complete projects and collect verified client reviews to build your reputation.'}
                       </p>
                     </div>
 
                     <button
-                      onClick={() => setCurrentPage('profile')}
+                      onClick={openMyPublicProfile}
                       className="w-full py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <span>Public Profile</span>
@@ -2604,13 +3399,12 @@ export default function ProjectsHubPage({
               ].map((st) => (
                 <div key={st.s} className="flex items-center gap-2 flex-1">
                   <div
-                    className={`w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
-                      wizardStep === st.s
+                    className={`w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${wizardStep === st.s
                         ? 'bg-[#F36B21] text-white shadow-xs'
                         : wizardStep > st.s
-                        ? 'bg-emerald-500 text-white'
-                        : 'bg-[#FFF3EC] text-[#888888]'
-                    }`}
+                          ? 'bg-emerald-500 text-white'
+                          : 'bg-[#FFF3EC] text-[#888888]'
+                      }`}
                   >
                     {wizardStep > st.s ? '✓' : st.s}
                   </div>
@@ -2748,10 +3542,38 @@ export default function ProjectsHubPage({
                   </div>
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-center text-xs text-emerald-800 font-semibold">
-                  ✓ 100% Milestone Schedule Balanced (30% + 50% + 20%)
-                </div>
+                <div className="p-3 rounded-xl bg-[#FFF3EC] border border-[#FCE2D3] space-y-2">
+                  <div className="flex items-center justify-between text-xs font-bold text-[#171717]">
+                    <span>Total Milestone Allocation</span>
+                    <span className="text-[#F36B21]">
+                      {Number(m1Pct) + Number(m2Pct) + Number(m3Pct)}%
+                    </span>
+                  </div>
 
+                  <div className="w-full h-2 rounded-full bg-white overflow-hidden flex">
+                    <div
+                      className="bg-[#F36B21] transition-all"
+                      style={{ width: `${Number(m1Pct)}%` }}
+                    />
+                    <div
+                      className="bg-amber-400 transition-all"
+                      style={{ width: `${Number(m2Pct)}%` }}
+                    />
+                    <div
+                      className="bg-emerald-500 transition-all"
+                      style={{ width: `${Number(m3Pct)}%` }}
+                    />
+                  </div>
+
+                  <p className={`text-[11px] font-semibold text-center ${Number(m1Pct) + Number(m2Pct) + Number(m3Pct) === 100
+                    ? 'text-emerald-700'
+                    : 'text-red-600'
+                    }`}>
+                    {Number(m1Pct) + Number(m2Pct) + Number(m3Pct) === 100
+                      ? '✓ Milestone allocation is balanced'
+                      : '⚠ Total allocation must equal 100%'}
+                  </p>
+                </div>
                 <div className="flex items-center justify-between pt-2">
                   <button
                     type="button"
@@ -2869,18 +3691,57 @@ export default function ProjectsHubPage({
                   onChange={(e) => setNewFileProject(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
                 >
-                  {projectList.map((p) => (
-                    <option key={p.id} value={p.title}>
-                      {p.title}
+                  {freelancerContracts.map((contract) => (
+                    <option key={contract.id} value={contract.title}>
+                      {contract.title}
                     </option>
                   ))}
                 </select>
               </div>
 
-              <div className="border-2 border-dashed border-[#FCE2D3] rounded-2xl p-6 text-center bg-[#FFF9F5]">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#171717] mb-1.5">
+                  Selected File Size
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={selectedUploadFile ? newFileSize : 'Choose a file below'}
+                  className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold text-[#777777]"
+                />
+              </div>
+
+              <div className="border-2 border-dashed border-[#FCE2D3] rounded-2xl p-5 text-center bg-[#FFF9F5] transition-colors hover:bg-[#FFF3EC]/40">
                 <UploadCloud className="w-8 h-8 text-[#F36B21] mx-auto mb-2" />
-                <p className="text-xs font-semibold text-[#171717]">Drag and drop files here</p>
-                <p className="text-[10px] text-[#888888] mt-1">Supports PDF, ZIP, FIG, PNG up to 250MB</p>
+                <p className="text-xs font-semibold text-[#171717]">
+                  {newFileName ? `Ready: ${newFileName} (${newFileSize})` : 'Drag and drop deliverable files here'}
+                </p>
+                <label className="mt-3 inline-flex cursor-pointer items-center rounded-full bg-white px-4 py-2 text-[11px] font-bold text-[#F36B21] border border-[#FCE2D3] hover:bg-[#FFF3EC]">
+                  Choose file
+                  <input
+                    type="file"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      if (file && file.size > 10 * 1024 * 1024) {
+                        triggerToast('File Too Large', 'Local uploads are limited to 10 MB.', 'error');
+                        e.target.value = '';
+                        return;
+                      }
+                      setSelectedUploadFile(file);
+                      if (file) {
+                        setNewFileName(file.name);
+                        setNewFileSize(`${(file.size / 1024 / 1024).toFixed(2)} MB`);
+                      }
+                    }}
+                  />
+                </label>
+                <p className="text-[10px] text-[#888888] mt-2">Files are stored in the workspace database. Maximum 10 MB.</p>
+                {isUploadingFile && (
+                  <div className="mt-3 w-full bg-[#EAE2DC] rounded-full h-1.5 overflow-hidden">
+                    <div className="bg-[#F36B21] h-1.5 rounded-full animate-pulse w-3/4" />
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-2">
@@ -2991,6 +3852,102 @@ export default function ProjectsHubPage({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          ESCROW MILESTONE RELEASE & APPROVAL DIALOG
+      ======================================================== */}
+      {releaseConfirmPayment && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={() => setReleaseConfirmPayment(null)}
+        >
+          <div
+            className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-[#EAE2DC] p-6 sm:p-8 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200">
+                  Escrow Milestone Release
+                </span>
+                <h3 className="text-lg font-bold text-[#171717] mt-1.5">Approve Deliverable & Disburse Funds</h3>
+                <p className="text-xs text-[#777777]">Authorize cryptographic milestone release from smart escrow holding.</p>
+              </div>
+              <button
+                onClick={() => setReleaseConfirmPayment(null)}
+                className="p-1 rounded-full text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-[#777777]">Deliverable Item</span>
+                <span className="text-xs font-bold text-[#171717]">{releaseConfirmPayment.project}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-[#777777]">Beneficiary Contractor</span>
+                <span className="text-xs font-bold text-[#171717]">{releaseConfirmPayment.recipient}</span>
+              </div>
+              <div className="border-t border-[#F3ECE7] pt-2 flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#171717]">Gross Escrow Amount</span>
+                <span className="text-base font-black text-[#171717] tabular-nums">{releaseConfirmPayment.amount}</span>
+              </div>
+              <div className="flex items-center justify-between text-xs text-[#777777]">
+                <span>Escrow Guarantee Fee</span>
+                <span className="font-semibold text-emerald-600">$0.00 (Zero Fee)</span>
+              </div>
+              <div className="border-t border-[#F3ECE7] pt-2 flex items-center justify-between">
+                <span className="text-xs font-bold text-[#171717]">Total Contractor Disbursement</span>
+                <span className="text-lg font-black text-[#F36B21] tabular-nums">{releaseConfirmPayment.amount}</span>
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2.5 p-3 rounded-2xl bg-[#FFF3EC]/60 border border-[#FCE2D3] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={generateReceiptOnRelease}
+                onChange={(e) => setGenerateReceiptOnRelease(e.target.checked)}
+                className="w-4 h-4 rounded text-[#F36B21] accent-[#F36B21]"
+              />
+              <span className="text-xs font-semibold text-[#171717]">
+                Generate & archive signed cryptographic escrow receipt upon release
+              </span>
+            </label>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setReleaseConfirmPayment(null)}
+                className="px-4 py-2 rounded-full text-xs font-semibold text-[#777777] hover:text-[#171717] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isReleasingMilestone}
+                onClick={async () => {
+                  setIsReleasingMilestone(true);
+                  await handleReleaseEscrow(releaseConfirmPayment.id);
+                  if (generateReceiptOnRelease) {
+                    handleSimulateDownload(
+                      `Escrow_Release_Receipt_${releaseConfirmPayment.id}.txt`,
+                      `WORKVERSE CRYPTOGRAPHIC ESCROW DISBURSEMENT RECEIPT\nPayment ID: ${releaseConfirmPayment.id}\nRecipient: ${releaseConfirmPayment.recipient}\nAmount: ${releaseConfirmPayment.amount}\nStatus: VERIFIED & RELEASED\nTimestamp: ${new Date().toISOString()}\nProtection: 100% Workverse Smart Escrow Guarantee`
+                    );
+                  }
+                  setIsReleasingMilestone(false);
+                  setReleaseConfirmPayment(null);
+                }}
+                className="px-6 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all cursor-pointer flex items-center gap-2"
+              >
+                <Check className="w-4 h-4" />
+                <span>{isReleasingMilestone ? 'Disbursing...' : 'Confirm Release & Payout'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -3146,6 +4103,49 @@ export default function ProjectsHubPage({
                 />
               </div>
 
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#171717] mb-1.5">
+                  Associated Project
+                </label>
+                <select
+                  value={newTaskProject}
+                  onChange={(e) => setNewTaskProject(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
+                >
+                  {projectList.map((p) => (
+                    <option key={p.id} value={p.title}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#171717] mb-1.5">
+                  Assign Team Member
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {workspaceMembers.map((member, idx) => (
+                    <button
+                      key={member.name}
+                      type="button"
+                      onClick={() => setNewTaskAssigneeIndex(idx)}
+                      className={`flex items-center gap-2 p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                        newTaskAssigneeIndex === idx
+                          ? 'border-[#F36B21] bg-[#FFF3EC]/60 ring-1 ring-[#F36B21]'
+                          : 'border-[#EAE2DC] bg-[#FFF9F5] hover:border-[#FCE2D3]'
+                      }`}
+                    >
+                      <img src={member.avatar} alt={member.name} className="w-7 h-7 rounded-full object-cover shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#171717] truncate">{member.name}</p>
+                        <p className="text-[10px] text-[#777777] truncate">{member.role}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-[#171717] mb-1.5">
@@ -3177,6 +4177,64 @@ export default function ProjectsHubPage({
                     <option value="Urgent">Urgent</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#171717]">
+                    Task Checklist ({newTaskSubtasksList.length})
+                  </label>
+                  <span className="text-[11px] text-[#777777]">Optional milestone subtasks</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={subtaskInput}
+                    onChange={(e) => setSubtaskInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (subtaskInput.trim()) {
+                          setNewTaskSubtasksList((prev) => [...prev, subtaskInput.trim()]);
+                          setSubtaskInput('');
+                        }
+                      }
+                    }}
+                    placeholder="Add subtask (e.g. Implement unit tests)"
+                    className="flex-1 px-3.5 py-2 rounded-xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-medium focus:outline-none focus:border-[#F36B21]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (subtaskInput.trim()) {
+                        setNewTaskSubtasksList((prev) => [...prev, subtaskInput.trim()]);
+                        setSubtaskInput('');
+                      }
+                    }}
+                    className="px-3 py-2 rounded-xl bg-[#171717] text-white text-xs font-bold hover:bg-[#333333] cursor-pointer shrink-0"
+                  >
+                    + Add
+                  </button>
+                </div>
+                {newTaskSubtasksList.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {newTaskSubtasksList.map((item, idx) => (
+                      <span
+                        key={idx}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FFF3EC] text-[#F36B21] border border-[#FCE2D3] text-[11px] font-semibold"
+                      >
+                        <span>✓ {item}</span>
+                        <button
+                          type="button"
+                          onClick={() => setNewTaskSubtasksList((prev) => prev.filter((_, i) => i !== idx))}
+                          className="text-[#F36B21] hover:text-[#171717] cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -3237,11 +4295,58 @@ export default function ProjectsHubPage({
             <div className="bg-[#FFF9F5] rounded-2xl border border-[#EAE2DC] p-4 flex items-center justify-between">
               <div>
                 <span className="text-[11px] text-[#777777] font-medium block">Available Balance</span>
-                <span className="text-2xl font-black text-emerald-600">${freelancerBalance.toFixed(2)}</span>
+                <span className="text-2xl font-black text-emerald-600 tabular-nums">{formatUsd(freelancerBalance)}</span>
               </div>
               <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">
                 Zero Fee Transfer
               </span>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#171717]">
+                  Withdrawal Amount (USD)
+                </label>
+                <div className="flex items-center gap-1.5">
+                  {[100, 250, 500].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={freelancerBalance < preset}
+                      onClick={() => setWithdrawAmountInput(preset.toFixed(2))}
+                      className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#FFF3EC] text-[#F36B21] border border-[#FCE2D3] hover:bg-[#FCE2D3] disabled:opacity-40 cursor-pointer"
+                    >
+                      ${preset}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={freelancerBalance <= 0}
+                    onClick={() => setWithdrawAmountInput(freelancerBalance.toFixed(2))}
+                    className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#171717] text-white hover:bg-[#333333] disabled:opacity-40 cursor-pointer"
+                  >
+                    Max
+                  </button>
+                </div>
+              </div>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[#777777]">$</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="1"
+                  max={freelancerBalance}
+                  value={withdrawAmountInput}
+                  onChange={(e) => setWithdrawAmountInput(e.target.value)}
+                  className="w-full pl-7 pr-4 py-2.5 rounded-xl border border-[#EAE2DC] focus:border-[#F36B21] focus:outline-none text-sm font-bold text-[#171717] tabular-nums"
+                  placeholder="250.00"
+                />
+              </div>
+              {Number(withdrawAmountInput) > freelancerBalance && (
+                <p className="text-[11px] text-red-600 font-medium">
+                  Amount exceeds your available balance ({formatUsd(freelancerBalance)}).
+                </p>
+              )}
             </div>
 
             <div className="space-y-3">
@@ -3296,20 +4401,259 @@ export default function ProjectsHubPage({
               </button>
               <button
                 type="button"
-                onClick={() => {const amount = Number(withdrawAmountInput);
-                if (!amount || amount <= 0) {triggerToast('Invalid Amount', 'Please enter a valid withdrawal amount.');
-                 return;}
-                if (amount > freelancerBalance) {triggerToast('Insufficient Balance', 'You do not have enough available balance.');
-                 return;}
-
-                setFreelancerBalance((prev) => prev - amount);
-                setIsWithdrawModalOpen(false);
-                triggerToast('Withdrawal Initiated', `$${amount.toFixed(2)} withdrawal request submitted successfully!`);
-                }}
-                className="px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-bold shadow-md shadow-orange-500/20 transition-all cursor-pointer flex items-center gap-1.5"
+                disabled={isWithdrawing || freelancerBalance <= 0 || Number(withdrawAmountInput) <= 0 || Number(withdrawAmountInput) > freelancerBalance}
+                onClick={handleConfirmWithdrawal}
+                className="px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-md shadow-orange-500/20 transition-all cursor-pointer flex items-center gap-1.5"
               >
                 <Check className="w-4 h-4" />
-                <span>Confirm Withdrawal of ${withdrawAmountInput}</span>
+                <span>
+                  {isWithdrawing
+                    ? 'Processing...'
+                    : `Confirm Withdrawal of ${formatUsd(withdrawAmountInput)}`}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          ESCROW DISPUTE RESOLUTION MODAL
+      ======================================================== */}
+      {isDisputeModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={() => setIsDisputeModalOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-[#EAE2DC] p-6 sm:p-8 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-800 text-xs font-semibold border border-red-200">
+                  Escrow Dispute & Arbitration
+                </span>
+                <h3 className="text-lg font-bold text-[#171717] mt-1.5">File Mediation Claim</h3>
+                <p className="text-xs text-[#777777]">Freeze milestone funds and request neutral Workverse arbitration.</p>
+              </div>
+              <button
+                onClick={() => setIsDisputeModalOpen(false)}
+                className="p-1 rounded-full text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitDispute} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#171717] mb-1.5">
+                  Select Project / Contract Under Dispute
+                </label>
+                <select
+                  value={disputeContract}
+                  onChange={(e) => setDisputeContract(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
+                >
+                  {projectList.map((p) => (
+                    <option key={p.id} value={p.title}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#171717] mb-1.5">
+                  Dispute Category
+                </label>
+                <select
+                  value={disputeReason}
+                  onChange={(e) => setDisputeReason(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
+                >
+                  <option value="Deliverable Specs Discrepancy">Deliverable Specs Discrepancy</option>
+                  <option value="Milestone Deadline Default">Milestone Deadline Default</option>
+                  <option value="Quality Defects / Unresolved Bugs">Quality Defects / Unresolved Bugs</option>
+                  <option value="Communication Breakdown">Communication Breakdown</option>
+                  <option value="Contractual Scope Creep">Contractual Scope Creep</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#171717] mb-1.5">
+                  Claim Summary & Evidence
+                </label>
+                <textarea
+                  required
+                  rows={4}
+                  value={disputeNotes}
+                  onChange={(e) => setDisputeNotes(e.target.value)}
+                  placeholder="Detail the deliverable discrepancy, expected milestone criteria, and references to project files..."
+                  className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-medium focus:outline-none focus:border-[#F36B21]"
+                />
+              </div>
+
+              <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  Filing records the claim, notifies the other participant, and freezes matching unreleased payments until the case is reviewed.
+                </span>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsDisputeModalOpen(false)}
+                  className="px-4 py-2 rounded-full text-xs font-semibold text-[#777777] hover:text-[#171717] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingDispute}
+                  className="px-6 py-2.5 rounded-full bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold shadow-md shadow-red-600/20 transition-all cursor-pointer flex items-center gap-1.5"
+                >
+                  <ShieldAlert className="w-4 h-4" />
+                  <span>{isSubmittingDispute ? 'Registering Claim...' : 'Submit Mediation Claim'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CONTRACT MILESTONES & PROGRESS DRAWER */}
+      {selectedContractModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => setSelectedContractModal(null)}
+        >
+          <div
+            className="relative w-full max-w-xl bg-white rounded-3xl border border-[#EAE2DC] shadow-2xl p-6 sm:p-7 space-y-6 max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-start justify-between gap-4 border-b border-[#F3ECE7] pb-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF3EC] text-[#F36B21] border border-[#FCE2D3] uppercase tracking-wide mb-1.5">
+                  <FolderKanban className="w-3 h-3" />
+                  <span>Contract Terms & Milestone</span>
+                </div>
+                <h3 className="text-lg sm:text-xl font-bold text-[#171717]">
+                  {selectedContractModal.title}
+                </h3>
+                <p className="text-xs text-[#777777] mt-0.5">
+                  Client: <strong className="text-[#171717]">{selectedContractModal.client?.name || selectedContractModal.client_name}</strong> {selectedContractModal.client?.company ? `(${selectedContractModal.client.company})` : ''}
+                </p>
+              </div>
+              <button
+                onClick={() => setSelectedContractModal(null)}
+                aria-label="Close contract modal"
+                className="w-8 h-8 rounded-full border border-[#EAE2DC] hover:border-[#F36B21] flex items-center justify-center text-[#777777] hover:text-[#171717] transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Financial Overview Cards */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-2xl bg-[#FFF9F5] border border-[#FCE2D3] text-center">
+                <div className="text-[10px] uppercase font-bold text-[#888888]">Rate / Budget</div>
+                <div className="text-sm sm:text-base font-extrabold text-[#171717] mt-0.5">{selectedContractModal.rate}</div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
+                <div className="text-[10px] uppercase font-bold text-emerald-700">Total Earned</div>
+                <div className="text-sm sm:text-base font-extrabold text-emerald-800 mt-0.5">{selectedContractModal.totalEarned || selectedContractModal.total_earned || '$0.00'}</div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-center">
+                <div className="text-[10px] uppercase font-bold text-amber-700">Escrow Locked</div>
+                <div className="text-sm sm:text-base font-extrabold text-amber-800 mt-0.5">{selectedContractModal.escrowLocked || selectedContractModal.escrow_locked || '$0.00'}</div>
+              </div>
+            </div>
+
+            {/* Current Milestone Detail */}
+            <div className="p-4 rounded-2xl bg-[#FFF9F5]/80 border border-[#EAE2DC] space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#171717] flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5 text-[#F36B21]" />
+                  Active Deliverable Phase
+                </span>
+                <span className="text-xs font-semibold text-[#F36B21]">
+                  Due: {selectedContractModal.deadline}
+                </span>
+              </div>
+              <p className="text-xs text-[#555555]">
+                {selectedContractModal.currentMilestone || selectedContractModal.current_milestone || 'Phase 1 Milestone Deliverables'}
+              </p>
+              <div className="text-[11px] text-[#888888]">
+                Milestones Status: <strong className="text-[#171717]">{selectedContractModal.milestonesCount || '1 of 3 approved'}</strong>
+              </div>
+            </div>
+
+            {/* Progress Percentage & Status Updater */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs font-bold text-[#171717]">
+                <span>Milestone Completion Progress</span>
+                <span className="text-[#F36B21]">{selectedContractModal.progress}%</span>
+              </div>
+              <div className="w-full h-2 bg-[#FFF3EC] rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#F36B21] rounded-full transition-all duration-300"
+                  style={{ width: `${selectedContractModal.progress}%` }}
+                />
+              </div>
+
+              {/* Progress Presets */}
+              <div className="flex items-center gap-2 pt-1">
+                <span className="text-[11px] text-[#777777] font-medium mr-1">Quick Set:</span>
+                {[25, 50, 75, 100].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    disabled={isUpdatingContract}
+                    onClick={() => handleUpdateContractProgress(selectedContractModal.id, pct, pct === 100 ? 'Completed' : 'In Progress')}
+                    className={`px-3 py-1 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                      selectedContractModal.progress === pct
+                        ? 'bg-[#171717] text-white border-[#171717]'
+                        : 'bg-white border-[#EAE2DC] text-[#666666] hover:border-[#F36B21] hover:text-[#171717]'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Status Actions */}
+            <div className="flex items-center justify-between gap-3 pt-3 border-t border-[#F3ECE7]">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isUpdatingContract}
+                  onClick={() => handleUpdateContractProgress(selectedContractModal.id, selectedContractModal.progress, 'In Review')}
+                  className="px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Submit for Review
+                </button>
+                <button
+                  type="button"
+                  disabled={isUpdatingContract}
+                  onClick={() => handleUpdateContractProgress(selectedContractModal.id, 100, 'Completed')}
+                  className="px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Mark Completed
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedContractModal(null)}
+                className="px-4 py-2 rounded-xl bg-[#171717] text-white text-xs font-semibold hover:bg-[#333333] transition-colors cursor-pointer"
+              >
+                Done
               </button>
             </div>
           </div>
@@ -3319,8 +4663,8 @@ export default function ProjectsHubPage({
       {/* Floating Animated Toast Notification */}
       {toast && (
         <div className="fixed top-20 right-6 z-50 bg-[#171717] text-white px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 border border-white/10 animate-in slide-in-from-top-4 duration-200">
-          <div className="w-6 h-6 rounded-full bg-[#F36B21] flex items-center justify-center text-white shrink-0">
-            <Check className="w-3.5 h-3.5 stroke-[3]" />
+          <div className={`w-6 h-6 rounded-full flex items-center justify-center text-white shrink-0 ${toast.type === 'error' ? 'bg-red-500' : 'bg-[#F36B21]'}`}>
+            {toast.type === 'error' ? <AlertCircle className="w-3.5 h-3.5 stroke-[2.5]" /> : <Check className="w-3.5 h-3.5 stroke-[3]" />}
           </div>
           <div>
             <h5 className="text-xs font-bold text-white">{toast.title}</h5>

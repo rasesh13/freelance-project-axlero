@@ -1,13 +1,12 @@
 // frontend/src/api/client.js
 // Unified Client API Layer connecting the entire Workverse React Frontend to the Express + SQLite Backend (port 5000)
 
-// Base URL comes from VITE_API_URL (see .env.example), e.g. http://localhost:5000
-// If it is not set, we fall back to a relative '/api' path (works with a Vite dev proxy).
-const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
-const API_BASE = `${API_ORIGIN}/api`;
+export function resolveApiBase(configuredBase) {
+  const base = typeof configuredBase === 'string' ? configuredBase.trim().replace(/\/+$/, '') : '';
+  return base || '/api';
+}
 
-// Endpoints where a 401 means "wrong credentials", not "session expired"
-const AUTH_ENTRY_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/forgot-password'];
+const API_BASE = resolveApiBase(import.meta.env?.VITE_API_BASE_URL);
 
 export function getAuthToken() {
   try {
@@ -50,7 +49,35 @@ export function setStoredUser(user) {
   }
 }
 
-async function request(endpoint, options = {}) {
+const apiCache = new Map();
+const CACHE_TTL_MS = 60 * 1000;
+
+function getCached(key) {
+  const item = apiCache.get(key);
+  if (!item) return null;
+  if (Date.now() - item.timestamp > CACHE_TTL_MS) {
+    apiCache.delete(key);
+    return null;
+  }
+  return item.data;
+}
+
+function setCached(key, data) {
+  apiCache.set(key, { data, timestamp: Date.now() });
+}
+
+export function clearApiCache() {
+  apiCache.clear();
+}
+
+async function request(endpoint, options = {}, retries = 2) {
+  const { cache: useCache = false, ...fetchOptions } = options;
+  const isGet = !options.method || options.method.toUpperCase() === 'GET';
+  if (useCache && isGet) {
+    const cached = getCached(endpoint);
+    if (cached !== null) return cached;
+  }
+
   const token = getAuthToken();
   const headers = {
     'Content-Type': 'application/json',
@@ -61,58 +88,63 @@ async function request(endpoint, options = {}) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  let res;
   try {
-    res = await fetch(`${API_BASE}${endpoint}`, {
-      ...options,
+    const res = await fetch(`${API_BASE}${endpoint}`, {
+      ...fetchOptions,
       headers,
     });
-  } catch {
-    // Network failure: server down, CORS blocked, offline, etc.
-    throw new Error('Unable to reach the server. Please check your connection and try again.');
-  }
 
-  const contentType = res.headers.get('content-type');
-  const isJson = contentType && contentType.includes('application/json');
+    const contentType = res.headers.get('content-type');
+    const isJson = contentType && contentType.includes('application/json');
+    const data = isJson ? await res.json() : await res.text();
 
-  let data;
-  try {
-    data = isJson ? await res.json() : await res.text();
-  } catch {
-    data = null;
-  }
-
-  if (!res.ok) {
-    // Expired or invalid token: clear the session and let the app redirect to login
-    if (
-      res.status === 401 &&
-      token &&
-      !AUTH_ENTRY_ENDPOINTS.some((path) => endpoint.startsWith(path))
-    ) {
-      authLogout();
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('workverse:unauthorized'));
+    if (!res.ok) {
+      if (retries > 0 && [502, 503, 504].includes(res.status) && isGet) {
+        await new Promise((r) => setTimeout(r, 400));
+        return request(endpoint, options, retries - 1);
       }
+      const errMsg = (data && data.error) || (data && data.message) || `HTTP error ${res.status}`;
+      throw new Error(errMsg);
     }
 
-    const errMsg =
-      (data && data.error) || (data && data.message) || `HTTP error ${res.status}`;
-    const error = new Error(errMsg);
-    error.status = res.status;
-    throw error;
-  }
+    if (useCache && isGet) {
+      setCached(endpoint, data);
+    }
 
-  if (
-    typeof window !== 'undefined' &&
-    options.method &&
-    ['POST', 'PATCH', 'PUT', 'DELETE'].includes(options.method.toUpperCase()) &&
-    !endpoint.startsWith('/notifications') &&
-    !endpoint.startsWith('/auth/')
-  ) {
-    window.dispatchEvent(new CustomEvent('workverse:refresh-notifications'));
-  }
+    if (!isGet) {
+      clearApiCache();
+    }
 
-  return data;
+    if (
+      typeof window !== 'undefined' &&
+      !isGet &&
+      ['POST', 'PATCH', 'PUT', 'DELETE'].includes(options.method.toUpperCase()) &&
+      !endpoint.startsWith('/notifications') &&
+      !endpoint.startsWith('/auth/')
+    ) {
+      window.dispatchEvent(new CustomEvent('workverse:refresh-notifications'));
+    }
+
+    return data;
+  } catch (err) {
+    if (retries > 0 && isGet && err.name === 'TypeError') {
+      await new Promise((r) => setTimeout(r, 500));
+      return request(endpoint, options, retries - 1);
+    }
+    throw err;
+  }
+}
+
+export function subscribeNetworkStatus(callback) {
+  if (typeof window === 'undefined') return () => {};
+  const handleOnline = () => callback(true);
+  const handleOffline = () => callback(false);
+  window.addEventListener('online', handleOnline);
+  window.addEventListener('offline', handleOffline);
+  return () => {
+    window.removeEventListener('online', handleOnline);
+    window.removeEventListener('offline', handleOffline);
+  };
 }
 
 // ==========================================
@@ -142,6 +174,31 @@ export async function authGetMe() {
   const data = await request('/auth/me');
   if (data && data.user) setStoredUser(data.user);
   return data.user;
+}
+
+export async function updateMyProfile(profileData) {
+  const data = await request('/auth/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(profileData),
+  });
+  if (data.user) setStoredUser(data.user);
+  return data;
+}
+
+export async function uploadProfilePhoto(file) {
+  if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    throw new Error('Choose a JPEG, PNG, or WebP photo');
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    throw new Error('Profile photos must be under 2 MB');
+  }
+  const contentBase64 = await readFileAsBase64(file);
+  const data = await request('/auth/avatar', {
+    method: 'PUT',
+    body: JSON.stringify({ mimeType: file.type, contentBase64 }),
+  });
+  if (data.user) setStoredUser(data.user);
+  return data;
 }
 
 export async function forgotPasswordRequest(email) {
@@ -194,11 +251,16 @@ export async function fetchTalentById(id) {
 // ==========================================
 // PROJECTS API
 // ==========================================
-export async function fetchProjects({ status = 'All', search = '', category = '' } = {}) {
+export async function fetchProjects({ status = 'All', search = '', category = '', scope = '', page, limit, sortBy, sortOrder } = {}) {
   const params = new URLSearchParams();
   if (status && status !== 'All') params.append('status', status);
   if (category && category !== 'All Categories') params.append('category', category);
   if (search && search.trim()) params.append('search', search.trim());
+  if (scope) params.append('scope', scope);
+  if (page) params.append('page', String(page));
+  if (limit) params.append('limit', String(limit));
+  if (sortBy) params.append('sortBy', String(sortBy));
+  if (sortOrder) params.append('sortOrder', String(sortOrder));
   const queryStr = params.toString() ? `?${params.toString()}` : '';
   return await request(`/projects${queryStr}`);
 }
@@ -257,10 +319,21 @@ export async function fetchContracts() {
   return await request('/contracts');
 }
 
+export async function fetchContractById(id) {
+  return await request(`/contracts/${encodeURIComponent(id)}`);
+}
+
 export async function createContract(contractData) {
   return await request('/contracts', {
     method: 'POST',
     body: JSON.stringify(contractData),
+  });
+}
+
+export async function updateContract(id, updates) {
+  return await request(`/contracts/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
   });
 }
 
@@ -314,10 +387,10 @@ export async function fetchMessages() {
   return await request('/messages');
 }
 
-export async function sendMessage({ thread_id, text, project, recipientName, recipientRole, recipientAvatar }) {
+export async function sendMessage({ thread_id, text, project, recipientId, recipientName, recipientRole, recipientAvatar }) {
   return await request('/messages', {
     method: 'POST',
-    body: JSON.stringify({ thread_id, text, project, recipientName, recipientRole, recipientAvatar }),
+    body: JSON.stringify({ thread_id, text, project, recipientId, recipientName, recipientRole, recipientAvatar }),
   });
 }
 
@@ -328,11 +401,42 @@ export async function fetchFiles() {
   return await request('/files');
 }
 
-export async function uploadFile({ name, size, project }) {
+function readFileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+    reader.onerror = () => reject(new Error('Could not read the selected file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function uploadFile({ file, name, size, project, projectId }) {
+  if (!file) throw new Error('Choose a file to upload');
+  const contentBase64 = await readFileAsBase64(file);
   return await request('/files', {
     method: 'POST',
-    body: JSON.stringify({ name, size, project }),
+    body: JSON.stringify({ name: name || file.name, size, project, projectId, mimeType: file.type, contentBase64 }),
   });
+}
+
+export async function downloadFile(id, fileName) {
+  const token = getAuthToken();
+  const res = await fetch(`${API_BASE}/files/${encodeURIComponent(id)}/download`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Failed to download file');
+  }
+  const blob = await res.blob();
+  const url = window.URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = fileName || 'download';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.URL.revokeObjectURL(url);
 }
 
 export async function deleteFile(id) {
@@ -345,10 +449,10 @@ export async function fetchTeam() {
   return await request('/team');
 }
 
-export async function inviteTeamMember({ name, email, role, project }) {
+export async function inviteTeamMember({ name, email, role, project, projectId }) {
   return await request('/team', {
     method: 'POST',
-    body: JSON.stringify({ name, email, role, project }),
+    body: JSON.stringify({ name, email, role, project, projectId }),
   });
 }
 
@@ -362,11 +466,22 @@ export async function releasePaymentEscrow(paymentId) {
   });
 }
 
+export async function fetchDisputes() {
+  return await request('/disputes');
+}
+
+export async function createDispute({ contractId, contractTitle, reason, notes }) {
+  return await request('/disputes', {
+    method: 'POST',
+    body: JSON.stringify({ contractId, contractTitle, reason, notes }),
+  });
+}
+
 // ==========================================
 // PRICING, RESOURCES, BOOKMARKS, NEWSLETTER, SEARCH
 // ==========================================
 export async function fetchPricingPlans() {
-  return await request('/pricing');
+  return await request('/pricing', { cache: true });
 }
 
 export async function subscribeToPlan({ planId, billingCycle }) {
@@ -376,8 +491,20 @@ export async function subscribeToPlan({ planId, billingCycle }) {
   });
 }
 
+export async function fetchBillingConfig() {
+  return await request('/billing/config');
+}
+
+export async function createCheckout({ planId, billingCycle }) {
+  return await request('/billing/checkout', { method: 'POST', body: JSON.stringify({ planId, billingCycle, paymentMethod: 'demo_card' }) });
+}
+
+export async function fetchDemoReceipts() {
+  return await request('/billing/receipts');
+}
+
 export async function fetchResources() {
-  return await request('/resources');
+  return await request('/resources', { cache: true });
 }
 
 export async function fetchBookmarks(type) {
@@ -433,4 +560,32 @@ export async function deleteNotification(id) {
   return await request(`/notifications/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
+}
+
+export async function fetchAuditLogs({ action = '', entity_type = '', limit = 50 } = {}) {
+  const params = new URLSearchParams();
+  if (action) params.append('action', action);
+  if (entity_type) params.append('entity_type', entity_type);
+  if (limit) params.append('limit', limit);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  return await request(`/audit-logs${qs}`);
+}
+
+export async function exportFinancialsCsv() {
+  const token = getAuthToken();
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`${API_BASE}/finances/export?format=csv`, { headers });
+  if (!res.ok) throw new Error('Failed to download financial report');
+  const blob = await res.blob();
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `workverse-financial-ledger-${Date.now()}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.URL.revokeObjectURL(url);
+  return { success: true };
 }
