@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Camera, CheckCircle2, Star, MapPin, Briefcase, Award, Heart, Share2, Send, ExternalLink, Calendar, MessageSquare, Shield, Clock, ChevronRight, X } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Camera, CheckCircle2, Star, MapPin, Briefcase, Heart, Send, MessageSquare, X } from 'lucide-react';
 import { createContract, sendMessage, toggleBookmark, fetchBookmarks, getAuthToken, uploadProfilePhoto } from '../api/client';
 
 export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLoggedIn = false, currentUser, setCurrentUser, setSelectedFreelancer }) {

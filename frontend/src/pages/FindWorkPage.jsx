@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Briefcase,
   Users,
@@ -25,7 +25,6 @@ import {
   Zap,
   Lock,
   Building,
-  Check,
 } from 'lucide-react';
 import {
   fetchProjects,

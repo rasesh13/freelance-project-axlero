@@ -1,27 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Check,
   CheckCircle2,
   Crown,
-  Shield,
   Zap,
-  Layers,
-  Headphones,
   Sparkles,
   ArrowRight,
-  HelpCircle,
   X,
   ChevronDown,
   ChevronUp,
-  DollarSign,
   Calculator,
-  Lock,
   Building,
-  Star,
-  Award,
-  Users,
-  Briefcase,
-  TrendingUp,
 } from 'lucide-react';
 import { fetchPricingPlans, subscribeToPlan, createCheckout, fetchDemoReceipts, authGetMe, getAuthToken, getStoredUser } from '../api/client';
 
