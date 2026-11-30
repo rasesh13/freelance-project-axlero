@@ -17,7 +17,7 @@ import {
   authLogout,
   getAuthToken,
   fetchTalents,
-  fetchProjects,
+  //fetchProjects,
   subscribeNetworkStatus,
 } from './api/client';
 
@@ -94,13 +94,13 @@ export default function App() {
       })
       .catch(() => {});
 
-    fetchProjects()
-      .then((list) => {
-        if (Array.isArray(list) && list.length) {
-          setSelectedProject((prev) => prev || list[0]);
-        }
-      })
-      .catch(() => {});
+    //fetchProjects()
+      //.then((list) => {
+        //if (Array.isArray(list) && list.length) {
+          //setSelectedProject((prev) => prev || list[0]);
+        //}
+      //})
+      //.catch(() => {});
   }, []);
 
   const handleSetIsLoggedIn = (val) => {
