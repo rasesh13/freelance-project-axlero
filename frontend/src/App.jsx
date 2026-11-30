@@ -25,7 +25,14 @@ const PROTECTED_PAGES = new Set(['projects']);
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState('home');
-  const [selectedFreelancer, setSelectedFreelancer] = useState(null);
+  const [selectedFreelancer, setSelectedFreelancer] = useState(() => {
+    try {
+      const raw = sessionStorage.getItem('wv_selected_freelancer');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
   const [selectedProject, setSelectedProject] = useState(null);
   const [projectsInitialTab, setProjectsInitialTab] = useState('projects');
   const [projectsTabNonce, setProjectsTabNonce] = useState(0);
@@ -61,6 +68,18 @@ export default function App() {
       setIsOnline(online);
     });
   }, []);
+
+  // Remember the selected freelancer for this browser tab so a refresh (F5)
+  // keeps showing the same profile instead of falling back to the first talent.
+  useEffect(() => {
+    try {
+      if (selectedFreelancer) {
+        sessionStorage.setItem('wv_selected_freelancer', JSON.stringify(selectedFreelancer));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [selectedFreelancer]);
 
   // Verify session and hydrate initial defaults from live backend on mount
   useEffect(() => {
