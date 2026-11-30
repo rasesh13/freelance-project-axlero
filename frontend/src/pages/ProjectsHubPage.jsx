@@ -918,9 +918,11 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
         prev.map((p) => (p.id === paymentId ? { ...p, status: 'Released' } : p))
       );
       triggerToast('Escrow Payment Released', res.message || 'Milestone funds credited to contractor balance.');
+      return true;
     } catch (err) {
       console.error('Failed to release escrow:', err);
       triggerToast('Release Notice', err.message || 'Unable to release escrow.', 'error');
+      return false;
     }
   };
 
@@ -3932,15 +3934,15 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                 disabled={isReleasingMilestone}
                 onClick={async () => {
                   setIsReleasingMilestone(true);
-                  await handleReleaseEscrow(releaseConfirmPayment.id);
-                  if (generateReceiptOnRelease) {
+                  const released = await handleReleaseEscrow(releaseConfirmPayment.id);
+                  if (released && generateReceiptOnRelease) {
                     handleSimulateDownload(
                       `Escrow_Release_Receipt_${releaseConfirmPayment.id}.txt`,
                       `WORKVERSE CRYPTOGRAPHIC ESCROW DISBURSEMENT RECEIPT\nPayment ID: ${releaseConfirmPayment.id}\nRecipient: ${releaseConfirmPayment.recipient}\nAmount: ${releaseConfirmPayment.amount}\nStatus: VERIFIED & RELEASED\nTimestamp: ${new Date().toISOString()}\nProtection: 100% Workverse Smart Escrow Guarantee`
                     );
                   }
                   setIsReleasingMilestone(false);
-                  setReleaseConfirmPayment(null);
+                  if (released) setReleaseConfirmPayment(null);
                 }}
                 className="px-6 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all cursor-pointer flex items-center gap-2"
               >
