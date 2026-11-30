@@ -1608,15 +1608,15 @@ app.patch('/api/contracts/:id', authenticateToken, (req, res) => {
       return res.status(400).json({ error: 'Invalid contract status. Allowed: In Progress, In Review, Completed, Paused, Cancelled' });
     }
 
-    if (progress !== undefined) {
-      const p = Number(progress);
-      if (!Number.isFinite(p) || p < 0 || p > 100) {
-        return res.status(400).json({ error: 'Progress must be a number between 0 and 100' });
-      }
+    const progressValue = typeof progress === 'number' || (typeof progress === 'string' && progress.trim())
+      ? Number(progress)
+      : NaN;
+    if (progress !== undefined && (!Number.isFinite(progressValue) || progressValue < 0 || progressValue > 100)) {
+      return res.status(400).json({ error: 'Progress must be a number between 0 and 100' });
     }
 
     const nextStatus = status !== undefined ? status : existing.status;
-    const nextProgress = progress !== undefined ? Math.round(Number(progress)) : existing.progress;
+    const nextProgress = progress !== undefined ? Math.round(progressValue) : existing.progress;
     const nextMilestone = currentMilestone !== undefined ? String(currentMilestone).trim() : existing.current_milestone;
     const nextDeadline = deadline !== undefined ? String(deadline).trim() : existing.deadline;
 

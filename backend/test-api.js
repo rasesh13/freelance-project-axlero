@@ -444,6 +444,14 @@ async function runApiTestSuite() {
       });
       assert.strictEqual(invalidProgRes.status, 400);
 
+      for (const invalidProgress of [null, '', false]) {
+        const invalidTypeRes = await request(`/api/contracts/${contract.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ progress: invalidProgress }),
+        });
+        assert.strictEqual(invalidTypeRes.status, 400, `Rejected invalid progress: ${JSON.stringify(invalidProgress)}`);
+      }
+
       // Rejects invalid status
       const invalidStatusRes = await request(`/api/contracts/${contract.id}`, {
         method: 'PATCH',
