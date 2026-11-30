@@ -9,7 +9,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { db } = require('./db');
 
-const BACKUP_DIR = path.resolve(__dirname, 'backups');
+const BACKUP_DIR = process.env.WORKVERSE_BACKUP_DIR
+  ? path.resolve(process.env.WORKVERSE_BACKUP_DIR)
+  : path.resolve(__dirname, 'backups');
 const MAX_BACKUPS = 7;
 
 function ensureBackupDir() {
