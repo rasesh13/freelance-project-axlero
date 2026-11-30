@@ -81,6 +81,24 @@ export default function App() {
     }
   }, [selectedFreelancer]);
 
+  // Sign the user out cleanly when client.js reports a rejected/expired token.
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      const page = window.location.hash.replace('#', '');
+      setCurrentUser(null);
+      setIsLoggedIn(false);
+      setUserRole('client');
+      if (PROTECTED_PAGES.has(page)) {
+        setAuthNotice('Your session expired. Please sign in again.');
+        setPendingRedirect({ page, options: {} });
+        setCurrentPage('auth');
+        window.location.hash = 'auth';
+      }
+    };
+    window.addEventListener('workverse:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('workverse:unauthorized', handleUnauthorized);
+  }, []);
+
   // Verify session and hydrate initial defaults from live backend on mount
   useEffect(() => {
     const token = getAuthToken();
