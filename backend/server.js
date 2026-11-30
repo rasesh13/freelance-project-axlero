@@ -1602,7 +1602,15 @@ app.patch('/api/contracts/:id', authenticateToken, (req, res) => {
       return res.status(403).json({ error: 'You do not have permission to modify this contract' });
     }
 
-    const { status, progress, currentMilestone, deadline } = req.body || {};
+    const allowedFields = new Set(['status', 'progress', 'currentMilestone', 'deadline']);
+    const fields = req.body && !Array.isArray(req.body) && typeof req.body === 'object'
+      ? Object.keys(req.body)
+      : [];
+    if (!fields.length || fields.some((field) => !allowedFields.has(field))) {
+      return res.status(400).json({ error: 'Provide at least one supported contract field' });
+    }
+
+    const { status, progress, currentMilestone, deadline } = req.body;
 
     if (status !== undefined && !ALLOWED_CONTRACT_STATUSES.has(status)) {
       return res.status(400).json({ error: 'Invalid contract status. Allowed: In Progress, In Review, Completed, Paused, Cancelled' });
@@ -1613,6 +1621,15 @@ app.patch('/api/contracts/:id', authenticateToken, (req, res) => {
       : NaN;
     if (progress !== undefined && (!Number.isFinite(progressValue) || progressValue < 0 || progressValue > 100)) {
       return res.status(400).json({ error: 'Progress must be a number between 0 and 100' });
+    }
+    if (currentMilestone !== undefined && (typeof currentMilestone !== 'string' || currentMilestone.length > 200)) {
+      return res.status(400).json({ error: 'Current milestone must be text under 200 characters' });
+    }
+    if (deadline !== undefined && (
+      typeof deadline !== 'string' || deadline.length > 100 ||
+      (deadline.trim() && Number.isNaN(Date.parse(deadline)))
+    )) {
+      return res.status(400).json({ error: 'Please provide a valid contract deadline' });
     }
 
     const nextStatus = status !== undefined ? status : existing.status;
