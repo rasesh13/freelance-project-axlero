@@ -2272,6 +2272,7 @@ app.get('/api/payments', authenticateToken, (req, res) => {
 });
 
 app.patch('/api/payments/:id/release', authenticateToken, (req, res) => {
+  let transactionStarted = false;
   try {
     const { id } = req.params;
     const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
@@ -2292,6 +2293,8 @@ app.patch('/api/payments/:id/release', authenticateToken, (req, res) => {
       return res.status(409).json({ error: 'This milestone has not been funded and cannot be released' });
     }
 
+    db.exec('BEGIN IMMEDIATE');
+    transactionStarted = true;
     db.prepare('UPDATE payments SET status = ? WHERE id = ?').run('Released', id);
 
     if (payment.recipient_id) {
@@ -2302,7 +2305,7 @@ app.patch('/api/payments/:id/release', authenticateToken, (req, res) => {
         db.prepare(`
           INSERT INTO wallet_transactions (id, user_id, type, amount, method, status, note)
           VALUES (?, ?, ?, ?, ?, ?, ?)
-        `).run(`wtx-${Date.now()}`, payment.recipient_id, 'milestone_release', amtNumeric, 'escrow', 'Completed', payment.milestone);
+        `).run(`wtx-${randomUUID()}`, payment.recipient_id, 'milestone_release', amtNumeric, 'escrow', 'Completed', payment.milestone);
       }
     }
 
@@ -2316,6 +2319,9 @@ app.patch('/api/payments/:id/release', authenticateToken, (req, res) => {
       targetTab: 'earnings',
     });
 
+    db.exec('COMMIT');
+    transactionStarted = false;
+
     const updated = db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
     res.json({
       success: true,
@@ -2323,6 +2329,9 @@ app.patch('/api/payments/:id/release', authenticateToken, (req, res) => {
       message: `Escrow payment of ${payment.amount} released to ${payment.recipient}.`,
     });
   } catch (err) {
+    if (transactionStarted) {
+      try { db.exec('ROLLBACK'); } catch (rollbackError) { console.error('Release rollback error:', rollbackError); }
+    }
     console.error('Release payment error:', err);
     res.status(500).json({ error: 'Failed to release escrow payment' });
   }

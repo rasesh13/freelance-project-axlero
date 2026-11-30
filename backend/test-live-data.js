@@ -206,6 +206,21 @@ async function main() {
   const unfunded = db.prepare("SELECT id FROM payments WHERE client_id = ? AND milestone LIKE 'Funding required:%' ORDER BY created_at DESC LIMIT 1").get(clientA.user.id);
   await api(`/payments/${unfunded.id}/release`, { token: clientA.token, method: 'PATCH', expected: 409 });
 
+  const paymentId = `release-${stamp}`;
+  db.prepare(`
+    INSERT INTO payments (id, milestone, project, recipient, recipient_id, amount, status, date, escrow_protected, client_id, project_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(paymentId, 'Demo milestone', project.title, freelancer.user.name, freelancer.user.id, '$25.00', 'Pending Approval', 'Today', 0, clientA.user.id, project.id);
+  const walletBeforeRelease = await api('/wallet', { token: freelancer.token });
+  await api(`/payments/${paymentId}/release`, { token: clientB.token, method: 'PATCH', expected: 403 });
+  await api(`/payments/${paymentId}/release`, { token: clientA.token, method: 'PATCH' });
+  const walletAfterRelease = await api('/wallet', { token: freelancer.token });
+  assert(walletAfterRelease.walletBalance === walletBeforeRelease.walletBalance + 25, 'Demo release did not credit the recorded wallet balance');
+  assert(walletAfterRelease.transactions.length === walletBeforeRelease.transactions.length + 1, 'Demo release did not create exactly one ledger entry');
+  await api(`/payments/${paymentId}/release`, { token: clientA.token, method: 'PATCH', expected: 400 });
+  const walletAfterRetry = await api('/wallet', { token: freelancer.token });
+  assert(walletAfterRetry.walletBalance === walletAfterRelease.walletBalance, 'Repeated demo release credited the wallet twice');
+
   const message = await api('/messages', {
     token: clientA.token,
     method: 'POST',
