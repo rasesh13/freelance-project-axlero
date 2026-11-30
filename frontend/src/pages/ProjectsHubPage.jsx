@@ -1126,8 +1126,8 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
 
               <p className="text-base sm:text-lg text-[#666666] max-w-xl font-normal leading-relaxed">
                 {userRole === 'client'
-                  ? 'Commission high-impact initiatives, review inbound freelancer proposals, manage active contractors, and release secure milestone escrow.'
-                  : 'Track active client contracts, clock in hours with the live milestone stopwatch, deliver sprint milestones, and withdraw instant escrow payouts.'}
+                  ? 'Commission projects, review proposals, manage contractors, and track demo milestone releases.'
+                  : 'Track client contracts, log work, deliver milestones, and review your demo earnings ledger.'}
               </p>
 
               {/* Stat Counters Row */}
@@ -1258,7 +1258,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                     </span>
                   </div>
                   <span className="text-xs text-[#777777] font-medium">
-                    {userRole === 'client' ? 'Active Freelance Squad' : 'Direct Stripe Payouts'}
+                    {userRole === 'client' ? 'Active Freelance Squad' : 'Demo Ledger Entries'}
                   </span>
                 </div>
               </div>
@@ -1291,7 +1291,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                   { id: 'messages', label: 'Messages', icon: MessageSquare, badge: String(messageThreads.length) },
                   { id: 'files', label: 'Project Files', icon: Folder, badge: String(filesList.length) },
                   { id: 'team', label: 'Hired Team', icon: Users },
-                  { id: 'payments', label: 'Escrow & Invoices', icon: CreditCard },
+                  { id: 'payments', label: 'Demo Payments', icon: CreditCard },
                 ]
                 : [
                   { id: 'contracts', label: 'My Contracts', icon: Briefcase, badge: String(freelancerContracts.length) },
@@ -1711,7 +1711,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                             <span className="text-white/30">•</span>
                             <span>Rate: <strong className="text-[#F36B21] font-bold">${hourlyRate}.00/hr</strong></span>
                             <span className="text-white/30">•</span>
-                            <span>Auto-disbursement: <strong className="text-emerald-400">Enabled</strong></span>
+                            <span>Payment tracking: <strong className="text-emerald-400">Demo only</strong></span>
                           </p>
                         </div>
                       </div>
@@ -2300,19 +2300,20 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
                   <div>
-                    <h2 className="text-xl sm:text-2xl font-bold text-[#171717]">Earnings & Escrow Wallet</h2>
+                    <h2 className="text-xl sm:text-2xl font-bold text-[#171717]">Demo Earnings Ledger</h2>
                     <p className="text-xs text-[#888888] mt-0.5">
-                      Protected milestone disbursements, withdrawable funds, and tax invoice history
+                      Simulated balances and milestone records. No real money is held or paid out.
                     </p>
                   </div>
 
                   <div className="flex items-center gap-3">
                     <button
-                      onClick={() => setIsWithdrawModalOpen(true)}
-                      className="flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-bold shadow-md shadow-orange-500/20 transition-transform active:scale-95 cursor-pointer"
+                      disabled
+                      title="Payouts require a payment provider and are not configured"
+                      className="flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-gray-400 text-white text-xs font-bold cursor-not-allowed"
                     >
                       <Wallet className="w-4 h-4" />
-                      <span>Withdraw Funds</span>
+                      <span>Payouts not configured</span>
                     </button>
                   </div>
                 </div>
@@ -2320,11 +2321,11 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                 {/* 4 Financial Highlight Pods */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4">
                   <div className="bg-white rounded-3xl border border-emerald-200 p-5 space-y-1.5 shadow-xs bg-gradient-to-br from-white to-emerald-50/30 min-w-0 overflow-hidden">
-                    <span className="text-[11px] font-semibold text-emerald-800 uppercase tracking-wider block">Available for Payout</span>
+                    <span className="text-[11px] font-semibold text-emerald-800 uppercase tracking-wider block">Recorded Balance</span>
                     <span className="text-2xl font-black text-emerald-600 tabular-nums tracking-tight block truncate" title={formatUsd(freelancerBalance)}>
                       {formatUsd(freelancerBalance)}
                     </span>
-                    <span className="text-[11px] text-emerald-700 font-medium block">Ready for instant transfer</span>
+                    <span className="text-[11px] text-emerald-700 font-medium block">Demo ledger only</span>
                   </div>
 
                   <div className="bg-white rounded-3xl border border-amber-200 p-5 space-y-1.5 shadow-xs bg-gradient-to-br from-white to-amber-50/30 min-w-0 overflow-hidden">
@@ -2332,11 +2333,11 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                     <span className="text-2xl font-black text-amber-600 tabular-nums tracking-tight block truncate" title={formatUsd(escrowBalance)}>
                       {formatUsd(escrowBalance)}
                     </span>
-                    <span className="text-[11px] text-amber-700 font-medium block">Locked in smart contract</span>
+                    <span className="text-[11px] text-amber-700 font-medium block">No funds are held</span>
                   </div>
 
                   <div className="bg-white rounded-3xl border border-[#EAE2DC] p-5 space-y-1.5 shadow-xs min-w-0 overflow-hidden">
-                    <span className="text-[11px] font-semibold text-[#888888] uppercase tracking-wider block">2026 Total Earnings</span>
+                    <span className="text-[11px] font-semibold text-[#888888] uppercase tracking-wider block">Total Recorded Earnings</span>
                     <span className="text-2xl font-black text-[#171717] tabular-nums tracking-tight block truncate" title={formatUsd(freelancerTotalEarnings)}>
                       {formatUsd(freelancerTotalEarnings)}
                     </span>
@@ -2358,8 +2359,8 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                 <div className="bg-white rounded-3xl border border-[#EAE2DC] p-6 shadow-xs space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#F3ECE7]">
                     <div>
-                      <h3 className="text-sm font-bold text-[#171717]">Recent Payout & Ledger Transactions</h3>
-                      <p className="text-xs text-[#888888]">Live SQLite wallet ledger & escrow disbursements</p>
+                      <h3 className="text-sm font-bold text-[#171717]">Recent Demo Ledger Entries</h3>
+                      <p className="text-xs text-[#888888]">Saved milestone records; no real transfers</p>
                     </div>
 
                     <button
@@ -2820,9 +2821,9 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
                   <div>
-                    <h2 className="text-xl sm:text-2xl font-bold text-[#171717]">Escrow & Payments</h2>
+                    <h2 className="text-xl sm:text-2xl font-bold text-[#171717]">Demo Payments</h2>
                     <p className="text-xs text-[#888888] mt-0.5">
-                      Milestone payment states, released disbursements, and generated transaction receipts.
+                      Simulated milestone states and downloadable demo records. No real funds move.
                     </p>
                   </div>
 
@@ -2913,7 +2914,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                               className="px-4 py-2 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
                             >
                               <ShieldCheck className="w-3.5 h-3.5" />
-                              <span>Release Payout</span>
+                              <span>Record Demo Release</span>
                             </button>
                           ) : (
                             <button
@@ -2921,7 +2922,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                               className="px-3.5 py-1.5 rounded-full border border-[#EAE2DC] hover:border-[#F36B21] text-xs font-semibold text-[#777777] hover:text-[#171717] flex items-center gap-1.5 cursor-pointer hover:bg-[#FFF3EC] transition-all"
                             >
                               <FileText className="w-3.5 h-3.5 text-[#F36B21]" />
-                              <span>View Invoice</span>
+                              <span>View Demo Record</span>
                             </button>
                           )}
                         </div>
@@ -3218,7 +3219,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                         <span>Boost Your Workflow</span>
                       </div>
                       <p className="text-xs text-[#666666] leading-relaxed">
-                        Use advanced collaboration tools, automated milestone disbursements, and smart contract escrow.
+                        Use collaboration tools, track milestones, and review demo payment records.
                       </p>
                       <button
                         onClick={() => setIsNewProjectModalOpen(true)}
@@ -3284,7 +3285,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                          <span className="text-[#777777] truncate">Ready for Payout</span>
+                          <span className="text-[#777777] truncate">Recorded Balance</span>
                         </div>
                         <span className="font-bold text-emerald-600 tabular-nums shrink-0">{formatUsd(freelancerBalance)}</span>
                       </div>
@@ -3377,8 +3378,8 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                 </span>
                 <h3 className="text-xl font-bold text-[#171717]">
                   {wizardStep === 1 && 'Step 1: Scope & Role Identity'}
-                  {wizardStep === 2 && 'Step 2: Milestone Escrow Schedule'}
-                  {wizardStep === 3 && 'Step 3: Budget & Escrow Guarantee'}
+                  {wizardStep === 2 && 'Step 2: Milestone Schedule'}
+                  {wizardStep === 3 && 'Step 3: Budget Review'}
                 </h3>
               </div>
               <button
@@ -3589,7 +3590,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                     onClick={() => setWizardStep(3)}
                     className="flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-[#171717] hover:bg-[#F36B21] text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
                   >
-                    <span>Next: Escrow Deposit</span>
+                    <span>Next: Budget Review</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -3615,10 +3616,10 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                 <div className="p-4 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] space-y-2">
                   <div className="flex items-center gap-2 text-xs font-bold text-[#171717]">
                     <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                    <span>Workverse 100% Escrow Protection</span>
+                    <span>Demo Budget Tracking</span>
                   </div>
                   <p className="text-[11px] text-[#777777] leading-relaxed">
-                    Funds will be safeguarded in smart escrow. Payouts are only disbursed when you inspect and approve each milestone deliverable.
+                    Creating a project records its budget and milestones. No funds are collected or held.
                   </p>
                 </div>
 
@@ -3634,7 +3635,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                     type="submit"
                     className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-bold shadow-md shadow-orange-500/25 active:scale-95 transition-all cursor-pointer"
                   >
-                    <span>Launch & Fund Escrow</span>
+                    <span>Create Project</span>
                     <Check className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -3873,10 +3874,10 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
             <div className="flex items-start justify-between">
               <div>
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200">
-                  Escrow Milestone Release
+                  Demo Milestone Release
                 </span>
-                <h3 className="text-lg font-bold text-[#171717] mt-1.5">Approve Deliverable & Disburse Funds</h3>
-                <p className="text-xs text-[#777777]">Authorize cryptographic milestone release from smart escrow holding.</p>
+                <h3 className="text-lg font-bold text-[#171717] mt-1.5">Approve Deliverable & Record Release</h3>
+                <p className="text-xs text-[#777777]">This updates a demo payment record. No funds move.</p>
               </div>
               <button
                 onClick={() => setReleaseConfirmPayment(null)}
@@ -3896,15 +3897,15 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                 <span className="text-xs font-bold text-[#171717]">{releaseConfirmPayment.recipient}</span>
               </div>
               <div className="border-t border-[#F3ECE7] pt-2 flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#171717]">Gross Escrow Amount</span>
+                <span className="text-xs font-semibold text-[#171717]">Recorded Milestone Amount</span>
                 <span className="text-base font-black text-[#171717] tabular-nums">{releaseConfirmPayment.amount}</span>
               </div>
               <div className="flex items-center justify-between text-xs text-[#777777]">
-                <span>Escrow Guarantee Fee</span>
-                <span className="font-semibold text-emerald-600">$0.00 (Zero Fee)</span>
+                <span>Money transferred</span>
+                <span className="font-semibold text-emerald-600">$0.00 (Demo only)</span>
               </div>
               <div className="border-t border-[#F3ECE7] pt-2 flex items-center justify-between">
-                <span className="text-xs font-bold text-[#171717]">Total Contractor Disbursement</span>
+                <span className="text-xs font-bold text-[#171717]">Demo Release Amount</span>
                 <span className="text-lg font-black text-[#F36B21] tabular-nums">{releaseConfirmPayment.amount}</span>
               </div>
             </div>
@@ -3917,7 +3918,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                 className="w-4 h-4 rounded text-[#F36B21] accent-[#F36B21]"
               />
               <span className="text-xs font-semibold text-[#171717]">
-                Generate & archive signed cryptographic escrow receipt upon release
+                Download a demo milestone record after release
               </span>
             </label>
 
@@ -3937,8 +3938,8 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                   const released = await handleReleaseEscrow(releaseConfirmPayment.id);
                   if (released && generateReceiptOnRelease) {
                     handleSimulateDownload(
-                      `Escrow_Release_Receipt_${releaseConfirmPayment.id}.txt`,
-                      `WORKVERSE CRYPTOGRAPHIC ESCROW DISBURSEMENT RECEIPT\nPayment ID: ${releaseConfirmPayment.id}\nRecipient: ${releaseConfirmPayment.recipient}\nAmount: ${releaseConfirmPayment.amount}\nStatus: VERIFIED & RELEASED\nTimestamp: ${new Date().toISOString()}\nProtection: 100% Workverse Smart Escrow Guarantee`
+                      `Demo_Milestone_Release_${releaseConfirmPayment.id}.txt`,
+                      `WORKVERSE DEMO MILESTONE RECORD\nPayment ID: ${releaseConfirmPayment.id}\nRecipient: ${releaseConfirmPayment.recipient}\nRecorded amount: ${releaseConfirmPayment.amount}\nStatus: Released in demo ledger\nTimestamp: ${new Date().toISOString()}\nNo real funds were collected or transferred.`
                     );
                   }
                   setIsReleasingMilestone(false);
@@ -3947,7 +3948,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                 className="px-6 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all cursor-pointer flex items-center gap-2"
               >
                 <Check className="w-4 h-4" />
-                <span>{isReleasingMilestone ? 'Disbursing...' : 'Confirm Release & Payout'}</span>
+                <span>{isReleasingMilestone ? 'Saving...' : 'Confirm Demo Release'}</span>
               </button>
             </div>
           </div>
@@ -3955,7 +3956,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
       )}
 
       {/* ========================================================
-          MODAL 4: OFFICIAL TAX INVOICE & ESCROW RECEIPT
+          MODAL 4: DEMO PAYMENT RECORD
       ======================================================== */}
       {activeInvoicePayment && (
         <div
@@ -3973,28 +3974,28 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                   <FileText className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-[#171717]">Workverse Escrow Disbursement</h3>
-                  <p className="text-xs text-[#777777]">Official Tax Invoice & Release Certificate</p>
+                  <h3 className="text-lg font-bold text-[#171717]">Workverse Demo Payment Record</h3>
+                  <p className="text-xs text-[#777777]">For workspace tracking only; not a tax invoice or proof of payment.</p>
                 </div>
               </div>
 
               <div className="text-right">
-                <span className="text-xs font-mono font-bold text-[#F36B21] block">WV-INV-2026-0892</span>
-                <span className="text-[10px] text-[#888888]">Issued: {activeInvoicePayment.date}</span>
+                <span className="text-xs font-mono font-bold text-[#F36B21] block">{activeInvoicePayment.id}</span>
+                <span className="text-[10px] text-[#888888]">Recorded: {activeInvoicePayment.date}</span>
               </div>
             </div>
 
             {/* Client / Contractor Dossier */}
             <div className="grid grid-cols-2 gap-4 p-4 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs">
               <div>
-                <span className="text-[10px] uppercase font-bold text-[#888888]">Billed To (Client)</span>
-                <p className="font-bold text-[#171717] mt-0.5">Workverse Ventures LLC</p>
-                <p className="text-[#777777]">San Francisco, CA • VAT: US-9281928</p>
+                <span className="text-[10px] uppercase font-bold text-[#888888]">Project</span>
+                <p className="font-bold text-[#171717] mt-0.5">{activeInvoicePayment.project}</p>
+                <p className="text-[#777777]">Demo workspace record</p>
               </div>
               <div>
-                <span className="text-[10px] uppercase font-bold text-[#888888]">Paid To (Contractor)</span>
+                <span className="text-[10px] uppercase font-bold text-[#888888]">Recorded Recipient</span>
                 <p className="font-bold text-[#171717] mt-0.5">{activeInvoicePayment.recipient}</p>
-                <p className="text-[#777777]">Verified Freelance Specialist</p>
+                <p className="text-[#777777]">No payment transferred</p>
               </div>
             </div>
 
@@ -4012,7 +4013,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                 </div>
                 <div className="col-span-3 text-center">
                   <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
-                    Disbursed ✓
+                    {activeInvoicePayment.status}
                   </span>
                 </div>
                 <div className="col-span-3 text-right font-extrabold text-[#171717] text-sm">
@@ -4021,13 +4022,13 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
               </div>
             </div>
 
-            {/* Cryptographic Escrow Seal */}
+            {/* Demo record identifier */}
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-[#666666] flex items-center justify-between">
               <span className="flex items-center gap-1.5 font-mono">
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>Tx Hash: 0x8a92...f71c4d</span>
+                <span>Record ID: {activeInvoicePayment.id}</span>
               </span>
-              <span className="text-emerald-700 font-semibold">100% Escrow Cleared</span>
+              <span className="text-emerald-700 font-semibold">Demo only</span>
             </div>
 
             {/* Actions */}
@@ -4041,21 +4042,17 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => window.print()}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#EAE2DC] hover:bg-[#FFF3EC] text-xs font-semibold text-[#171717] cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Print Receipt</span>
-                </button>
-                <button
                   onClick={() => {
-                    handleSimulateDownload(`Invoice_${activeInvoicePayment.id}.pdf`);
+                    handleSimulateDownload(
+                      `Demo_Payment_${activeInvoicePayment.id}.txt`,
+                      `WORKVERSE DEMO PAYMENT RECORD\nPayment ID: ${activeInvoicePayment.id}\nProject: ${activeInvoicePayment.project}\nMilestone: ${activeInvoicePayment.milestone}\nRecipient: ${activeInvoicePayment.recipient}\nRecorded amount: ${activeInvoicePayment.amount}\nStatus: ${activeInvoicePayment.status}\nNo real funds were collected or transferred. This is not a tax invoice.`
+                    );
                     setActiveInvoicePayment(null);
                   }}
                   className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#171717] hover:bg-[#F36B21] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Download PDF</span>
+                  <span>Download TXT</span>
                 </button>
               </div>
             </div>
