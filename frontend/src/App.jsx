@@ -17,7 +17,7 @@ import {
   authLogout,
   getAuthToken,
   fetchTalents,
-  fetchProjects,
+  //fetchProjects,
   subscribeNetworkStatus,
 } from './api/client';
 
@@ -25,7 +25,14 @@ const PROTECTED_PAGES = new Set(['projects']);
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState('home');
-  const [selectedFreelancer, setSelectedFreelancer] = useState(null);
+  const [selectedFreelancer, setSelectedFreelancer] = useState(() => {
+    try {
+      const raw = sessionStorage.getItem('wv_selected_freelancer');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
   const [selectedProject, setSelectedProject] = useState(null);
   const [projectsInitialTab, setProjectsInitialTab] = useState('projects');
   const [projectsTabNonce, setProjectsTabNonce] = useState(0);
@@ -62,6 +69,36 @@ export default function App() {
     });
   }, []);
 
+  // Remember the selected freelancer for this browser tab so a refresh (F5)
+  // keeps showing the same profile instead of falling back to the first talent.
+  useEffect(() => {
+    try {
+      if (selectedFreelancer) {
+        sessionStorage.setItem('wv_selected_freelancer', JSON.stringify(selectedFreelancer));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [selectedFreelancer]);
+
+  // Sign the user out cleanly when client.js reports a rejected/expired token.
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      const page = window.location.hash.replace('#', '');
+      setCurrentUser(null);
+      setIsLoggedIn(false);
+      setUserRole('client');
+      if (PROTECTED_PAGES.has(page)) {
+        setAuthNotice('Your session expired. Please sign in again.');
+        setPendingRedirect({ page, options: {} });
+        setCurrentPage('auth');
+        window.location.hash = 'auth';
+      }
+    };
+    window.addEventListener('workverse:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('workverse:unauthorized', handleUnauthorized);
+  }, []);
+
   // Verify session and hydrate initial defaults from live backend on mount
   useEffect(() => {
     const token = getAuthToken();
@@ -94,13 +131,13 @@ export default function App() {
       })
       .catch(() => {});
 
-    fetchProjects()
-      .then((list) => {
-        if (Array.isArray(list) && list.length) {
-          setSelectedProject((prev) => prev || list[0]);
-        }
-      })
-      .catch(() => {});
+    //fetchProjects()
+      //.then((list) => {
+        //if (Array.isArray(list) && list.length) {
+          //setSelectedProject((prev) => prev || list[0]);
+        //}
+      //})
+      //.catch(() => {});
   }, []);
 
   const handleSetIsLoggedIn = (val) => {

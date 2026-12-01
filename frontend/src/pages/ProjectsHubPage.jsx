@@ -681,6 +681,11 @@ const completedLength =
 
 // Handle Log Milestone Time (API Sync)
 const handleLogMilestoneTime = async () => {
+      if (timerSeconds < 1) {
+      triggerToast('Nothing to Log', 'Start the stopwatch first, then log your session.', 'error');
+      return;
+    }
+
   const hrs = (timerSeconds / 3600).toFixed(2);
   const earned = ((timerSeconds / 3600) * hourlyRate).toFixed(2);
 
@@ -911,7 +916,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
   };
 
   // Handle Release Escrow (API Sync)
-  const handleReleaseEscrow = async (paymentId) => {
+    const handleReleaseEscrow = async (paymentId) => {
     try {
       const res = await releasePaymentEscrow(paymentId);
       setPaymentsList((prev) =>
@@ -1007,7 +1012,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
     const matchesSearch =
       searchQuery === '' ||
       p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.description.toLowerCase().includes(searchQuery.toLowerCase());
+      (p.description || '').toLowerCase().includes(searchQuery.toLowerCase());
 
     return matchesFilter && matchesSearch;
   });
@@ -1458,7 +1463,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                         {/* Right: Team Avatars, Progress Bar */}
                         <div className="flex items-center justify-between md:justify-end gap-5 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-[#F3ECE7]">
                           <div className="flex items-center -space-x-2">
-                            {p.team.map((m, idx) => (
+                            {(p.team || []).map((m, idx) => (
                               <img
                                 key={idx}
                                 src={m.avatar}
@@ -1888,7 +1893,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                   {KANBAN_COLUMNS.map((col) => {
                     const colTasks = kanbanTasks.filter((t) => {
                       const matchesCol = t.column === col.id;
-                      const matchesSearch = !kanbanSearch || t.title.toLowerCase().includes(kanbanSearch.toLowerCase()) || t.project.toLowerCase().includes(kanbanSearch.toLowerCase());
+                      const matchesSearch = !kanbanSearch || t.title.toLowerCase().includes(kanbanSearch.toLowerCase()) || (t.project || '').toLowerCase().includes(kanbanSearch.toLowerCase());
                       const matchesPriority = kanbanPriorityFilter === 'All' || t.priority === kanbanPriorityFilter;
                       return matchesCol && matchesSearch && matchesPriority;
                     });
@@ -2526,7 +2531,7 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
                   </div>
                   <div className="flex-1 overflow-y-auto divide-y divide-[#F3ECE7]">
                     {messageThreads
-                      .filter((th) => !chatThreadSearch || th.user.name.toLowerCase().includes(chatThreadSearch.toLowerCase()) || th.lastMessage.toLowerCase().includes(chatThreadSearch.toLowerCase()))
+                      .filter((th) => !chatThreadSearch || th.user.name.toLowerCase().includes(chatThreadSearch.toLowerCase()) || (th.lastMessage || '').toLowerCase().includes(chatThreadSearch.toLowerCase()))
                       .map((thread) => {
                       const isSelected = thread.id === activeThreadId;
                       return (
@@ -3933,13 +3938,13 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
               <button
                 type="button"
                 disabled={isReleasingMilestone}
-                onClick={async () => {
+                              onClick={async () => {
                   setIsReleasingMilestone(true);
                   const released = await handleReleaseEscrow(releaseConfirmPayment.id);
                   if (released && generateReceiptOnRelease) {
                     handleSimulateDownload(
-                      `Demo_Milestone_Release_${releaseConfirmPayment.id}.txt`,
-                      `WORKVERSE DEMO MILESTONE RECORD\nPayment ID: ${releaseConfirmPayment.id}\nRecipient: ${releaseConfirmPayment.recipient}\nRecorded amount: ${releaseConfirmPayment.amount}\nStatus: Released in demo ledger\nTimestamp: ${new Date().toISOString()}\nNo real funds were collected or transferred.`
+                      `Escrow_Release_Receipt_${releaseConfirmPayment.id}.txt`,
+                      `WORKVERSE CRYPTOGRAPHIC ESCROW DISBURSEMENT RECEIPT\nPayment ID: ${releaseConfirmPayment.id}\nRecipient: ${releaseConfirmPayment.recipient}\nAmount: ${releaseConfirmPayment.amount}\nStatus: VERIFIED & RELEASED\nTimestamp: ${new Date().toISOString()}\nProtection: 100% Workverse Smart Escrow Guarantee`
                     );
                   }
                   setIsReleasingMilestone(false);

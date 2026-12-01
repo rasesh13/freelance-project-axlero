@@ -103,7 +103,32 @@ async function request(endpoint, options = {}, retries = 2) {
         await new Promise((r) => setTimeout(r, 400));
         return request(endpoint, options, retries - 1);
       }
+
       const errMsg = (data && data.error) || (data && data.message) || `HTTP error ${res.status}`;
+
+      // A rejected token (expired/invalid session): clear local auth state and
+      // tell the app so it can sign the user out.
+      // - 401 always counts as a rejected token.
+      // - 403 counts only when the message is about the token/session, so real
+      //   permission errors (e.g. "registered as freelancer") don't log users out.
+      // Skipped for login/register (wrong credentials) and when no token was sent.
+      const isTokenProblem =
+        res.status === 401 ||
+        (res.status === 403 &&
+          /token|jwt|session|expired|unauthori[sz]ed|not authenticated/i.test(String(errMsg)));
+
+      if (
+        isTokenProblem &&
+        token &&
+        !endpoint.startsWith('/auth/login') &&
+        !endpoint.startsWith('/auth/register')
+      ) {
+        authLogout();
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('workverse:unauthorized'));
+        }
+      }
+
       throw new Error(errMsg);
     }
 
