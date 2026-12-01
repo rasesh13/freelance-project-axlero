@@ -1,11 +1,10 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import SearchModal from './components/SearchModal';
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
 import PageLoader from './components/PageLoader';
 import useDocumentTitle from './hooks/useDocumentTitle';
-//import NotFoundPage from './pages/NotFoundPage';
 import {
   getStoredUser,
   authGetMe,
@@ -29,6 +28,10 @@ const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 const PROTECTED_PAGES = new Set(['projects']);
 
+function setHash(hash) {
+  window.location.hash = hash;
+}
+
 const VALID_PAGES = ['home', 'talent', 'work', 'projects', 'pricing', 'resources', 'auth', 'profile'];
 
 const PAGE_TITLES = {
@@ -44,15 +47,8 @@ const PAGE_TITLES = {
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState('home');
-  const [selectedFreelancer, setSelectedFreelancer] = useState(() => {
-    try {
-      const raw = sessionStorage.getItem('wv_selected_freelancer');
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  });
-  const [selectedProject, setSelectedProject] = useState(null);
+  const [selectedFreelancer, setSelectedFreelancer] = useState(null);
+  const [, setSelectedProject] = useState(null);
   const [projectsInitialTab, setProjectsInitialTab] = useState('projects');
   const [projectsTabNonce, setProjectsTabNonce] = useState(0);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -149,7 +145,7 @@ export default function App() {
             setAuthNotice('Your session expired. Please sign in to access your Workspace.');
             setPendingRedirect({ page: 'projects', options: {} });
             setCurrentPage('auth');
-            window.location.hash = 'auth';
+            setHash('auth');
           }
         });
     }
@@ -196,7 +192,7 @@ export default function App() {
     setAuthNotice('');
     if (currentPage === 'projects' || window.location.hash === '#projects') {
       setCurrentPage('home');
-      window.location.hash = 'home';
+      setHash('home');
     }
   };
 
@@ -248,7 +244,7 @@ if (e.key === '5') { e.preventDefault(); navigateRef.current?.('pricing'); }
           setPendingRedirect({ page: hash, options: {} });
           setAuthNotice('Sign in to access your Client Projects Hub or Freelancer Workspace.');
           setCurrentPage('auth');
-          window.location.hash = 'auth';
+          setHash('auth');
           return;
         }
         setCurrentPage(hash);
@@ -273,7 +269,7 @@ if (e.key === '5') { e.preventDefault(); navigateRef.current?.('pricing'); }
         options?.notice || 'Sign in to access your Client Projects Hub or Freelancer Workspace.'
       );
       setCurrentPage('auth');
-      window.location.hash = 'auth';
+      setHash('auth');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -308,7 +304,7 @@ if (e.key === '5') { e.preventDefault(); navigateRef.current?.('pricing'); }
       setProjectsTabNonce((n) => n + 1);
     }
     setCurrentPage(page);
-    window.location.hash = page;
+    setHash(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -336,7 +332,7 @@ useEffect(() => {
       setProjectsTabNonce((n) => n + 1);
     }
     setCurrentPage(targetPage);
-    window.location.hash = targetPage;
+    setHash(targetPage);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Search,
   Sparkles,
@@ -19,7 +19,6 @@ import {
   MessageSquare,
   Send,
   X,
-  Briefcase,
   Check,
 } from 'lucide-react';
 import { fetchTalents, fetchBookmarks, toggleBookmark, sendMessage, getAuthToken } from '../api/client';

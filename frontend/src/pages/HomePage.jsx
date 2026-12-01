@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Users, Layers, Star, CheckCircle2, Shield, Sparkles, Code2, Palette, Cpu, Cloud, Smartphone, TrendingUp, Briefcase, FolderKanban } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Users, Layers, Star, CheckCircle2, Sparkles, Code2, Palette, Cpu, Cloud, Smartphone, TrendingUp, Briefcase, FolderKanban } from 'lucide-react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { fetchTalents, fetchProjects, fetchBookmarks, toggleBookmark, getAuthToken, fetchBackendStats } from '../api/client';

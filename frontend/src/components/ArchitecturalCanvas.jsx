@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Layers, RotateCcw } from 'lucide-react';
 
@@ -7,7 +7,9 @@ export default function ArchitecturalCanvas({ className = '' }) {
   const [skeletonMode, setSkeletonMode] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const skeletonModeRef = useRef(skeletonMode);
+useEffect(() => {
   skeletonModeRef.current = skeletonMode;
+}, [skeletonMode]);
 
   const resetTriggerRef = useRef(0);
 
@@ -300,7 +302,6 @@ export default function ArchitecturalCanvas({ className = '' }) {
 
     for (let i = 0; i < totalRibs; i++) {
       const t = i / (totalRibs - 1);
-      const spinePt = buildingSpineSpline.getPointAt(t);
       const rimPt = outerRimSpline.getPointAt(t);
       const covePt = innerCoveSpline.getPointAt(t);
       const roofPt = upperRoofSpline.getPointAt(t);
@@ -460,7 +461,9 @@ export default function ArchitecturalCanvas({ className = '' }) {
       mousePhysics.lastInteractionTime = Date.now();
       try {
         container.setPointerCapture(e.pointerId);
-      } catch (err) {}
+      } catch {
+         // ignore
+      }
     };
 
     const onPointerMove = (e) => {
@@ -481,7 +484,9 @@ export default function ArchitecturalCanvas({ className = '' }) {
       isPointerDown = false;
       try {
         container.releasePointerCapture(e.pointerId);
-      } catch (err) {}
+      } catch {
+          // ignore
+      }
     };
 
     container.addEventListener('pointerdown', onPointerDown);

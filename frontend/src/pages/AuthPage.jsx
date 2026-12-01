@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Check, Sparkles, Shield, ArrowLeft, Lock } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowRight, Eye, EyeOff, Sparkles, Shield, ArrowLeft, Lock } from 'lucide-react';
 import { authLogin, authRegister, forgotPasswordRequest } from '../api/client';
 
 export default function AuthPage({

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Briefcase,
   Users,
@@ -25,7 +25,6 @@ import {
   Zap,
   Lock,
   Building,
-  Check,
 } from 'lucide-react';
 import {
   fetchProjects,
@@ -36,7 +35,7 @@ import {
   getAuthToken,
 } from '../api/client';
 
-export default function FindWorkPage({ setCurrentPage, setSelectedProject, isLoggedIn = false }) {
+export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'saved' | 'applied' | 'recommended'
   const [selectedCategory, setSelectedCategory] = useState('All Categories');

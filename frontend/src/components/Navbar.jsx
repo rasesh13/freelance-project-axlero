@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Search,
   Bell,
@@ -62,7 +62,6 @@ export default function Navbar({
   isLoggedIn,
   setIsLoggedIn,
   userRole = 'client',
-  setUserRole,
   currentUser,
   onLogout,
   onOpenSearch,

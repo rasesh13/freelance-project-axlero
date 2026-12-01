@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Search, BookOpen, Sparkles, Clock, ArrowRight, ChevronDown, ChevronUp, FileText, CheckCircle2, Share2, Bookmark, X } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Search, Clock, ArrowRight, ChevronDown, ChevronUp, Share2, Bookmark, X } from 'lucide-react';
 import { fetchResources, fetchBookmarks, toggleBookmark, getAuthToken } from '../api/client';
 
 export default function ResourcesPage({ setCurrentPage, isLoggedIn = false }) {

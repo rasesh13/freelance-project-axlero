@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Command, X, ArrowRight, Sparkles, Compass, FolderKanban, ShieldCheck, DollarSign } from 'lucide-react';
+import { useEffect } from 'react';
+import { Command, X } from 'lucide-react';
 
 const SHORTCUT_GROUPS = [
   {
@@ -30,7 +30,7 @@ const SHORTCUT_GROUPS = [
   },
 ];
 
-export default function KeyboardShortcutsModal({ isOpen, onClose, navigateTo }) {
+export default function KeyboardShortcutsModal({ isOpen, onClose }) {
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e) => {

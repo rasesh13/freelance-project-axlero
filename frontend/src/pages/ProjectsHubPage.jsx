@@ -4,7 +4,6 @@ import {
   Activity,
   CheckCircle2,
   Plus,
-  MoreVertical,
   Calendar,
   Zap,
   ArrowRight,
@@ -15,27 +14,18 @@ import {
   Users,
   CreditCard,
   Settings,
-  LayoutGrid,
-  List,
   X,
   Check,
   Search,
   ShieldCheck,
   Clock,
-  Sparkles,
-  TrendingUp,
   FileText,
   DollarSign,
   Download,
   UploadCloud,
   UserPlus,
   Paperclip,
-  Smile,
-  Lock,
-  Shield,
-  Eye,
   AlertCircle,
-  ExternalLink,
   Play,
   Pause,
   RotateCcw,
@@ -59,7 +49,6 @@ import {
   deleteKanbanTask,
   fetchContracts,
   fetchProposals,
-  submitProposal,
   updateProposalStatus,
   logTimeSession,
   fetchWalletInfo,
@@ -122,6 +111,18 @@ function formatWalletMethodLabel(method) {
   return map[String(method || '').toLowerCase()] || 'Workverse Wallet';
 }
 
+// Maps the tab requested by the app (initialTab) to the sidebar item for the current role
+function resolveSidebarNav(initialTab, userRole) {
+  if (!initialTab || initialTab === 'projects') {
+    return userRole === 'freelancer' ? 'contracts' : 'projects';
+  }
+  const roleTabMap =
+    userRole === 'freelancer'
+      ? { proposals: 'my_proposals', payments: 'earnings', contracts: 'contracts' }
+      : { my_proposals: 'proposals', earnings: 'payments', contracts: 'projects' };
+  return roleTabMap[initialTab] || initialTab;
+}
+
 const KANBAN_COLUMNS = [
   { id: 'backlog', title: 'Backlog / Specs', accentColor: 'bg-slate-400', badgeBg: 'bg-slate-100 text-slate-700' },
   { id: 'progress', title: 'In Development', accentColor: 'bg-[#F36B21]', badgeBg: 'bg-amber-100 text-amber-800' },
@@ -134,38 +135,26 @@ export default function ProjectsHubPage({
   initialTab = 'projects',
   initialTabNonce = 0,
   userRole = 'client',
-  setUserRole,
   currentUser,
   setCurrentUser,
   setSelectedFreelancer,
 }) {
-  const [activeSidebarNav, setActiveSidebarNav] = useState(() => {
-    if (!initialTab || initialTab === 'projects') {
-      return userRole === 'freelancer' ? 'contracts' : 'projects';
-    }
-    const roleTabMap =
-      userRole === 'freelancer'
-        ? { proposals: 'my_proposals', payments: 'earnings', contracts: 'contracts' }
-        : { my_proposals: 'proposals', earnings: 'payments', contracts: 'projects' };
-    return roleTabMap[initialTab] || initialTab;
-  });
+  const [activeSidebarNav, setActiveSidebarNav] = useState(() =>
+    resolveSidebarNav(initialTab, userRole)
+  );
 
-  useEffect(() => {
-    if (!initialTab || initialTab === 'projects') {
-      setActiveSidebarNav(userRole === 'freelancer' ? 'contracts' : 'projects');
-      return;
-    }
-    const roleTabMap =
-      userRole === 'freelancer'
-        ? { proposals: 'my_proposals', payments: 'earnings', contracts: 'contracts' }
-        : { my_proposals: 'proposals', earnings: 'payments', contracts: 'projects' };
-    setActiveSidebarNav(roleTabMap[initialTab] || initialTab);
-  }, [initialTab, initialTabNonce, userRole]);
+  // Re-sync the sidebar when the app asks for a different tab or the role changes.
+  // (Done during render instead of in an effect, so it does not cause an extra render pass.)
+  const navSyncKey = `${initialTab}|${initialTabNonce}|${userRole}`;
+  const [prevNavSyncKey, setPrevNavSyncKey] = useState(navSyncKey);
+  if (prevNavSyncKey !== navSyncKey) {
+    setPrevNavSyncKey(navSyncKey);
+    setActiveSidebarNav(resolveSidebarNav(initialTab, userRole));
+  }
 
   // Freelancer Specific State
   const [contractsFilter, setContractsFilter] = useState('All');
   const [freelancerContracts, setFreelancerContracts] = useState([]);
-  const [myProposalsFilter, setMyProposalsFilter] = useState('All');
   const [myProposalsList, setMyProposalsList] = useState([]);
   const [freelancerBalance, setFreelancerBalance] = useState(currentUser?.wallet_balance ?? 0);
   const [escrowBalance, setEscrowBalance] = useState(currentUser?.escrow_balance ?? 0);
@@ -204,40 +193,40 @@ export default function ProjectsHubPage({
 
   // Projects State
   const [projectStatusFilter, setProjectStatusFilter] = useState('All');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery] = useState('');
   const [projectList, setProjectList] = useState([]);
 
-// Project Overview Statistics
-const totalProjects = projectList.length;
+  // Project Overview Statistics
+  const totalProjects = projectList.length;
 
-const inProgressCount = projectList.filter(
-  (p) => p.status === 'In Progress'
-).length;
+  const inProgressCount = projectList.filter(
+    (p) => p.status === 'In Progress'
+  ).length;
 
-const inReviewCount = projectList.filter(
-  (p) => p.status === 'In Review'
-).length;
+  const inReviewCount = projectList.filter(
+    (p) => p.status === 'In Review'
+  ).length;
 
-const completedCount = projectList.filter(
-  (p) => p.status === 'Completed'
-).length;
+  const completedCount = projectList.filter(
+    (p) => p.status === 'Completed'
+  ).length;
 
-const circumference = 251.2;
+  const circumference = 251.2;
 
-const inProgressLength =
-  totalProjects > 0
-    ? (inProgressCount / totalProjects) * circumference
-    : 0;
+  const inProgressLength =
+    totalProjects > 0
+      ? (inProgressCount / totalProjects) * circumference
+      : 0;
 
-const inReviewLength =
-  totalProjects > 0
-    ? (inReviewCount / totalProjects) * circumference
-    : 0;
+  const inReviewLength =
+    totalProjects > 0
+      ? (inReviewCount / totalProjects) * circumference
+      : 0;
 
-const completedLength =
-  totalProjects > 0
-    ? (completedCount / totalProjects) * circumference
-    : 0;
+  const completedLength =
+    totalProjects > 0
+      ? (completedCount / totalProjects) * circumference
+      : 0;
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
 
   // New Project 3-Step Wizard State
@@ -248,11 +237,11 @@ const completedLength =
   const [newCategory, setNewCategory] = useState('Web Development');
   const [newDeadline, setNewDeadline] = useState('Dec 20, 2026');
   const [m1Name, setM1Name] = useState('Discovery & Architecture');
-  const [m1Pct, setM1Pct] = useState('30');
+  const [m1Pct] = useState('30');
   const [m2Name, setM2Name] = useState('Core Feature Build');
-  const [m2Pct, setM2Pct] = useState('50');
+  const [m2Pct] = useState('50');
   const [m3Name, setM3Name] = useState('Testing & Deployment');
-  const [m3Pct, setM3Pct] = useState('20');
+  const [m3Pct] = useState('20');
 
   // Kanban Tasks State
   const [kanbanTasks, setKanbanTasks] = useState([]);
@@ -285,14 +274,13 @@ const completedLength =
   // Proposals State
   const [proposals, setProposals] = useState([]);
   const [proposalFilter, setProposalFilter] = useState('All');
-  const [reviewedProposal, setReviewedProposal] = useState(null);
 
   // Messages State
   const [messageThreads, setMessageThreads] = useState([]);
   const [activeThreadId, setActiveThreadId] = useState('thread-1');
   const [chatInputText, setChatInputText] = useState('');
   const [chatThreadSearch, setChatThreadSearch] = useState('');
-  const [isTypingReply, setIsTypingReply] = useState(false);
+  const [isTypingReply] = useState(false);
 
   // Files State
   const [filesList, setFilesList] = useState([]);
@@ -356,10 +344,16 @@ const completedLength =
   const [profileTitle, setProfileTitle] = useState(currentUser?.title || '');
   const [profileAvatar, setProfileAvatar] = useState(currentUser?.avatar || '');
   const [profilePhotoUploading, setProfilePhotoUploading] = useState(false);
-  const selectedAvatarStyle = avatarStyleFromUrl(profileAvatar);
-  useEffect(() => {
+
+  // Keep the editable avatar in sync when the signed-in user's avatar changes elsewhere.
+  // (Done during render instead of in an effect, so it does not cause an extra render pass.)
+  const [syncedUserAvatar, setSyncedUserAvatar] = useState(currentUser?.avatar);
+  if (syncedUserAvatar !== currentUser?.avatar) {
+    setSyncedUserAvatar(currentUser?.avatar);
     setProfileAvatar(currentUser?.avatar || '');
-  }, [currentUser?.avatar]);
+  }
+
+  const selectedAvatarStyle = avatarStyleFromUrl(profileAvatar);
   const openMyPublicProfile = async () => {
     try {
       const talents = await fetchTalents();
@@ -433,8 +427,11 @@ const completedLength =
         }
         if (msgRes.status === 'fulfilled' && Array.isArray(msgRes.value)) {
           setMessageThreads(msgRes.value);
-          if (msgRes.value.length > 0 && !msgRes.value.some((t) => t.id === activeThreadId)) {
-            setActiveThreadId(msgRes.value[0].id);
+          if (msgRes.value.length > 0) {
+            // Keep the current thread if it still exists, otherwise open the first one
+            setActiveThreadId((current) =>
+              msgRes.value.some((t) => t.id === current) ? current : msgRes.value[0].id
+            );
           }
         }
         if (filesRes.status === 'fulfilled' && Array.isArray(filesRes.value)) {
@@ -480,15 +477,12 @@ const completedLength =
     };
   }, [userRole]);
 
+  // Stopwatch: tick once per second while the timer is running
   useEffect(() => {
-    let interval = null;
-    if (isTimerRunning) {
-      interval = setInterval(() => {
-        setTimerSeconds((prev) => prev + 1);
-      }, 1000);
-    } else if (!isTimerRunning && timerSeconds !== 0) {
-      clearInterval(interval);
-    }
+    if (!isTimerRunning) return undefined;
+    const interval = setInterval(() => {
+      setTimerSeconds((prev) => prev + 1);
+    }, 1000);
     return () => clearInterval(interval);
   }, [isTimerRunning]);
 
@@ -681,96 +675,91 @@ const completedLength =
 
 // Handle Log Milestone Time (API Sync)
 const handleLogMilestoneTime = async () => {
-      if (timerSeconds < 1) {
-      triggerToast('Nothing to Log', 'Start the stopwatch first, then log your session.', 'error');
-      return;
-    }
-
   const hrs = (timerSeconds / 3600).toFixed(2);
   const earned = ((timerSeconds / 3600) * hourlyRate).toFixed(2);
 
-  try {
-    const res = await logTimeSession({
-      seconds: timerSeconds,
-      project_title: projectList[0]?.title || freelancerContracts[0]?.title || 'General Work',
-      hourly_rate: hourlyRate,
-      formatted_time: formatTimer(timerSeconds),
-    });
+    try {
+      const res = await logTimeSession({
+        seconds: timerSeconds,
+        project_title: projectList[0]?.title || freelancerContracts[0]?.title || 'General Work',
+        hourly_rate: hourlyRate,
+        formatted_time: formatTimer(timerSeconds),
+      });
 
-    if (res && typeof res.newWalletBalance === 'number') {
-      setFreelancerBalance(res.newWalletBalance);
-      setWithdrawAmountInput(res.newWalletBalance.toFixed(2));
-    } else {
-      setFreelancerBalance((prev) => prev + parseFloat(earned));
+      if (res && typeof res.newWalletBalance === 'number') {
+        setFreelancerBalance(res.newWalletBalance);
+        setWithdrawAmountInput(res.newWalletBalance.toFixed(2));
+      } else {
+        setFreelancerBalance((prev) => prev + parseFloat(earned));
+      }
+
+      fetchWalletInfo().then((w) => {
+        if (Array.isArray(w?.transactions)) setWalletTransactions(w.transactions);
+      }).catch(() => { });
+
+      triggerToast('Session Logged to Milestone', `Logged ${hrs} hrs ($${earned}) to verified wallet!`);
+      setTimerSeconds(0);
+      setIsTimerRunning(false);
+    } catch (err) {
+      console.error('Failed to log session:', err);
+      triggerToast('Log Error', err.message || 'Could not log time session.', 'error');
+    }
+  };
+
+  // Handle Confirm Withdrawal (API Sync)
+  const handleConfirmWithdrawal = async () => {
+    if (isWithdrawing) return;
+
+    const requested = parseFloat(withdrawAmountInput);
+
+    if (isNaN(requested) || requested <= 0) {
+      triggerToast('Invalid Amount', 'Enter a positive withdrawal amount.', 'error');
+      return;
     }
 
-    fetchWalletInfo().then((w) => {
-      if (Array.isArray(w?.transactions)) setWalletTransactions(w.transactions);
-    }).catch(() => { });
-
-    triggerToast('Session Logged to Milestone', `Logged ${hrs} hrs ($${earned}) to verified wallet!`);
-    setTimerSeconds(0);
-    setIsTimerRunning(false);
-  } catch (err) {
-    console.error('Failed to log session:', err);
-    triggerToast('Log Error', err.message || 'Could not log time session.', 'error');
-  }
-};
-
-// Handle Confirm Withdrawal (API Sync)
-const handleConfirmWithdrawal = async () => {
-  if (isWithdrawing) return;
-
-  const requested = parseFloat(withdrawAmountInput);
-
-  if (isNaN(requested) || requested <= 0) {
-    triggerToast('Invalid Amount', 'Enter a positive withdrawal amount.', 'error');
-    return;
-  }
-
-  if (requested > freelancerBalance) {
-    triggerToast('Insufficient Funds', `Maximum available balance is ${formatUsd(freelancerBalance)}.`, 'error');
-    return;
-  }
-
-  setIsWithdrawing(true);
-
-  try {
-    const res = await requestWithdrawal({ amount: requested, method: withdrawMethod });
-    setIsWithdrawModalOpen(false);
-
-    if (res && typeof res.remainingBalance === 'number') {
-      setFreelancerBalance(res.remainingBalance);
-      setWithdrawAmountInput(Math.min(250, res.remainingBalance).toFixed(2));
+    if (requested > freelancerBalance) {
+      triggerToast('Insufficient Funds', `Maximum available balance is ${formatUsd(freelancerBalance)}.`, 'error');
+      return;
     }
 
-    fetchWalletInfo().then((w) => {
-      if (Array.isArray(w?.transactions)) setWalletTransactions(w.transactions);
-    }).catch(() => { });
+    setIsWithdrawing(true);
 
-    triggerToast('Withdrawal Processed', res.message || `${formatUsd(requested)} transferred via ${withdrawMethod.toUpperCase()}!`);
-  } catch (err) {
-    console.error('Failed withdrawal:', err);
-    triggerToast('Withdrawal Failed', err.message || 'Unable to process withdrawal.', 'error');
-  } finally {
-    setIsWithdrawing(false);
-  }
-};
+    try {
+      const res = await requestWithdrawal({ amount: requested, method: withdrawMethod });
+      setIsWithdrawModalOpen(false);
 
-// Delete Kanban Task (API Sync)
-const handleDeleteTask = async (taskId, title) => {
-  try {
-    await deleteKanbanTask(taskId);
-    setKanbanTasks((prev) => prev.filter((t) => t.id !== taskId));
-    triggerToast('Deliverable Removed', `Removed "${title}" from sprint board.`);
-  } catch (err) {
-    console.error('Failed to delete task:', err);
-    triggerToast('Delete Failed', err.message || 'Could not remove the task.', 'error');
-  }
-};
+      if (res && typeof res.remainingBalance === 'number') {
+        setFreelancerBalance(res.remainingBalance);
+        setWithdrawAmountInput(Math.min(250, res.remainingBalance).toFixed(2));
+      }
 
-// Handle Proposals Status Action (API Sync)
-const handleUpdateProposalStatus = async (id, newStatus) => {
+      fetchWalletInfo().then((w) => {
+        if (Array.isArray(w?.transactions)) setWalletTransactions(w.transactions);
+      }).catch(() => { });
+
+      triggerToast('Withdrawal Processed', res.message || `${formatUsd(requested)} transferred via ${withdrawMethod.toUpperCase()}!`);
+    } catch (err) {
+      console.error('Failed withdrawal:', err);
+      triggerToast('Withdrawal Failed', err.message || 'Unable to process withdrawal.', 'error');
+    } finally {
+      setIsWithdrawing(false);
+    }
+  };
+
+  // Delete Kanban Task (API Sync)
+  const handleDeleteTask = async (taskId, title) => {
+    try {
+      await deleteKanbanTask(taskId);
+      setKanbanTasks((prev) => prev.filter((t) => t.id !== taskId));
+      triggerToast('Deliverable Removed', `Removed "${title}" from sprint board.`);
+    } catch (err) {
+      console.error('Failed to delete task:', err);
+      triggerToast('Delete Failed', err.message || 'Could not remove the task.', 'error');
+    }
+  };
+
+  // Handle Proposals Status Action (API Sync)
+  const handleUpdateProposalStatus = async (id, newStatus) => {
     try {
       const result = await updateProposalStatus(id, newStatus);
       const updated = result?.proposal;
@@ -788,21 +777,22 @@ const handleUpdateProposalStatus = async (id, newStatus) => {
   };
 
   // Handle Send Chat Message (API Sync)
-  const handleSendChatMessage = async (e) => {
-    e.preventDefault();
-    if (chatInputText.trim()) {
-      const text = chatInputText.trim();
-      try {
-        const response = await sendMessage({ thread_id: activeThreadId, text, project: activeThread?.project || 'General Collaboration' });
-        const savedMessage = { ...(response?.message || {}), sender: 'you', text };
-        setMessageThreads((prev) => prev.map((thread) => thread.id === activeThreadId
-          ? { ...thread, lastMessage: text, time: savedMessage.time || 'Just now', messages: [...thread.messages, savedMessage] }
-          : thread));
-        setChatInputText('');
-      } catch (err) {
-        console.error('Failed to send message:', err);
-        triggerToast('Message Not Sent', err.message || 'Could not send the message.', 'error');
-      }
+  // Called from the form (event only) and from the quick-reply chips (event is null, text is passed in)
+  const handleSendChatMessage = async (e, quickText) => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    const text = (quickText ?? chatInputText).trim();
+    if (!text) return;
+
+    try {
+      const response = await sendMessage({ thread_id: activeThreadId, text, project: activeThread?.project || 'General Collaboration' });
+      const savedMessage = { ...(response?.message || {}), sender: 'you', text };
+      setMessageThreads((prev) => prev.map((thread) => thread.id === activeThreadId
+        ? { ...thread, lastMessage: text, time: savedMessage.time || 'Just now', messages: [...thread.messages, savedMessage] }
+        : thread));
+      if (quickText === undefined) setChatInputText('');
+    } catch (err) {
+      console.error('Failed to send message:', err);
+      triggerToast('Message Not Sent', err.message || 'Could not send the message.', 'error');
     }
   };
 

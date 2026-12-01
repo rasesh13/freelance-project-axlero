@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Search, X, User, Briefcase, FileText, ArrowRight } from 'lucide-react';
 import { globalSearch } from '../api/client';
 
