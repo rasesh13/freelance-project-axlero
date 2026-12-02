@@ -351,6 +351,7 @@ useEffect(() => {
     <div className="min-h-screen bg-[#FFF9F5] text-[#171717] flex flex-col font-sans selection:bg-[#FCE2D3] selection:text-[#F36B21]">
       {/* Top Universal Navbar */}
       <Navbar
+        key={isLoggedIn ? currentUser?.id || 'signed-in' : 'guest'}
         currentPage={currentPage}
         setCurrentPage={navigateToPage}
         isLoggedIn={isLoggedIn}

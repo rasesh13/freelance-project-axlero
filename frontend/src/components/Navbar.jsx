@@ -78,35 +78,36 @@ export default function Navbar({
   const notificationsRef = useRef(null);
   const userDropdownRef = useRef(null);
 
-  const loadNotifications = useCallback(async (showSpinner = false) => {
-    if (!isLoggedIn || !getAuthToken()) {
-      setNotifications([]);
-      setUnreadCount(0);
-      return;
-    }
-    if (showSpinner) setIsLoadingNotifs(true);
+  const applyNotifications = useCallback((data) => {
+    setNotifications(Array.isArray(data?.notifications) ? data.notifications : []);
+    setUnreadCount(typeof data?.unreadCount === 'number' ? data.unreadCount : 0);
+  }, []);
+
+  const loadNotifications = useCallback(async () => {
+    if (!isLoggedIn || !getAuthToken()) return;
     try {
       const data = await fetchNotifications(userRole);
-      setNotifications(Array.isArray(data?.notifications) ? data.notifications : []);
-      setUnreadCount(typeof data?.unreadCount === 'number' ? data.unreadCount : 0);
+      applyNotifications(data);
     } catch {
       // ignore transient network polling failure
-    } finally {
-      if (showSpinner) setIsLoadingNotifs(false);
     }
-  }, [isLoggedIn, userRole]);
+  }, [applyNotifications, isLoggedIn, userRole]);
 
   useEffect(() => {
-    loadNotifications(false);
     if (!isLoggedIn) return undefined;
-    const handleRefreshEvent = () => loadNotifications(false);
+    let active = true;
+    fetchNotifications(userRole).then((data) => {
+      if (active) applyNotifications(data);
+    }).catch(() => {});
+    const handleRefreshEvent = () => loadNotifications();
     window.addEventListener('workverse:refresh-notifications', handleRefreshEvent);
-    const interval = setInterval(() => loadNotifications(false), 12000);
+    const interval = setInterval(() => loadNotifications(), 12000);
     return () => {
+      active = false;
       window.removeEventListener('workverse:refresh-notifications', handleRefreshEvent);
       clearInterval(interval);
     };
-  }, [loadNotifications, isLoggedIn, currentPage]);
+  }, [applyNotifications, loadNotifications, isLoggedIn, currentPage, userRole]);
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
@@ -156,7 +157,11 @@ export default function Navbar({
     setUserDropdownOpen(false);
     setResourcesDropdownOpen(false);
     if (next) {
-      loadNotifications(notifications.length === 0);
+      const showSpinner = notifications.length === 0;
+      if (showSpinner) setIsLoadingNotifs(true);
+      loadNotifications().finally(() => {
+        if (showSpinner) setIsLoadingNotifs(false);
+      });
     }
   };
 
@@ -179,7 +184,7 @@ export default function Navbar({
           setUnreadCount(res.unreadCount);
         }
       } catch {
-        loadNotifications(false);
+        loadNotifications();
       }
     }
 
@@ -193,7 +198,7 @@ export default function Navbar({
     try {
       await markAllNotificationsRead(userRole);
     } catch {
-      loadNotifications(false);
+      loadNotifications();
     }
   };
 
@@ -207,7 +212,7 @@ export default function Navbar({
     try {
       await deleteNotification(notif.id);
     } catch {
-      loadNotifications(false);
+      loadNotifications();
     }
   };
 
