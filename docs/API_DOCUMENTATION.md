@@ -45,6 +45,8 @@ A practical reference for integrating with the Workverse REST API.
 | [30. Final Notes](#-30-final-notes) | Integration guidance |
 | [31. Financial Export & Audit](#-31-financial-export--compliance-audit-endpoints) | Export and audit routes |
 | [32. Route Access Notes](#-32-route-access--implementation-notes) | Current access-control observations |
+| [33. Avatar & Profile Photo Endpoints](#-33-avatar--profile-photo-endpoints) | Generated avatars and authenticated photo uploads |
+| [34. Operational Reference](#-34-operational-reference) | Rate limits, data formats, and implementation caveats |
 
 > **Source of truth:** This guide describes the routes and behavior documented from the current backend implementation. Where a request schema or response body is not fully specified here, inspect the route handler or the live OpenAPI document before integrating.
 
@@ -1090,7 +1092,7 @@ Check the HTTP status code and response body. Use appropriate error handling in 
 
 This section provides a consolidated reference of the API routes currently exposed by the Workverse backend. It complements the module walkthrough above by making it easier to locate an endpoint, understand its access requirements, and identify the operation it performs.
 
-> ****Important:**** This directory reflects the route handlers implemented in `backend/server.js`. The endpoint names, HTTP methods, and authentication requirements below are based on the current backend code.
+> **Important:** This directory reflects the route handlers implemented in `backend/server.js`. The endpoint names, HTTP methods, and authentication requirements below are based on the current backend code.
 
 ## ✦ Endpoint Summary
 
@@ -1103,6 +1105,9 @@ This section provides a consolidated reference of the API routes currently expos
 | System | GET | /api/health | Public |
 | System | GET | /api/system/metrics | Public |
 | System | GET | /api/stats | Public |
+| Avatar | GET | /api/avatar | Public |
+| Avatar | GET | /api/avatar/photo/:userId | Public |
+| Avatar | PUT | /api/auth/avatar | JWT required |
 | Authentication | POST | /api/auth/register | Public / rate-limited |
 | Authentication | POST | /api/auth/login | Public / rate-limited |
 | Authentication | GET | /api/auth/me | JWT required |
@@ -1172,7 +1177,7 @@ This section provides a consolidated reference of the API routes currently expos
 
 Returns service metadata and database statistics. If the request accepts HTML, the server responds with the dashboard view; otherwise, a JSON service response is returned.
 
-****Response information includes:****
+**Response information includes:**
 
 - Service name
 
@@ -1194,7 +1199,7 @@ Provides a JSON overview of the API, documentation locations, and database stati
 
 Checks whether the backend is responding and whether SQLite can execute a basic database query.
 
-****Response fields:**** `status`, `database`, `message`, `port`, `uptimeSeconds`, and `timestamp`.
+**Response fields:** `status`, `database`, `message`, `port`, `uptimeSeconds`, and `timestamp`.
 
 A successful health check indicates that the server is reachable and its database ping completed successfully.
 
@@ -1250,7 +1255,7 @@ Returns the database statistics calculated by the backend, including row-count i
 
 Creates a user account.
 
-****Request body****
+**Request body**
 
 ```json
 
@@ -1268,7 +1273,7 @@ Creates a user account.
 
 ```
 
-****Validation rules currently applied****
+**Validation rules currently applied**
 
 - `name` must be present and non-empty.
 
@@ -1280,7 +1285,7 @@ Creates a user account.
 
 - Email is trimmed and normalized to lowercase before storage.
 
-****Expected outcomes****
+**Expected outcomes**
 
 - `201 Created` when account creation succeeds.
 
@@ -1296,7 +1301,7 @@ Creates a user account.
 
 Authenticates the supplied credentials and returns a JWT token for subsequent protected calls.
 
-****Request body****
+**Request body**
 
 ```json
 
@@ -1326,14 +1331,14 @@ Requires a valid JWT. Returns the authenticated account/profile information asso
 
 Updates the profile information associated with the currently authenticated user. A valid JWT is required.
 
-****Request headers****
+**Request headers**
 
 ```http
 Authorization: Bearer YOUR_JWT_TOKEN
 Content-Type: application/json
 ```
 
-****Request body****
+**Request body**
 
 ```json
 {
@@ -1350,7 +1355,7 @@ Content-Type: application/json
 
 The supported fields are `name`, `title`, `avatar`, `hourlyRate`, `location`, `about`, `skills`, and `available`. The profile handler updates the user record and, for freelancer accounts, the associated talent record. `name` cannot be empty and `hourlyRate` must be between `0` and `10,000`.
 
-****Expected outcomes****
+**Expected outcomes**
 
 - `200 OK` when the profile is updated, returning `{ "success": true, "user": ... }`.
 - `400 Bad Request` when the name or hourly rate is invalid.
@@ -1364,7 +1369,7 @@ The supported fields are `name`, `title`, `avatar`, `hourlyRate`, `location`, `a
 
 Accepts an email address and queues or records a password-reset verification request. This route is rate-limited. The current API documents a reset-request workflow; clients should not assume a password is changed directly by this endpoint.
 
-****Request body****
+**Request body**
 
 ```json
 
@@ -1386,7 +1391,7 @@ Returns the current settings object used by the application.
 
 Updates workspace and notification preferences. The route requires JWT authentication.
 
-****Example request****
+**Example request**
 
 ```json
 
@@ -1422,7 +1427,7 @@ Returns the talent directory. Optional query parameters can narrow the result:
 
 | `category` | Category or specialization filter |
 
-****Example****
+**Example**
 
 ```http
 
@@ -1462,7 +1467,7 @@ Returns a single project by identifier, including its project details and relate
 
 Creates a project listing. Authentication is required.
 
-****Example request****
+**Example request**
 
 ```json
 
@@ -1510,7 +1515,7 @@ Returns the Kanban cards available to the authenticated workspace. Authenticatio
 
 Creates a new task card.
 
-****Example request****
+**Example request**
 
 ```json
 
@@ -1536,7 +1541,7 @@ The exact accepted fields depend on the task creation handler. Include the title
 
 Updates the column or workflow stage for the specified card. This endpoint is intended for Kanban drag-and-drop interactions.
 
-****Example request****
+**Example request**
 
 ```json
 
@@ -1648,7 +1653,7 @@ Returns disputes where the authenticated user opened the dispute or is the other
 
 Opens a dispute for a contract in which the authenticated user participates.
 
-****Request body****
+**Request body**
 
 ```json
 {
@@ -1660,7 +1665,7 @@ Opens a dispute for a contract in which the authenticated user participates.
 
 The handler accepts `contractId` or, when an ID is not supplied, `contractTitle` to identify the contract. `reason` is required and `notes` is optional. The endpoint verifies contract participation, creates the dispute with `Open` status, marks eligible unreleased payments for the contract as `Disputed`, and notifies the other participant.
 
-****Expected outcomes****
+**Expected outcomes**
 
 - `201 Created` when the dispute is opened.
 - `400 Bad Request` when the reason is missing.
@@ -1696,13 +1701,13 @@ Creates a file/deliverable record. The current endpoint is protected; it should 
 
 Downloads the uploaded content associated with a file record. A valid JWT is required. The requesting user must be the file uploader or have access to the associated project.
 
-****Path parameter****
+**Path parameter**
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `id` | string | Yes | Identifier of the file record |
 
-****Expected behavior****
+**Expected behavior**
 
 - Returns `404 Not Found` when the file does not exist or when a legacy file has no uploaded content.
 - Returns `403 Forbidden` when the user does not own the file and cannot access its project.
@@ -1745,7 +1750,7 @@ Creates a subscription record or initiates the subscription workflow for the aut
 
 Returns the billing provider configuration exposed by the application. The current implementation reports a demo provider, USD currency, and simulation mode.
 
-****Example response****
+**Example response**
 
 ```json
 {
@@ -1762,7 +1767,7 @@ Returns the billing provider configuration exposed by the application. The curre
 
 Activates a paid demo subscription for the authenticated user. This workflow simulates checkout and does not process a real payment.
 
-****Request body****
+**Request body**
 
 ```json
 {
@@ -1774,7 +1779,7 @@ Activates a paid demo subscription for the authenticated user. This workflow sim
 
 Supported paid plans are `pro`, `team`, and `business`. The billing cycle must be `monthly` or `yearly`, and the payment method must be `demo_card`. The backend calculates the amount from the selected pricing record, creates a demo receipt, and updates the user's subscription within a database transaction.
 
-****Expected outcomes****
+**Expected outcomes**
 
 - `201 Created` when the demo subscription is activated.
 - `400 Bad Request` when the plan, billing cycle, or payment method is invalid.
@@ -1828,7 +1833,7 @@ Searches across supported platform content such as talents, projects, and resour
 
 | `q` | Search keyword or phrase |
 
-****Example****
+**Example**
 
 ```http
 
@@ -2000,7 +2005,7 @@ Workverse is organized around connected workflows: account access, talent discov
 
 For the most accurate behavior of individual endpoints, use the route implementation in `backend/server.js` together with the OpenAPI specification exposed by the running backend. Request examples in this guide are illustrative and should be adapted to the exact fields accepted by each handler.
 
-> ****Build with clarity. Integrate with confidence. Deliver with Workverse.****
+> **Build with clarity. Integrate with confidence. Deliver with Workverse.**
 
 ---
 
@@ -2014,7 +2019,7 @@ This section documents the additional financial-export and audit-log routes impl
 
 Generates a CSV export containing wallet transaction records and escrow payment records. The export is assembled from the `wallet_transactions` and `payments` tables and ordered by the most recent transaction/payment first.
 
-****Export contents****
+**Export contents**
 
 | Column | Description |
 
@@ -2036,7 +2041,7 @@ Generates a CSV export containing wallet transaction records and escrow payment 
 
 | `Method / Reference Note` | Payment method, reference, or contextual note |
 
-****Expected behavior****
+**Expected behavior**
 
 - Wallet transactions are exported as individual rows.
 
@@ -2048,7 +2053,7 @@ Generates a CSV export containing wallet transaction records and escrow payment 
 
 - If export generation fails, the server responds with `500 Internal Server Error` and an error message.
 
-****Example usage****
+**Example usage**
 
 ```http
 
@@ -2064,21 +2069,16 @@ The route requires JWT authentication. The backend scopes the export to the auth
 
 Returns audit events, with optional filters to narrow the records by action, entity type, or user. Results are sorted by timestamp in descending order, so the newest events appear first.
 
-****Query parameters****
+**Query parameters**
 
 | Parameter | Type | Required | Description |
 
 |---|---|---|---|
-
 | `action` | string | No | Filters records by the exact action value |
-
 | `entity_type` | string | No | Filters records by entity type |
-
-| `user_id` | string / number | No | Filters records by user identifier |
-
 | `limit` | integer | No | Maximum number of records to return; defaults to `50` and is capped at `200` |
 
-****Example request****
+**Example request**
 
 ```http
 
@@ -2086,7 +2086,7 @@ GET /api/audit-logs?action=project_created&entity_type=project&limit=25
 
 ```
 
-****Expected behavior****
+**Expected behavior**
 
 - Filters are combined when more than one filter is supplied.
 
@@ -2104,7 +2104,7 @@ GET /api/audit-logs?action=project_created&entity_type=project&limit=25
 
 Records an audit event containing an action, entity type, optional entity identifier, and optional details. The handler uses the authenticated user when available; otherwise, it records the actor as `anonymous`.
 
-****Request body****
+**Request body**
 
 ```json
 
@@ -2134,7 +2134,7 @@ Records an audit event containing an action, entity type, optional entity identi
 
 | `details` | No | Additional contextual information |
 
-****Expected outcomes****
+**Expected outcomes**
 
 - `201 Created` when the audit event is recorded successfully, returning `success` and the new log `id`.
 
@@ -2142,7 +2142,7 @@ Records an audit event containing an action, entity type, optional entity identi
 
 - `500 Internal Server Error` if the audit event cannot be written.
 
-****Example response****
+**Example response**
 
 ```json
 
@@ -2184,7 +2184,7 @@ Project creation, contract creation, proposal creation, time logging, and team c
 
 Before integrating, verify the request fields and response shape against the live backend's OpenAPI specification and route handlers. The API documentation is intended as a developer reference; the current implementation remains the source of truth for endpoint behavior.
 
-> ****Keep your workflows connected. Keep your integrations clear. Keep building with Workverse.****
+> **Keep your workflows connected. Keep your integrations clear. Keep building with Workverse.**
 
 ---
 
@@ -2198,5 +2198,240 @@ This guide is a developer reference, not a guarantee that every endpoint is prod
 *Discover. Collaborate. Deliver.*
 
 <sub>API Documentation · Developer Reference</sub>
+
+</div>
+
+
+---
+
+# ◈ 33. AVATAR & PROFILE PHOTO ENDPOINTS
+
+Workverse supports both generated SVG avatars and user-uploaded profile photos. Generated avatars are useful as lightweight placeholders, while uploaded photos are stored by the backend and associated with the authenticated account.
+
+## 33.1 Generate an Avatar
+
+### `GET /api/avatar`
+
+Returns an SVG avatar generated from a seed value. This endpoint is public and returns an image rather than a JSON object.
+
+**Query parameters**
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `seed` | string | No | Text used to generate the avatar. Defaults to `Member` and is limited to the first 80 characters. |
+| `style` | string | No | Optional style selector passed to the avatar renderer. Supported values depend on `backend/avatar.js`. |
+
+**Example request**
+
+```http
+GET /api/avatar?seed=Alex&style=adventurer
+Accept: image/svg+xml
+```
+
+**Response**
+
+- Content type: `image/svg+xml; charset=utf-8`
+- Cache policy: `public, max-age=86400`
+- Response body: SVG markup (not JSON)
+
+The `style` parameter is delegated to the avatar renderer. Consult `backend/avatar.js` for the exact supported style values rather than assuming arbitrary values are valid.
+
+## 33.2 Retrieve a User's Profile Photo
+
+### `GET /api/avatar/photo/:userId`
+
+Returns the stored profile photo for the specified user identifier. The route is public in the current implementation.
+
+**Path parameter**
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `userId` | string / number | Yes | Identifier of the account whose profile photo should be retrieved. |
+
+**Example request**
+
+```http
+GET /api/avatar/photo/12
+```
+
+**Successful response**
+
+The response body contains the raw image bytes. The `Content-Type` header is set to the MIME type stored with the photo, and the response uses `Cache-Control: no-store`.
+
+**Error response**
+
+```json
+{
+  "error": "Profile photo not found"
+}
+```
+
+A missing photo returns `404 Not Found`. Because this route is public, clients should not treat the URL as an access-control boundary for private profile information.
+
+## 33.3 Upload or Replace the Authenticated User's Profile Photo
+
+### `PUT /api/auth/avatar`
+
+Uploads a profile photo for the currently authenticated user. The route accepts a base64-encoded image and a MIME type. It updates the stored photo and the avatar URL associated with the user's account (and talent profile, where applicable).
+
+**Authentication:** JWT required.
+
+**Request headers**
+
+```http
+Authorization: Bearer <JWT_TOKEN>
+Content-Type: application/json
+```
+
+**Request body**
+
+```json
+{
+  "mimeType": "image/jpeg",
+  "contentBase64": "<BASE64_ENCODED_IMAGE_DATA>"
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `mimeType` | string | Yes for a valid upload | MIME type supplied to the photo decoder, for example `image/jpeg` or `image/png`. The decoder validates the accepted image format. |
+| `contentBase64` | string | Yes | Base64-encoded image data. The encoded input is size-checked against the 2 MB photo limit before decoding. |
+
+**Successful response**
+
+Returns JSON containing `success: true` and the formatted updated user object:
+
+```json
+{
+  "success": true,
+  "user": {
+    "id": 12,
+    "avatar": "/api/avatar/photo/12?v=<CACHE_BUSTER>"
+  }
+}
+```
+
+The user object may contain additional fields returned by the backend's user formatter. The example above is abbreviated and should not be treated as the complete response schema.
+
+**Possible errors**
+
+| Status | Meaning |
+|---|---|
+| `400 Bad Request` | The photo payload or image format failed validation. The response includes an error message from the decoder. |
+| `401 Unauthorized` | The request is missing a valid JWT. |
+| `413 Payload Too Large` | The encoded photo exceeds the configured 2 MB limit. |
+| `500 Internal Server Error` | The backend could not persist the photo. |
+
+**Integration notes**
+
+- Send the base64 content without assuming that the backend accepts arbitrary file URLs.
+- Keep the JWT out of browser logs and analytics events.
+- Refresh the displayed image after upload; the returned avatar URL includes a cache-busting query value.
+- The server performs the photo write and related avatar-field updates in a database transaction.
+- Do not infer that the photo endpoint is private merely because uploading requires authentication; retrieval currently has no authentication middleware.
+
+---
+
+# ◈ 34. OPERATIONAL REFERENCE
+
+This section collects implementation details that affect day-to-day integration and are easy to overlook when reading individual endpoint descriptions.
+
+## 34.1 Runtime and Backend Stack
+
+The backend package currently declares the following primary runtime dependencies:
+
+| Component | Implementation |
+|---|---|
+| Runtime | Node.js (CommonJS project) |
+| HTTP framework | Express 5 |
+| Authentication tokens | JSON Web Token (`jsonwebtoken`) |
+| Password hashing | `bcryptjs` |
+| Database | SQLite, configured for WAL operation by the backend |
+| Environment loading | `dotenv` |
+| Cross-origin requests | `cors` |
+
+The API is implemented in `backend/server.js`; database access and schema initialization are handled through `backend/db.js`. The OpenAPI specification is assembled by `backend/openapi.js`.
+
+## 34.2 Environment Configuration
+
+The backend's `backend/.env.example` defines these variables:
+
+| Variable | Example | Purpose |
+|---|---|---|
+| `PORT` | `5000` | HTTP port used by the backend. |
+| `NODE_ENV` | `development` | Runtime environment label. |
+| `JWT_SECRET` | `replace-with-a-long-random-secret` | Secret used to sign and verify JWTs. Replace the example value with a strong private secret. |
+| `CORS_ORIGIN` | `http://localhost:5173` | Allowed frontend origin configured for CORS. |
+| `WORKVERSE_DB_PATH` | `database.sqlite` | SQLite database path. |
+
+Create a local `.env` file from `.env.example`. Never commit production secrets, real user credentials, or private database files. The pricing checkout is described by the backend package as a local demo flow and does not require payment-provider credentials.
+
+## 34.3 Available Backend Commands
+
+Run these commands from the `backend/` directory:
+
+| Command | Purpose |
+|---|---|
+| `npm start` | Starts the backend using `server.js`. |
+| `npm test` | Runs the project's aggregate test runner. |
+| `npm run test:api` | Runs API-focused tests. |
+| `npm run test:db` | Runs database tests. |
+| `npm run test:health` | Calls the local health endpoint and checks the reported status. |
+| `npm run test:live` | Runs live-data tests. |
+| `npm run backup` | Runs the database backup utility. |
+| `npm run backup:list` | Lists available backups through the backup utility. |
+| `npm run db:seed` | Runs the database seed script. |
+| `npm run db:seed:fresh` | Runs the seed script with its fresh-database option. |
+
+## 34.4 Rate Limiting
+
+Registration, login, and password-reset request routes are mounted with the authentication rate limiter. The precise request threshold and time window are implementation configuration, not a universal API guarantee; inspect the limiter configuration in `backend/server.js` when tuning a client or deploying the service.
+
+Clients should:
+
+1. Avoid repeatedly submitting credentials after a failed login.
+2. Display a useful message when the server responds with `429 Too Many Requests`.
+3. Apply a short retry delay rather than immediately retrying in a tight loop.
+4. Avoid assuming that every public endpoint shares the authentication limiter.
+
+## 34.5 Response and Content-Type Conventions
+
+Most API operations exchange JSON. There are intentional exceptions:
+
+| Endpoint | Response representation |
+|---|---|
+| `GET /api/avatar` | SVG image (`image/svg+xml`) |
+| `GET /api/avatar/photo/:userId` | Raw image bytes using the stored MIME type |
+| `GET /api/finances/export` | CSV attachment (`text/csv; charset=utf-8`) |
+| `GET /api/files/:id/download` | File download response as implemented by the file handler |
+
+When consuming these routes, do not unconditionally call `response.json()`. Use the response content type or the endpoint contract to select `blob()`, `text()`, or `json()` as appropriate.
+
+## 34.6 Audit Log Query Scope
+
+`GET /api/audit-logs` returns records belonging to the authenticated user. Its supported query filters in the current handler are `action`, `entity_type`, and `limit`. It does not accept a `user_id` query filter; the user scope is derived from the JWT.
+
+## 34.7 Financial Export Scope
+
+`GET /api/finances/export` exports wallet transactions for the authenticated user and payment rows where that user is the client or recipient. The result is a CSV download, not a JSON array. Treat it as confidential financial information.
+
+## 34.8 Source-of-Truth and Versioning Guidance
+
+This document describes the implementation present in this repository snapshot. It is not a promise of backward compatibility or a substitute for validating the running service. Before releasing a frontend or third-party integration:
+
+- Compare endpoint behavior with `backend/server.js`.
+- Inspect the generated OpenAPI document at `/openapi.json`.
+- Confirm authentication and role requirements with the actual route middleware.
+- Verify non-JSON responses using their response headers.
+- Re-run the API and database test commands after backend changes.
+
+No explicit API version prefix is present in the routes listed here. Treat route changes as potentially breaking unless the project introduces a formal versioning policy.
+
+---
+
+<div align="center">
+
+**WORKVERSE · API HANDBOOK**  
+<sub>Updated against the repository implementation · December 2026</sub>
 
 </div>
