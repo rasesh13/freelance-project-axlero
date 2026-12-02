@@ -45,8 +45,11 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
   const [featuredOnly, setFeaturedOnly] = useState(false);
   const [sortBy, setSortBy] = useState('Newest');
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'grid'
-  const [savedProjectIds, setSavedProjectIds] = useState([]);
-  const [appliedProjectIds, setAppliedProjectIds] = useState([]);
+  const authToken = isLoggedIn ? getAuthToken() : null;
+  const [savedProjectState, setSavedProjectState] = useState({ token: null, ids: [] });
+  const [appliedProjectState, setAppliedProjectState] = useState({ token: null, ids: [] });
+  const savedProjectIds = savedProjectState.token === authToken ? savedProjectState.ids : [];
+  const appliedProjectIds = appliedProjectState.token === authToken ? appliedProjectState.ids : [];
   const [selectedDetailProject, setSelectedDetailProject] = useState(null);
   const [projectList, setProjectList] = useState([]);
   const [projectsError, setProjectsError] = useState('');
@@ -60,27 +63,25 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
   }, []);
 
   useEffect(() => {
-    if (!isLoggedIn || !getAuthToken()) {
-      setSavedProjectIds([]);
-      setAppliedProjectIds([]);
-      return;
-    }
+    if (!authToken) return undefined;
+    let active = true;
 
     fetchBookmarks('project')
       .then((rows) => {
-        if (Array.isArray(rows)) setSavedProjectIds(rows.map((r) => r.itemId));
+        if (active && Array.isArray(rows)) setSavedProjectState({ token: authToken, ids: rows.map((r) => r.itemId) });
       })
       .catch(() => {});
 
     fetchProposals()
       .then((props) => {
-        if (Array.isArray(props)) {
+        if (active && Array.isArray(props)) {
           const ids = props.map((p) => p.project_id).filter(Boolean);
-          setAppliedProjectIds(ids);
+          setAppliedProjectState({ token: authToken, ids });
         }
       })
       .catch(() => {});
-  }, [isLoggedIn]);
+    return () => { active = false; };
+  }, [authToken]);
 
   // Apply Modal state
   const [applyModalProject, setApplyModalProject] = useState(null);
@@ -109,7 +110,7 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
     }
     try {
       const res = await toggleBookmarkApi('project', id);
-      if (res?.ids) setSavedProjectIds(res.ids);
+      if (res?.ids) setSavedProjectState({ token: authToken, ids: res.ids });
     } catch (err) {
       setProjectsError(err.message || 'Could not save this project.');
     }
@@ -147,7 +148,12 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
           pitch: coverLetter,
           cover_letter: coverLetter,
         });
-        setAppliedProjectIds((prev) => prev.includes(applyModalProject.id) ? prev : [...prev, applyModalProject.id]);
+        setAppliedProjectState((prev) => ({
+          token: authToken,
+          ids: prev.token === authToken && prev.ids.includes(applyModalProject.id)
+            ? prev.ids
+            : [...(prev.token === authToken ? prev.ids : []), applyModalProject.id],
+        }));
         setAppliedSuccess(true);
         setTimeout(() => {
           setApplyModalProject(null);

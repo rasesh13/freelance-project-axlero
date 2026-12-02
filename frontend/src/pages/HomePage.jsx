@@ -10,7 +10,9 @@ export default function HomePage({ setCurrentPage, setSelectedFreelancer, setSel
   const rootRef = useRef(null);
   const [featuredTalents, setFeaturedTalents] = useState([]);
   const [featuredProjects, setFeaturedProjects] = useState([]);
-  const [savedTalentIds, setSavedTalentIds] = useState([]);
+  const authToken = isLoggedIn ? getAuthToken() : null;
+  const [savedTalentState, setSavedTalentState] = useState({ token: null, ids: [] });
+  const savedTalentIds = savedTalentState.token === authToken ? savedTalentState.ids : [];
   const [platformStats, setPlatformStats] = useState({ counts: {}, averageTalentRating: 0 });
   const [allTalents, setAllTalents] = useState([]);
 
@@ -28,14 +30,13 @@ export default function HomePage({ setCurrentPage, setSelectedFreelancer, setSel
   }, []);
 
   useEffect(() => {
-    if (!isLoggedIn || !getAuthToken()) {
-      setSavedTalentIds([]);
-      return;
-    }
+    if (!authToken) return undefined;
+    let active = true;
     fetchBookmarks('talent').then((rows) => {
-      if (Array.isArray(rows)) setSavedTalentIds(rows.map((r) => r.itemId));
+      if (active && Array.isArray(rows)) setSavedTalentState({ token: authToken, ids: rows.map((r) => r.itemId) });
     }).catch(() => {});
-  }, [isLoggedIn]);
+    return () => { active = false; };
+  }, [authToken]);
 
   const handleToggleTalentBookmark = async (id, e) => {
     e.stopPropagation();
@@ -43,11 +44,12 @@ export default function HomePage({ setCurrentPage, setSelectedFreelancer, setSel
       setCurrentPage('auth', { notice: 'Sign in to bookmark freelancers.', returnTo: 'home' });
       return;
     }
-    setSavedTalentIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setSavedTalentState({ token: authToken, ids: savedTalentIds.includes(id) ? savedTalentIds.filter((x) => x !== id) : [...savedTalentIds, id] });
     try {
       const res = await toggleBookmark('talent', id);
-      if (res?.ids) setSavedTalentIds(res.ids);
+      if (res?.ids) setSavedTalentState({ token: authToken, ids: res.ids });
     } catch (err) {
+      setSavedTalentState({ token: authToken, ids: savedTalentIds });
       console.error('Failed to toggle talent bookmark:', err);
     }
   };

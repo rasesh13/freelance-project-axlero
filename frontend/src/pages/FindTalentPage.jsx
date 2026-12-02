@@ -36,7 +36,9 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
   const [topRatedOnly, setTopRatedOnly] = useState(false);
   const [sortBy, setSortBy] = useState('Top Rated');
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
-  const [savedTalents, setSavedTalents] = useState([]);
+  const authToken = isLoggedIn ? getAuthToken() : null;
+  const [savedTalentState, setSavedTalentState] = useState({ token: null, ids: [] });
+  const savedTalents = savedTalentState.token === authToken ? savedTalentState.ids : [];
   const [visibleCount, setVisibleCount] = useState(6);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
@@ -49,16 +51,15 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
   }, []);
 
   useEffect(() => {
-    if (!isLoggedIn || !getAuthToken()) {
-      setSavedTalents([]);
-      return;
-    }
+    if (!authToken) return undefined;
+    let active = true;
     fetchBookmarks('talent')
       .then((rows) => {
-        if (Array.isArray(rows)) setSavedTalents(rows.map((r) => r.itemId));
+        if (active && Array.isArray(rows)) setSavedTalentState({ token: authToken, ids: rows.map((r) => r.itemId) });
       })
       .catch(() => {});
-  }, [isLoggedIn]);
+    return () => { active = false; };
+  }, [authToken]);
 
   // Quick Direct Message Modal State
   const [contactModalTalent, setContactModalTalent] = useState(null);
@@ -85,7 +86,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
     }
     try {
       const res = await toggleBookmark('talent', id);
-      if (res?.ids) setSavedTalents(res.ids);
+      if (res?.ids) setSavedTalentState({ token: authToken, ids: res.ids });
     } catch (err) {
       setTalentsError(err.message || 'Could not save this profile.');
     }

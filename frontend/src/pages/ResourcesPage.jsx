@@ -10,7 +10,9 @@ export default function ResourcesPage({ setCurrentPage, isLoggedIn = false }) {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [activeArticleModal, setActiveArticleModal] = useState(null);
   const [openFaq, setOpenFaq] = useState(null);
-  const [savedArticleIds, setSavedArticleIds] = useState([]);
+  const authToken = isLoggedIn ? getAuthToken() : null;
+  const [savedArticleState, setSavedArticleState] = useState({ token: null, ids: [] });
+  const savedArticleIds = savedArticleState.token === authToken ? savedArticleState.ids : [];
   const [copiedShare, setCopiedShare] = useState(false);
 
   useEffect(() => {
@@ -27,16 +29,15 @@ export default function ResourcesPage({ setCurrentPage, isLoggedIn = false }) {
   }, []);
 
   useEffect(() => {
-    if (!isLoggedIn || !getAuthToken()) {
-      setSavedArticleIds([]);
-      return;
-    }
+    if (!authToken) return undefined;
+    let active = true;
     fetchBookmarks('resource')
       .then((rows) => {
-        if (Array.isArray(rows)) setSavedArticleIds(rows.map((r) => r.itemId));
+        if (active && Array.isArray(rows)) setSavedArticleState({ token: authToken, ids: rows.map((r) => r.itemId) });
       })
       .catch(() => {});
-  }, [isLoggedIn]);
+    return () => { active = false; };
+  }, [authToken]);
 
   const handleToggleSaveArticle = async (id) => {
     if (!isLoggedIn || !getAuthToken()) {
@@ -48,7 +49,7 @@ export default function ResourcesPage({ setCurrentPage, isLoggedIn = false }) {
     }
     try {
       const res = await toggleBookmark('resource', id);
-      if (res?.ids) setSavedArticleIds(res.ids);
+      if (res?.ids) setSavedArticleState({ token: authToken, ids: res.ids });
     } catch (err) {
       setResourcesError(err.message || 'Could not save this resource.');
     }
