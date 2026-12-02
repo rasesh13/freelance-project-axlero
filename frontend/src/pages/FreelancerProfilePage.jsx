@@ -4,6 +4,8 @@ import { createContract, sendMessage, toggleBookmark, fetchBookmarks, getAuthTok
 
 export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLoggedIn = false, currentUser, setCurrentUser, setSelectedFreelancer }) {
   const currentFreelancer = freelancer;
+  const profileId = currentFreelancer?.id;
+  const authToken = isLoggedIn ? getAuthToken() : null;
   const isOwnProfile = Boolean(isLoggedIn && currentUser?.id && currentFreelancer?.userId === currentUser.id);
   const [coverFailed, setCoverFailed] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -12,10 +14,9 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
   const coverImage = !coverFailed && currentFreelancer?.coverImage && !currentFreelancer.coverImage.includes('images.unsplash.com')
     ? currentFreelancer.coverImage : '/images/pricing-bg.jpg';
 
-  useEffect(() => setCoverFailed(false), [currentFreelancer?.id]);
-
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'portfolio' | 'history' | 'reviews'
-  const [isSaved, setIsSaved] = useState(false);
+  const [savedProfileState, setSavedProfileState] = useState({ token: null, profileId: null, saved: false });
+  const isSaved = savedProfileState.token === authToken && savedProfileState.profileId === profileId && savedProfileState.saved;
   const [isHireModalOpen, setIsHireModalOpen] = useState(false);
   const [hireMilestone, setHireMilestone] = useState('');
   const [hireBudget, setHireBudget] = useState('');
@@ -32,23 +33,17 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
   const [inquirySentSuccess, setInquirySentSuccess] = useState(false);
 
   useEffect(() => {
-    if (currentFreelancer) {
-      setMessageBody(
-        `Hi ${currentFreelancer.name}, I came across your Workverse profile and would love to discuss an upcoming project with you. Are you available for a quick chat?`
-      );
-      if (!isLoggedIn || !getAuthToken()) {
-        setIsSaved(false);
-        return;
-      }
-      fetchBookmarks('talent')
-        .then((rows) => {
-          if (Array.isArray(rows)) {
-            setIsSaved(rows.some((r) => r.itemId === currentFreelancer.id));
-          }
-        })
-        .catch(() => { });
-    }
-  }, [currentFreelancer?.id, isLoggedIn]);
+    if (!profileId || !authToken) return undefined;
+    let active = true;
+    fetchBookmarks('talent')
+      .then((rows) => {
+        if (active && Array.isArray(rows)) {
+          setSavedProfileState({ token: authToken, profileId, saved: rows.some((r) => r.itemId === profileId) });
+        }
+      })
+      .catch(() => { });
+    return () => { active = false; };
+  }, [profileId, authToken]);
 
   if (!currentFreelancer) {
     return (
@@ -87,7 +82,7 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
     setActionError('');
     try {
       const res = await toggleBookmark('talent', currentFreelancer.id);
-      if (typeof res?.saved === 'boolean') setIsSaved(res.saved);
+      if (typeof res?.saved === 'boolean') setSavedProfileState({ token: authToken, profileId, saved: res.saved });
     } catch (err) {
       setActionError(err.message || 'Could not update your saved profiles.');
     }
@@ -265,6 +260,7 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
                     });
                     return;
                   }
+                  setMessageBody(`Hi ${currentFreelancer.name}, I came across your Workverse profile and would love to discuss an upcoming project with you. Are you available for a quick chat?`);
                   setIsMessageModalOpen(true);
                 }}
                 className="px-5 py-3 rounded-full border border-[#EAE2DC] text-[#171717] hover:bg-[#FFF3EC] hover:border-[#F36B21] transition-all text-xs font-semibold flex items-center gap-1.5"

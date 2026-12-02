@@ -443,6 +443,7 @@ useEffect(() => {
 
           {currentPage === 'profile' && (
             <FreelancerProfilePage
+              key={selectedFreelancer?.id || 'empty-profile'}
               freelancer={selectedFreelancer}
               setCurrentPage={navigateToPage}
               isLoggedIn={isLoggedIn}
