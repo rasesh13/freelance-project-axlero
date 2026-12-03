@@ -89,7 +89,7 @@ Built with React, Node.js, Express, and SQLite, Workverse combines a responsive 
 ### 5. Wallet & Billing Experience
 
 - Wallet and finance-related records.
-- Payment and withdrawal request records.
+- Demo payment states and wallet ledger records.
 - Pricing plans and subscription interfaces.
 - Simulated checkout and receipt generation.
 - Supported financial data exports.
@@ -336,7 +336,7 @@ You can:
 - Complete your professional profile.
 - Start publishing or exploring projects.
 
-Optional demo data can be enabled through:
+Optional demo data can be enabled by setting this environment variable before starting the backend:
 
 ```env
 WORKVERSE_SEED_DEMO_DATA=true
@@ -401,17 +401,23 @@ npm --prefix backend run backup:list
 
 ### Seed Demo Data
 
-```bash
+Set `WORKVERSE_SEED_DEMO_DATA=true` in the shell running the command. The standalone seed script does not load `backend/.env` itself. Use a separate database for fixtures. For example, in PowerShell:
+
+```powershell
+$env:WORKVERSE_DB_PATH = Join-Path $env:TEMP 'workverse-demo.sqlite'
+$env:WORKVERSE_SEED_DEMO_DATA = 'true'
 npm run db:seed
 ```
 
-### Create a Fresh Demo Database
+### Reset Transient Records in a Demo Database
 
-```bash
+```powershell
+$env:WORKVERSE_DB_PATH = Join-Path $env:TEMP 'workverse-demo.sqlite'
+$env:WORKVERSE_SEED_DEMO_DATA = 'true'
 npm run db:seed:fresh
 ```
 
-> **Warning:** Fresh database seeding may replace existing demo data. Always back up important local database files before performing reset operations.
+> **Warning:** `db:seed:fresh` deletes existing messages, files, time logs, wallet transactions, bookmarks, and notifications in the selected database before reseeding. It does not create a new database. Run it only against a disposable demo database selected with `WORKVERSE_DB_PATH`.
 
 ---
 

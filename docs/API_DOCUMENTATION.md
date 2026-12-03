@@ -1136,7 +1136,7 @@ This section provides a consolidated reference of the API routes currently expos
 | Time Tracking | POST | /api/time/log | JWT + freelancer role |
 | Time Tracking | GET | /api/time/logs | JWT required |
 | Wallet | GET | /api/wallet | JWT required |
-| Wallet | POST | /api/wallet/withdraw | JWT required |
+| Wallet | POST | /api/wallet/withdraw | JWT required; payouts disabled (`503`) |
 | Messages | GET | /api/messages | JWT required |
 | Messages | POST | /api/messages | JWT required |
 | Files | GET | /api/files | JWT required |
@@ -1627,7 +1627,7 @@ Returns wallet information associated with the authenticated account, including 
 
 ### `POST /api/wallet/withdraw`
 
-Submits a withdrawal request. Authentication is required. The backend validates the request and updates or records the withdrawal according to its current implementation.
+Payouts are not configured. Authenticated requests return `503` with `Payouts are not configured. No withdrawal or balance change was made.` No withdrawal request is recorded and no balance changes.
 
 ## 22.3 Payment Records
 
@@ -1639,7 +1639,7 @@ Returns payment records associated with the authenticated context.
 
 ### `PATCH /api/payments/:id/release`
 
-Releases the payment or escrow amount associated with the payment record. This operation is protected by JWT authentication and should be performed only when the relevant delivery/payment workflow is ready for release.
+Records a demo milestone release for a payment owned by the authenticated client. The payment must be in `In Escrow` or `Pending Approval` status; disputed, unfunded, and already released records are rejected. The simulated release updates the payment status and, when a registered recipient exists, the recipient's demo wallet ledger in one database transaction. No real funds move.
 
 ---
 
@@ -2380,8 +2380,8 @@ Run these commands from the `backend/` directory:
 | `npm run test:live` | Runs live-data tests. |
 | `npm run backup` | Runs the database backup utility. |
 | `npm run backup:list` | Lists available backups through the backup utility. |
-| `npm run db:seed` | Runs the database seed script. |
-| `npm run db:seed:fresh` | Runs the seed script with its fresh-database option. |
+| `npm run db:seed` | Seeds optional fixtures only when `WORKVERSE_SEED_DEMO_DATA=true` is set in the shell. |
+| `npm run db:seed:fresh` | Deletes transient records in the selected database before reseeding; use only with a disposable demo database. |
 
 ## 34.4 Rate Limiting
 
