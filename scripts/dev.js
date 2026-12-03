@@ -17,8 +17,7 @@ console.log('   • Frontend Client App:    http://localhost:5173');
 console.log('======================================================================\n');
 
 const rootDir = path.resolve(__dirname, '..');
-const isWin = process.platform === 'win32';
-const npmCmd = isWin ? 'npm.cmd' : 'npm';
+const frontendDir = path.join(rootDir, 'frontend');
 
 function prefixStream(stream, prefix, color) {
   stream.on('data', (data) => {
@@ -41,21 +40,38 @@ prefixStream(backendProc.stdout, 'BACKEND', '\x1b[32m');
 prefixStream(backendProc.stderr, 'BACKEND:ERR', '\x1b[31m');
 
 // 2. Spawn Frontend
-const frontendProc = spawn(npmCmd, ['--prefix', 'frontend', 'run', 'dev'], {
-  cwd: rootDir,
+const frontendProc = spawn(process.execPath, [path.join(frontendDir, 'node_modules', 'vite', 'bin', 'vite.js')], {
+  cwd: frontendDir,
   env: process.env,
-  shell: isWin,
 });
 
 prefixStream(frontendProc.stdout, 'FRONTEND', '\x1b[36m');
 prefixStream(frontendProc.stderr, 'FRONTEND:ERR', '\x1b[33m');
 
-function cleanup() {
-  console.log('\n\x1b[33mGracefully terminating Workverse development services...\x1b[0m');
-  try { backendProc.kill('SIGTERM'); } catch {}
-  try { frontendProc.kill('SIGTERM'); } catch {}
-  process.exit(0);
+let stopping = false;
+
+function cleanup(exitCode = 0) {
+  if (stopping) return;
+  stopping = true;
+  process.exitCode = exitCode;
+  console.log('\n\x1b[33mStopping Workverse development services...\x1b[0m');
+  for (const child of [backendProc, frontendProc]) {
+    if (child.exitCode === null && !child.killed) child.kill('SIGTERM');
+  }
 }
 
-process.on('SIGINT', cleanup);
-process.on('SIGTERM', cleanup);
+for (const [name, child] of [['Backend', backendProc], ['Frontend', frontendProc]]) {
+  child.on('error', (error) => {
+    console.error(`${name} failed to start:`, error);
+    cleanup(1);
+  });
+  child.on('exit', (code, signal) => {
+    if (!stopping) {
+      console.error(`${name} stopped unexpectedly (${signal || code}).`);
+      cleanup(code || 1);
+    }
+  });
+}
+
+process.on('SIGINT', () => cleanup());
+process.on('SIGTERM', () => cleanup());
