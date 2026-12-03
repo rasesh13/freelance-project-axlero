@@ -960,19 +960,32 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       title,
       category = 'Web Development',
       description = '',
-      budget = '$1,500',
+      budget,
       budgetType = 'Fixed Price',
       duration = '2 - 3 Weeks',
-      deadline = 'Dec 20, 2026',
-      skills = ['React', 'Next.js', 'Tailwind'],
+      deadline = null,
+      skills = [],
       team = [],
     } = req.body || {};
 
-    if (!title || !title.trim()) {
+    if (typeof title !== 'string' || !title.trim()) {
       return res.status(400).json({ error: 'Project title is required' });
     }
+    if (typeof category !== 'string' || !category.trim() || !Array.isArray(skills) || !Array.isArray(team)) {
+      return res.status(400).json({ error: 'Project category, skills, or team is invalid' });
+    }
+    if (deadline !== null && (typeof deadline !== 'string' || !deadline.trim() || Number.isNaN(Date.parse(deadline)))) {
+      return res.status(400).json({ error: 'Please provide a valid deadline' });
+    }
+    const budgetString = typeof budget === 'string' || typeof budget === 'number' ? String(budget).trim() : '';
+    if (!/^\$?\s*\d+(,\d{3})*(\.\d{1,2})?$/.test(budgetString)) {
+      return res.status(400).json({ error: 'Invalid budget format' });
+    }
+    const numericBudget = Number(budgetString.replace(/[$,\s]/g, ''));
+    if (!Number.isFinite(numericBudget) || numericBudget <= 0 || numericBudget > 10000000) {
+      return res.status(400).json({ error: 'Budget must be between 0 and 10,000,000' });
+    }
 
-    const numericBudget = parseInt(String(budget).replace(/[^0-9]/g, ''), 10) || 1500;
     const id = `proj-${Date.now()}`;
     const clientId = req.user.id;
     const clientName = req.user.name;
@@ -1000,7 +1013,7 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       title.trim(),
       category,
       description,
-      budget,
+      budgetString.startsWith('$') ? budgetString : `$${numericBudget.toLocaleString('en-US', { maximumFractionDigits: 2 })}`,
       numericBudget,
       numericBudget,
       budgetType,
@@ -1009,7 +1022,7 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       0,
       'In Progress',
       10,
-      deadline,
+      deadline?.trim() || null,
       clientId,
       clientName,
       5.0,

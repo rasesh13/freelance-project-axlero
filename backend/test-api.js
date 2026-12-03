@@ -197,6 +197,20 @@ async function runApiTestSuite() {
     createdProjectId = res.data.project.id;
   });
 
+  await test('POST /api/projects rejects invalid creation values', async () => {
+    for (const payload of [
+      { title: { text: 'Wrong type' }, budget: '$500' },
+      { title: 'No budget' },
+      { title: 'Bad budget', budget: 'free' },
+      { title: 'Negative budget', budget: '-$500' },
+      { title: 'Bad deadline', budget: '$500', deadline: 'not-a-date' },
+      { title: 'Bad skills', budget: '$500', skills: 'React' },
+    ]) {
+      const res = await request('/api/projects', { method: 'POST', body: JSON.stringify(payload) });
+      assert.strictEqual(res.status, 400, `Rejected ${JSON.stringify(payload)}`);
+    }
+  });
+
   await test('GET /api/projects/:id retrieves newly created project', async () => {
     assert(createdProjectId, 'Need createdProjectId');
     const res = await request(`/api/projects/${createdProjectId}`);
