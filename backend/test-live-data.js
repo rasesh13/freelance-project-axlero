@@ -809,6 +809,17 @@ async function main() {
   await api(`/proposals/${proposal.proposal.id}/status`, {
     token: clientA.token,
     method: 'PATCH',
+    expected: 400,
+    body: { status: 'Arbitrary Status' },
+  });
+  assert(
+    db.prepare('SELECT status FROM proposals WHERE id = ?').get(proposal.proposal.id).status === 'In Review',
+    'Invalid status changed the proposal'
+  );
+
+  await api(`/proposals/${proposal.proposal.id}/status`, {
+    token: clientA.token,
+    method: 'PATCH',
     body: {
       status: 'Accepted',
     },

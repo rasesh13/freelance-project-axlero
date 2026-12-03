@@ -1759,8 +1759,9 @@ app.patch('/api/proposals/:id/status', authenticateToken, (req, res) => {
     const { id } = req.params;
     const { status } = req.body || {};
 
-    if (!status) {
-      return res.status(400).json({ error: 'Proposal status is required' });
+    const allowedStatuses = new Set(['Pending', 'In Review', 'Shortlisted', 'Accepted', 'Rejected']);
+    if (typeof status !== 'string' || !allowedStatuses.has(status)) {
+      return res.status(400).json({ error: 'Choose a valid proposal status' });
     }
 
     const existing = db.prepare('SELECT * FROM proposals WHERE id = ?').get(id);
