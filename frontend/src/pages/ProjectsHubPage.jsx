@@ -1444,7 +1444,7 @@ const handleLogMilestoneTime = async () => {
                               <span>•</span>
                               <span className="flex items-center gap-1">
                                 <Calendar className="w-3 h-3 text-[#F36B21]" />
-                                {p.deadline || 'Dec 15, 2026'}
+                                {p.deadline || 'No deadline set'}
                               </span>
                             </div>
                           </div>

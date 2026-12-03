@@ -35,6 +35,13 @@ import {
   getAuthToken,
 } from '../api/client';
 
+function formatPostedDate(value) {
+  if (!value) return 'recently';
+  const timestamp = value.includes('T') ? value : `${value.replace(' ', 'T')}Z`;
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? 'recently' : date.toLocaleDateString();
+}
+
 export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'saved' | 'applied' | 'recommended'
@@ -925,9 +932,6 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                               Featured
                             </span>
                           )}
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold border border-emerald-200">
-                            Verified Payment
-                          </span>
                         </div>
 
                         <div className="flex items-center gap-2 text-xs text-[#888888]">
@@ -937,7 +941,7 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                             {Number(p.clientRating) > 0 ? `★ ${p.clientRating}` : 'New client'}
                           </span>
                           <span>•</span>
-                          <span>Posted 2 hrs ago</span>
+                          <span>Posted {formatPostedDate(p.createdAt)}</span>
                         </div>
 
                         <p className="text-xs sm:text-sm text-[#666666] max-w-xl leading-relaxed">
@@ -1128,7 +1132,7 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                   <span>•</span>
                   <span className="flex items-center gap-1">
                     <Calendar className="w-3.5 h-3.5 text-[#777777]" />
-                    Posted {selectedDetailProject.createdAt ? new Date(selectedDetailProject.createdAt).toLocaleDateString() : 'recently'}
+                    Posted {formatPostedDate(selectedDetailProject.createdAt)}
                   </span>
                 </div>
               </div>
@@ -1204,12 +1208,11 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                   </div>
                   <div>
                     <p className="text-xs font-bold text-[#171717]">{selectedDetailProject.client}</p>
-                    <p className="text-[11px] text-[#777777]">San Francisco, CA • 14 Jobs Posted • $42K Total Spent</p>
+                    <p className="text-[11px] text-[#777777]">Registered Workverse client</p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Verified Payment Method</span>
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#777777] bg-white px-3 py-1.5 rounded-full border border-[#EAE2DC]">
+                  <span>Payment method not verified</span>
                 </div>
               </div>
             </div>
