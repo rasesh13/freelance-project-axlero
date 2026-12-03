@@ -417,7 +417,7 @@ $env:WORKVERSE_SEED_DEMO_DATA = 'true'
 npm run db:seed:fresh
 ```
 
-> **Warning:** `db:seed:fresh` deletes existing messages, files, time logs, wallet transactions, bookmarks, and notifications in the selected database before reseeding. It does not create a new database. Run it only against a disposable demo database selected with `WORKVERSE_DB_PATH`.
+> **Warning:** `db:seed:fresh` deletes existing messages, files, time logs, wallet transactions, bookmarks, and notifications in the selected database before reseeding. It does not create a new database. The command refuses the default database path; use a disposable demo database selected with `WORKVERSE_DB_PATH`.
 
 ---
 

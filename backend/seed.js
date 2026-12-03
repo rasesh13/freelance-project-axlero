@@ -5,14 +5,23 @@
  * Re-initializes or refreshes the SQLite database with full production demo seeds.
  */
 
-const { db, seedDatabase } = require('./db');
+const path = require('node:path');
 
 function runSeed() {
+  if (process.env.WORKVERSE_SEED_DEMO_DATA !== 'true') {
+    throw new Error('Set WORKVERSE_SEED_DEMO_DATA=true to opt in to demo fixtures.');
+  }
+
+  const isFresh = process.argv.includes('--fresh');
+  const selectedDbPath = process.env.WORKVERSE_DB_PATH && path.resolve(process.env.WORKVERSE_DB_PATH);
+  if (isFresh && (!selectedDbPath || selectedDbPath === path.resolve(__dirname, 'database.sqlite'))) {
+    throw new Error('Fresh reset requires WORKVERSE_DB_PATH to point to a separate demo database.');
+  }
+
+  const { db, seedDatabase } = require('./db');
   console.log('\n======================================================================');
   console.log('🌱 WORKVERSE DATABASE SEEDING UTILITY');
   console.log('======================================================================\n');
-
-  const isFresh = process.argv.includes('--fresh');
 
   if (isFresh) {
     console.log('⚠️  --fresh flag supplied. Cleaning existing transient records...');
@@ -26,12 +35,15 @@ function runSeed() {
       'notifications',
     ];
 
-    for (const t of tablesToClean) {
-      try {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const t of tablesToClean) {
         db.prepare(`DELETE FROM ${t}`).run();
-      } catch (e) {
-        console.warn(`Could not clear ${t}:`, e.message);
       }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
     }
     console.log('✔ Transient tables cleaned.\n');
   }
