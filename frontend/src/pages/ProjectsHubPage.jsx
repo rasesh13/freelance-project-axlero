@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Layers,
   Activity,
@@ -281,6 +281,7 @@ export default function ProjectsHubPage({
   const [chatInputText, setChatInputText] = useState('');
   const [chatThreadSearch, setChatThreadSearch] = useState('');
   const [isTypingReply] = useState(false);
+  const chatScrollRef = useRef(null);
 
   // Files State
   const [filesList, setFilesList] = useState([]);
@@ -1043,6 +1044,11 @@ const handleLogMilestoneTime = async () => {
       project: 'Collaboration',
       messages: [],
     };
+
+      useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [activeThread.messages.length, activeThreadId, activeSidebarNav]);
 
   // Live financial & escrow aggregations (never hardcoded)
   const totalWithdrawnAmount = walletTransactions
@@ -2588,7 +2594,7 @@ const handleLogMilestoneTime = async () => {
                   </div>
 
                   {/* Messages Bubble Stream */}
-                  <div className="flex-1 p-5 overflow-y-auto space-y-3.5 bg-[#FFF9F5]/30">
+                     <div ref={chatScrollRef} className="flex-1 p-5 overflow-y-auto space-y-3.5 bg-[#FFF9F5]/30">
                     {activeThread.messages.map((msg) => {
                       const isMe = msg.sender === 'you';
                       return (
