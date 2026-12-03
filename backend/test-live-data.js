@@ -833,6 +833,15 @@ async function main() {
     contracts.some((item) => item.title === project.title),
     'Accepted proposal did not create a live contract'
   );
+  await api(`/proposals/${proposal.proposal.id}/status`, {
+    token: clientA.token,
+    method: 'PATCH',
+    body: { status: 'Accepted' },
+  });
+  assert(
+    db.prepare('SELECT COUNT(*) AS count FROM contracts WHERE project_id = ? AND freelancer_id = ?').get(project.id, freelancer.user.id).count === 1,
+    'Accepting the same proposal twice created duplicate contracts'
+  );
 
   // ------------------------------------------------
   // 6. Contract and payment checks

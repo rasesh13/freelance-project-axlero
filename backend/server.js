@@ -1755,6 +1755,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
 });
 
 app.patch('/api/proposals/:id/status', authenticateToken, (req, res) => {
+  let transactionStarted = false;
   try {
     const { id } = req.params;
     const { status } = req.body || {};
@@ -1773,11 +1774,13 @@ app.patch('/api/proposals/:id/status', authenticateToken, (req, res) => {
       return res.status(403).json({ error: 'Only the project owner can update this proposal' });
     }
 
+    db.exec('BEGIN IMMEDIATE');
+    transactionStarted = true;
     db.prepare('UPDATE proposals SET status = ? WHERE id = ?').run(status, id);
 
     // If accepted, automatically create an active contract if one doesn't exist for this proposal title
     if (status === 'Accepted') {
-      const existingContract = db.prepare('SELECT id FROM contracts WHERE title = ? AND freelancer_id = ?').get(existing.project_title, existing.candidate_id);
+      const existingContract = db.prepare('SELECT id FROM contracts WHERE project_id = ? AND freelancer_id = ?').get(existing.project_id, existing.candidate_id);
       if (!existingContract) {
         db.prepare(`
           INSERT INTO contracts (
@@ -1786,7 +1789,7 @@ app.patch('/api/proposals/:id/status', authenticateToken, (req, res) => {
             milestones_count, thumbnail, freelancer_id, client_id, project_id
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
-          `cnt-${Date.now()}`,
+          `cnt-${randomUUID()}`,
           existing.project_title,
           req.user?.name || existing.client_name || 'Sarah Jenkins',
           'Workverse Client',
@@ -1819,8 +1822,13 @@ app.patch('/api/proposals/:id/status', authenticateToken, (req, res) => {
       targetPage: 'projects',
       targetTab: status === 'Accepted' ? 'contracts' : 'my_proposals',
     });
+    db.exec('COMMIT');
+    transactionStarted = false;
     res.json({ success: true, proposal });
   } catch (err) {
+    if (transactionStarted) {
+      try { db.exec('ROLLBACK'); } catch (rollbackError) { console.error('Proposal rollback error:', rollbackError); }
+    }
     console.error('Update proposal status error:', err);
     res.status(500).json({ error: 'Failed to update proposal status' });
   }
