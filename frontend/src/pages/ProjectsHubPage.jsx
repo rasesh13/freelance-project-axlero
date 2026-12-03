@@ -856,24 +856,29 @@ const handleLogMilestoneTime = async () => {
 
   // Real File Download Trigger (generates downloadable receipt/bundle)
   const handleSimulateDownload = (fileName, summaryText) => {
+    let url;
+    let link;
     try {
       const content =
         summaryText ||
         `Workverse Deliverable\nFile: ${fileName}\nExported: ${new Date().toISOString()}\nWorkspace: ${workspaceName}\nStatus: Exported from demo workspace\n`;
       const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
+      url = URL.createObjectURL(blob);
+      link = document.createElement('a');
       link.href = url;
       link.download = fileName;
       document.body.appendChild(link);
       link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    } catch {
-      // ignore fallback
+      setDownloadSuccessToast(fileName);
+      setTimeout(() => setDownloadSuccessToast(null), 3000);
+      return true;
+    } catch (error) {
+      triggerToast('Download Failed', error?.message || 'Could not prepare the demo record.', 'error');
+      return false;
+    } finally {
+      if (link?.isConnected) link.remove();
+      if (url) URL.revokeObjectURL(url);
     }
-    setDownloadSuccessToast(fileName);
-    setTimeout(() => setDownloadSuccessToast(null), 3000);
   };
 
   // Handle Invite Contributor (API Sync)
