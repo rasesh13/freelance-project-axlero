@@ -829,10 +829,11 @@ async function main() {
     token: freelancer.token,
   });
 
-  assert(
-    contracts.some((item) => item.title === project.title),
-    'Accepted proposal did not create a live contract'
-  );
+  const acceptedContract = contracts.find((item) => item.title === project.title);
+  assert(acceptedContract, 'Accepted proposal did not create a live contract');
+  assert(acceptedContract.progress === 0, 'New contract should start at zero progress');
+  assert(acceptedContract.escrowLocked === '$0.00', 'Unfunded contract claimed held funds');
+  assert(acceptedContract.deadline === project.deadline, 'Contract deadline did not match the project');
   await api(`/proposals/${proposal.proposal.id}/status`, {
     token: clientA.token,
     method: 'PATCH',
