@@ -194,6 +194,8 @@ async function runApiTestSuite() {
     assert.strictEqual(res.status, 201);
     assert(res.data.project && res.data.project.id);
     assert.strictEqual(res.data.project.title, newProj.title);
+    assert.strictEqual(res.data.project.progress, 0);
+    assert.strictEqual(res.data.project.clientRating, 0);
     createdProjectId = res.data.project.id;
   });
 

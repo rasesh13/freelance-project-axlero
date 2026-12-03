@@ -857,7 +857,7 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                           <span className="font-semibold text-[#171717]">{p.client}</span>
                           <span>•</span>
                           <span className="flex items-center gap-1 text-amber-500 font-bold">
-                            ★ {p.clientRating}
+                            {Number(p.clientRating) > 0 ? `★ ${p.clientRating}` : 'New client'}
                           </span>
                         </div>
 
@@ -934,7 +934,7 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                           <span className="font-semibold text-[#171717]">{p.client}</span>
                           <span>•</span>
                           <span className="flex items-center gap-1 text-amber-500 font-bold">
-                            ★ {p.clientRating}
+                            {Number(p.clientRating) > 0 ? `★ ${p.clientRating}` : 'New client'}
                           </span>
                           <span>•</span>
                           <span>Posted 2 hrs ago</span>
@@ -1123,7 +1123,7 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                   </span>
                   <span>•</span>
                   <span className="flex items-center gap-1 text-amber-500 font-bold">
-                    ★ {selectedDetailProject.clientRating} Client Rating
+                    {Number(selectedDetailProject.clientRating) > 0 ? `★ ${selectedDetailProject.clientRating} Client Rating` : 'New client'}
                   </span>
                   <span>•</span>
                   <span className="flex items-center gap-1">

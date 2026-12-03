@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS projects (
   deadline TEXT,
   client_id TEXT,
   client_name TEXT,
-  client_rating REAL DEFAULT 5.0,
+  client_rating REAL DEFAULT 0,
   thumbnail TEXT,
   team TEXT DEFAULT '[]',
   team_extra INTEGER DEFAULT 0,
