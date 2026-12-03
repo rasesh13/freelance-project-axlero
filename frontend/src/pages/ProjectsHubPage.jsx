@@ -675,8 +675,14 @@ export default function ProjectsHubPage({
 
 // Handle Log Milestone Time (API Sync)
 const handleLogMilestoneTime = async () => {
+  if (timerSeconds < 1) {
+    triggerToast('Nothing to Log', 'Start the stopwatch first, then log your session.', 'error');
+    return;
+  }
+
   const hrs = (timerSeconds / 3600).toFixed(2);
   const earned = ((timerSeconds / 3600) * hourlyRate).toFixed(2);
+
 
     try {
       const res = await logTimeSession({
