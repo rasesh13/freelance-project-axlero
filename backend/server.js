@@ -2197,7 +2197,7 @@ app.post('/api/team', authenticateToken, requireRole('client'), (req, res) => {
       ? db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(email.trim())
       : db.prepare('SELECT * FROM users WHERE lower(name) = lower(?)').get(memberName);
 
-    const id = `tm-${Date.now()}`;
+    const id = `tm-${randomUUID()}`;
     db.prepare(`
       INSERT INTO team_members (id, name, role, project, status, hourly, avatar, permission, owner_id, member_user_id, email, project_id)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
