@@ -158,7 +158,7 @@ function createNotification({
   targetTab = '',
 }) {
   try {
-    const id = `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const id = `notif-${randomUUID()}`;
     db.prepare(`
       INSERT INTO notifications (id, user_id, role, type, title, message, target_page, target_tab, is_read)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
