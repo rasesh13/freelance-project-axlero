@@ -168,8 +168,9 @@ export default function ProjectsHubPage({
   const [withdrawMethod, setWithdrawMethod] = useState('stripe');
   const [isWithdrawing, setIsWithdrawing] = useState(false);
 
-  // Toast Notification State
- const toastTimerRef = useRef(null);
+ // Toast Notification State
+const [toast, setToast] = useState(null);
+const toastTimerRef = useRef(null);
 const triggerToast = (title, message, type = 'success') => {
   setToast({ title, message, type });
   clearTimeout(toastTimerRef.current);
@@ -821,9 +822,9 @@ const handleLogMilestoneTime = async () => {
         setIsUploadingFile(true);
         const res = await uploadFile({ file: selectedUploadFile, name, size: newFileSize || 'Unknown', project: newFileProject, projectId: selectedProject?.id });
         const savedFile = res?.file || {
-          id: `f-${Date.now()}`,
+          id: `f-${crypto.randomUUID()}`,
           name,
-          size: '14.2 MB',
+          size: newFileSize || 'Unknown',
           type: name.endsWith('.pdf') ? 'pdf' : name.endsWith('.fig') ? 'figma' : 'archive',
           uploaded_by: currentUser?.name || 'You',
           date: 'Today',
@@ -901,7 +902,7 @@ const handleLogMilestoneTime = async () => {
         const selectedProject = projectList.find((project) => project.title === inviteProject);
         const res = await inviteTeamMember({ email, role: inviteRole, project: inviteProject, projectId: selectedProject?.id });
         const newMember = res?.member || {
-          id: `tm-${Date.now()}`,
+          id: `tm-${crypto.randomUUID()}`,
           name: email.split('@')[0],
           role: inviteRole,
           project: inviteProject,
@@ -959,7 +960,7 @@ const handleLogMilestoneTime = async () => {
     e.preventDefault();
     if (profilePhotoUploading) return;
     try {
-      const [settingsResult, profileResult] = await Promise.all([
+      const [, profileResult] = await Promise.all([
         saveSettings({
           workspaceName,
           billingEmail,
