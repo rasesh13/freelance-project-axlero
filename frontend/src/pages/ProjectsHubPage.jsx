@@ -193,7 +193,7 @@ const triggerToast = (title, message, type = 'success') => {
 
   // Projects State
   const [projectStatusFilter, setProjectStatusFilter] = useState('All');
-  const [searchQuery] = useState('');
+  //const [searchQuery] = useState('');
   const [projectList, setProjectList] = useState([]);
 
   // Project Overview Statistics
@@ -280,7 +280,7 @@ const triggerToast = (title, message, type = 'success') => {
   const [activeThreadId, setActiveThreadId] = useState('thread-1');
   const [chatInputText, setChatInputText] = useState('');
   const [chatThreadSearch, setChatThreadSearch] = useState('');
-  const [isTypingReply] = useState(false);
+  //const [isTypingReply] = useState(false);
   const chatScrollRef = useRef(null);
 
   // Files State
@@ -1016,12 +1016,12 @@ const handleLogMilestoneTime = async () => {
       (projectStatusFilter === 'Review' && p.status === 'In Review') ||
       (projectStatusFilter === 'Completed' && p.status === 'Completed');
 
-    const matchesSearch =
-      searchQuery === '' ||
-      p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (p.description || '').toLowerCase().includes(searchQuery.toLowerCase());
+    //const matchesSearch =
+     // searchQuery === '' ||
+      //p.title.toLowerCase().includes(toLowerCase()) ||
+    //  (p.description || '').toLowerCase().includes(toLowerCase());
 
-    return matchesFilter && matchesSearch;
+    return matchesFilter;
   });
 
   // Filter proposals
@@ -1271,7 +1271,7 @@ const handleLogMilestoneTime = async () => {
                       {userRole === 'client' ? `${teamList.length} Members` : `${formatUsd(freelancerTotalEarnings, 0)} USD`}
                     </span>
                     <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      {userRole === 'client' ? 'Synchronized' : 'Lifetime Paid'}
+                      {userRole === 'client' ? 'Synchronized' : 'Total Recorded Earnings'}
                     </span>
                   </div>
                   <span className="text-xs text-[#777777] font-medium">
@@ -1852,11 +1852,11 @@ const handleLogMilestoneTime = async () => {
                     <div className="flex items-center gap-2.5">
                       <h2 className="text-xl sm:text-2xl font-bold text-[#171717]">Milestones Delivery Board</h2>
                       <span className="px-2.5 py-0.5 rounded-full bg-[#FFF3EC] text-[#F36B21] text-xs font-bold border border-[#FCE2D3]">
-                        Sprint 04 Live
+                        Current Sprint
                       </span>
                     </div>
                     <p className="text-xs text-[#777777] mt-1">
-                      Drag and drop scoped deliverables across sprint stages with instant SQLite persistence and escrow sync.
+                      Drag cards between stages to update their status.
                     </p>
                   </div>
 
@@ -2528,7 +2528,7 @@ const handleLogMilestoneTime = async () => {
                         <h3 className="text-sm font-bold text-[#171717]">Conversations</h3>
                         <p className="text-[11px] text-[#888888]">Live team & client feedback threads</p>
                       </div>
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" title="Socket Connected" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"/>
                     </div>
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 text-[#888888] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -2625,14 +2625,6 @@ const handleLogMilestoneTime = async () => {
                       );
                     })}
                   </div>
-
-                  {/* Typing Indicator */}
-                  {isTypingReply && (
-                    <div className="px-5 py-2 text-[11px] text-[#888888] italic flex items-center gap-2 bg-[#FFF9F5]/60 border-t border-[#F3ECE7]">
-                      <span className="w-2 h-2 rounded-full bg-[#F36B21] animate-ping" />
-                      <span>{activeThread.user.name} is typing feedback...</span>
-                    </div>
-                  )}
 
                   {/* Quick Client Feedback Action Tags */}
                   <div className="px-4 py-2 border-t border-[#F3ECE7] flex items-center gap-1.5 overflow-x-auto scrollbar-none bg-[#FFF9F5]/40">
@@ -3734,7 +3726,7 @@ const handleLogMilestoneTime = async () => {
               <div className="border-2 border-dashed border-[#FCE2D3] rounded-2xl p-5 text-center bg-[#FFF9F5] transition-colors hover:bg-[#FFF3EC]/40">
                 <UploadCloud className="w-8 h-8 text-[#F36B21] mx-auto mb-2" />
                 <p className="text-xs font-semibold text-[#171717]">
-                  {newFileName ? `Ready: ${newFileName} (${newFileSize})` : 'Drag and drop deliverable files here'}
+                  {newFileName ? `Ready: ${newFileName} (${newFileSize})` : 'Choose a file below'}
                 </p>
                 <label className="mt-3 inline-flex cursor-pointer items-center rounded-full bg-white px-4 py-2 text-[11px] font-bold text-[#F36B21] border border-[#FCE2D3] hover:bg-[#FFF3EC]">
                   Choose file
@@ -4511,7 +4503,7 @@ const handleLogMilestoneTime = async () => {
               <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>
-                  Filing records the claim, notifies the other participant, and freezes matching unreleased payments until the case is reviewed.
+                  Our team will review your dispute and follow up with you.
                 </span>
               </div>
 
