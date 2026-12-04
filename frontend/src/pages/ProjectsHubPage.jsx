@@ -169,13 +169,12 @@ export default function ProjectsHubPage({
   const [isWithdrawing, setIsWithdrawing] = useState(false);
 
   // Toast Notification State
-  const [toast, setToast] = useState(null);
-  const triggerToast = (title, message, type = 'success') => {
-    setToast({ title, message, type });
-    setTimeout(() => {
-      setToast(null);
-    }, 3500);
-  };
+ const toastTimerRef = useRef(null);
+const triggerToast = (title, message, type = 'success') => {
+  setToast({ title, message, type });
+  clearTimeout(toastTimerRef.current);
+  toastTimerRef.current = setTimeout(() => setToast(null), 3500);
+};
 
   const [isExportingCsv, setIsExportingCsv] = useState(false);
   const handleExportFinancials = async () => {
@@ -969,7 +968,7 @@ const handleLogMilestoneTime = async () => {
         }),
       ]);
       if (setCurrentUser) {
-        setCurrentUser(profileResult?.user || settingsResult?.settings || currentUser);
+       setCurrentUser(profileResult?.user || currentUser);
       }
       setSettingsSuccess(true);
       triggerToast('Settings Saved', 'Workspace preferences persisted to database.');
