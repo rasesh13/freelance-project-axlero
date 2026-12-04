@@ -2349,7 +2349,7 @@ app.post('/api/disputes', authenticateToken, (req, res) => {
       return res.status(403).json({ error: 'You are not a participant in this contract' });
     }
     const againstUserId = contract.client_id === req.user.id ? contract.freelancer_id : contract.client_id;
-    const id = `dsp-${Date.now()}`;
+    const id = `dsp-${randomUUID()}`;
     db.prepare(`
       INSERT INTO disputes (id, contract_id, opened_by, against_user_id, reason, notes, status)
       VALUES (?, ?, ?, ?, ?, ?, 'Open')
