@@ -1332,7 +1332,7 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
       return res.status(403).json({ error: 'Choose a project that belongs to your workspace' });
     }
 
-    const id = `kb-${Date.now()}`;
+    const id = `kb-${randomUUID()}`;
     const userId = req.user.id;
 
     db.prepare(`
