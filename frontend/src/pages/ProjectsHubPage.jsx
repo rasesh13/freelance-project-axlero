@@ -655,6 +655,11 @@ const triggerToast = (title, message, type = 'success') => {
         duration: '2 - 3 Weeks',
         skills: ['React', 'Next.js', 'Tailwind'],
         deadline: newDeadline,
+        milestones: [
+          { name: m1Name, percent: Number(m1Pct) },
+          { name: m2Name, percent: Number(m2Pct) },
+          { name: m3Name, percent: Number(m3Pct) },
+       ],
       };
 
       try {
