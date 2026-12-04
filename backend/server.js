@@ -2117,7 +2117,7 @@ app.post('/api/files', authenticateToken, (req, res) => {
     const targetProject = resolveProjectForUser(req.user.id, { projectId, projectTitle: project });
     if (!targetProject) return res.status(403).json({ error: 'Choose a project that belongs to your workspace' });
 
-    const id = `f-${Date.now()}`;
+    const id = `f-${randomUUID()}`;
     const type = name.endsWith('.pdf') ? 'pdf' : name.endsWith('.fig') ? 'figma' : 'archive';
     const uploadedBy = req.user ? req.user.name : 'You';
 
