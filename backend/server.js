@@ -1667,7 +1667,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
     const duplicate = db.prepare('SELECT id FROM proposals WHERE project_id = ? AND candidate_id = ?').get(project_id, req.user.id);
     if (duplicate) return res.status(409).json({ error: 'You already submitted a proposal for this project' });
 
-    const id = `prop-${Date.now()}`;
+    const id = `prop-${randomUUID()}`;
     const candidateId = req.user.id;
     const candidateName = req.user.name;
     const candidateTitle = req.user.title;
