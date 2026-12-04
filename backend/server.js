@@ -2024,7 +2024,7 @@ app.post('/api/messages', authenticateToken, (req, res) => {
       if (existingThread) {
         targetThreadId = existingThread.id;
       } else {
-        targetThreadId = `thread-${Date.now()}`;
+        targetThreadId = `thread-${randomUUID()}`;
         db.prepare(`
           INSERT INTO message_threads (id, user_name, user_role, user_avatar, user_online, project, unread, owner_id, participant_id)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2049,7 +2049,7 @@ app.post('/api/messages', authenticateToken, (req, res) => {
     const thread = db.prepare('SELECT * FROM message_threads WHERE id = ?').get(targetThreadId);
     const notifyUserId = thread.owner_id === req.user.id ? thread.participant_id : thread.owner_id;
 
-    const id = `msg-${Date.now()}`;
+    const id = `msg-${randomUUID()}`;
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
     db.prepare(`
