@@ -1466,7 +1466,7 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
     const numericBudget = Number(budget);
     if (!Number.isFinite(numericBudget) || numericBudget <= 0 || numericBudget > 10000000) return res.status(400).json({ error: 'Enter a valid milestone budget' });
     const formattedBudget = `$${numericBudget.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    const id = `cnt-${Date.now()}`;
+    const id = `cnt-${randomUUID()}`;
     const clientName = req.user ? req.user.name : 'Sarah Jenkins';
     const clientAvatar = req.user
       ? req.user.avatar
@@ -1503,7 +1503,7 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
     
 
     // A contract offer is not a payment. Funding requires a separate provider flow.
-    const payId = `tx-${Date.now()}`;
+    const payId = `tx-${randomUUID()}`;
     db.prepare(`
       INSERT INTO payments (id, milestone, project, recipient, recipient_id, amount, status, date, escrow_protected, client_id, project_id)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
