@@ -3841,11 +3841,9 @@ const handleLogMilestoneTime = async () => {
                   onChange={(e) => setInviteProject(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
                 >
-                  {projectList.map((p) => (
-                    <option key={p.id} value={p.title}>
-                      {p.title}
-                    </option>
-                  ))}
+                 {projectList.map((project) => (
+                <option key={project.id} value={project.title}>{project.title}</option>
+         ))}
                 </select>
               </div>
 
