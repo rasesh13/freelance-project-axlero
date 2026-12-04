@@ -1837,7 +1837,7 @@ const handleLogMilestoneTime = async () => {
                     <div className="min-w-0">
                       <span className="text-[11px] font-semibold text-[#888888] uppercase tracking-wider block">Sprint Deadline</span>
                       <span className="text-xl font-bold text-[#171717] mt-0.5 block truncate">
-                        {projectList[0]?.dueDate || 'Nov 18, 2026'}
+                        {projectList[0]?.dueDate || 'Not Set'}
                       </span>
                     </div>
                     <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold shrink-0">
