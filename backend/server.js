@@ -985,7 +985,7 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       return res.status(400).json({ error: 'Budget must be between 0 and 10,000,000' });
     }
 
-    const id = `proj-${Date.now()}`;
+    const id = `proj-${randomUUID()}`;
     const clientId = req.user.id;
     const clientName = req.user.name;
     const thumbnail = 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=600&q=80';
