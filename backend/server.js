@@ -548,7 +548,7 @@ app.post('/api/auth/register', authRateLimiter, (req, res) => {
       return res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
     }
 
-    const id = `usr-${Date.now()}`;
+    const id = `usr-${randomUUID()}`;
     const passwordHash = bcrypt.hashSync(password, 10);
     const defaultAvatar = avatarUrl(name, inferAvatarStyle(name));
     const defaultTitle = role === 'freelancer' ? 'Full Stack Developer' : 'Project Manager & Founder';
@@ -562,7 +562,7 @@ app.post('/api/auth/register', authRateLimiter, (req, res) => {
 
     // If freelancer, also add to talents directory so Find Talent stays completely live
     if (role === 'freelancer') {
-      const talentId = `${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-4)}`;
+      const talentId = `${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${randomUUID().slice(0, 8)}`;
       db.prepare(`
         INSERT INTO talents (
           id, user_id, name, title, role, verified, available, avatar, cover_image,
