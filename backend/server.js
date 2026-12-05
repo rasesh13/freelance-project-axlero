@@ -1512,7 +1512,7 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
       payId,
       `Funding required: ${title.trim()}`,
       title.trim(),
-      freelancerName || freelancerUser.name,
+      freelancerUser.name,
       freelancerUser.id,
       formattedBudget,
       'Pending Funding',
