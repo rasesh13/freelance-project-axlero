@@ -1462,6 +1462,7 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
       return res.status(400).json({ error: 'Select a registered freelancer before creating a contract' });
     }
     const linkedProject = projectId ? db.prepare('SELECT * FROM projects WHERE id = ? AND client_id = ?').get(projectId, req.user.id) : null;
+    if (projectId && !linkedProject) return res.status(404).json({ error: 'Project not found in your workspace' });
 
     if (deadline !== null && (typeof deadline !== 'string' || !deadline.trim() || Number.isNaN(Date.parse(deadline)))) return res.status(400).json({ error: 'Enter a valid contract deadline' });
     if (!['Fixed Price', 'Hourly'].includes(type)) return res.status(400).json({ error: 'Choose Fixed Price or Hourly billing' });
