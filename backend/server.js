@@ -1441,7 +1441,7 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
       title,
       freelancerId,
       freelancerName,
-      budget = '2500',
+      budget,
       type = 'Fixed Price',
       deadline = 'Dec 15, 2026',
       projectId = null,
@@ -1464,7 +1464,7 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
     const linkedProject = projectId ? db.prepare('SELECT * FROM projects WHERE id = ? AND client_id = ?').get(projectId, req.user.id) : null;
 
     const numericBudget = Number(budget);
-    if (!Number.isFinite(numericBudget) || numericBudget <= 0 || numericBudget > 10000000) return res.status(400).json({ error: 'Enter a valid milestone budget' });
+    if (!Number.isFinite(numericBudget) || numericBudget <= 0 || numericBudget > 10000000 || !Number.isInteger(numericBudget * 100)) return res.status(400).json({ error: 'Enter a valid milestone budget with at most two decimal places' });
     const formattedBudget = `$${numericBudget.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const id = `cnt-${randomUUID()}`;
     const clientName = req.user ? req.user.name : 'Sarah Jenkins';
