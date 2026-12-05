@@ -1655,7 +1655,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
     const {
       project_id,
       project_title,
-      bid_amount = '$1,500',
+      bid_amount,
       duration = '3 Weeks',
       pitch = 'I will deliver high quality production code with automated test coverage.',
       cover_letter = '',
@@ -1668,6 +1668,11 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
     const duplicate = db.prepare('SELECT id FROM proposals WHERE project_id = ? AND candidate_id = ?').get(project_id, req.user.id);
     if (duplicate) return res.status(409).json({ error: 'You already submitted a proposal for this project' });
 
+    const bidText = typeof bid_amount === 'string' || typeof bid_amount === 'number' ? String(bid_amount).trim() : '';
+    if (!/^\$?\s*\d+(,\d{3})*(\.\d{1,2})?$/.test(bidText)) return res.status(400).json({ error: 'Enter a valid proposal bid' });
+    const bidValue = Number(bidText.replace(/[$,\s]/g, ''));
+    if (!Number.isFinite(bidValue) || bidValue <= 0 || bidValue > 10000000) return res.status(400).json({ error: 'Proposal bid must be between 0 and 10,000,000' });
+    const bidAmount = `$${bidValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const id = `prop-${randomUUID()}`;
     const candidateId = req.user.id;
     const candidateName = req.user.name;
@@ -1688,7 +1693,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
       candidateAvatar,
       talent?.rating || 0,
       talent?.reviews_count || 0,
-      bid_amount,
+      bidAmount,
       duration,
       'In Review',
       'Just now',
@@ -1704,7 +1709,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
       role: 'client',
       type: 'proposal',
       title: `New Bid on ${projRow.title}`,
-      message: `${candidateName} submitted a proposal for ${bid_amount}.`,
+      message: `${candidateName} submitted a proposal for ${bidAmount}.`,
       targetPage: 'projects',
       targetTab: 'proposals',
     });
