@@ -73,6 +73,7 @@ import {
   updateContract,
 } from '../api/client';
 import { avatarSrc, avatarStyleFromUrl, avatarUrl } from '../utils/avatar';
+const FALLBACK_IMG = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80';
 
 function formatUsd(val, decimals = 2) {
   const num = Number(val);
@@ -809,6 +810,7 @@ const handleLogMilestoneTime = async () => {
   };
 
   // Handle Upload File (API Sync)
+  const uploadProjectOptions = projectList.length > 0 ? projectList : freelancerContracts;
   const handleUploadFileSubmit = async (e) => {
     e.preventDefault();
     if (!selectedUploadFile) {
@@ -1437,7 +1439,7 @@ const handleLogMilestoneTime = async () => {
                         <div className="flex items-start sm:items-center gap-4 flex-1">
                           <div className="w-20 h-16 sm:w-24 sm:h-20 rounded-2xl overflow-hidden shrink-0 border border-[#EAE2DC] bg-[#FFF3EC]">
                             <img
-                              src={p.thumbnail}
+                              src={p.thumbnail || FALLBACK_IMG}
                               alt={p.title}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                             />
@@ -1478,7 +1480,7 @@ const handleLogMilestoneTime = async () => {
                             {(p.team || []).map((m, idx) => (
                               <img
                                 key={idx}
-                                src={m.avatar}
+                              src={m.avatar || FALLBACK_IMG}
                                 alt={m.name}
                                 className="w-7 h-7 rounded-full object-cover border-2 border-white shadow-xs"
                               />
@@ -1568,7 +1570,7 @@ const handleLogMilestoneTime = async () => {
                         <div className="flex items-start sm:items-center gap-4 flex-1">
                           <div className="w-20 h-16 sm:w-24 sm:h-20 rounded-2xl overflow-hidden shrink-0 border border-[#EAE2DC] bg-[#FFF3EC]">
                             <img
-                              src={contract.thumbnail}
+                              src={contract.thumbnail || FALLBACK_IMG}
                               alt={contract.title}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                             />
@@ -2004,7 +2006,7 @@ const handleLogMilestoneTime = async () => {
                                     <div className="flex items-center justify-between pt-3 border-t border-[#F3ECE7]">
                                       <div className="flex items-center gap-2 min-w-0">
                                         <img
-                                          src={t.assignee}
+                                          src={avatarSrc(t.assignee, t.assigneeName || t.assignee_name)}
                                           alt="Assignee"
                                           draggable={false}
                                           className="w-6 h-6 rounded-full object-cover border border-[#EAE2DC] shadow-xs shrink-0"
@@ -2800,7 +2802,7 @@ const handleLogMilestoneTime = async () => {
                     >
                       <div className="flex items-center gap-3">
                         <img
-                          src={member.avatar}
+                          src={member.avatar || FALLBACK_IMG}
                           alt={member.name}
                           className="w-12 h-12 rounded-full object-cover border-2 border-[#FCE2D3]"
                         />
@@ -3703,11 +3705,11 @@ const handleLogMilestoneTime = async () => {
                   onChange={(e) => setNewFileProject(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
                 >
-                  {freelancerContracts.map((contract) => (
-                    <option key={contract.id} value={contract.title}>
-                      {contract.title}
-                    </option>
-                  ))}
+                  {uploadProjectOptions.map((item) => (
+                   <option key={item.id} value={item.title}>
+                 {item.title}
+                 </option>
+       ))}
                 </select>
               </div>
 
@@ -3946,7 +3948,7 @@ const handleLogMilestoneTime = async () => {
                   if (released && generateReceiptOnRelease) {
                     handleSimulateDownload(
                       `Escrow_Release_Receipt_${releaseConfirmPayment.id}.txt`,
-                      `WORKVERSE CRYPTOGRAPHIC ESCROW DISBURSEMENT RECEIPT\nPayment ID: ${releaseConfirmPayment.id}\nRecipient: ${releaseConfirmPayment.recipient}\nAmount: ${releaseConfirmPayment.amount}\nStatus: VERIFIED & RELEASED\nTimestamp: ${new Date().toISOString()}\nProtection: 100% Workverse Smart Escrow Guarantee`
+                      `WORKVERSE DEMO RELEASE RECORD\nPayment ID: ${releaseConfirmPayment.id}\nRecipient: ${releaseConfirmPayment.recipient}\nAmount: ${releaseConfirmPayment.amount}\nStatus: RELEASED (demo)\nTimestamp: ${new Date().toISOString()}\nNo real funds were collected or transferred.`
                     );
                   }
                   setIsReleasingMilestone(false);
@@ -4441,7 +4443,7 @@ const handleLogMilestoneTime = async () => {
                   Escrow Dispute & Arbitration
                 </span>
                 <h3 className="text-lg font-bold text-[#171717] mt-1.5">File Mediation Claim</h3>
-                <p className="text-xs text-[#777777]">Freeze milestone funds and request neutral Workverse arbitration.</p>
+              <p className="text-xs text-[#777777]">Record a concern about this contract for review.</p>
               </div>
               <button
                 onClick={() => setIsDisputeModalOpen(false)}
