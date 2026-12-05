@@ -1656,8 +1656,8 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
       project_id,
       project_title,
       bid_amount,
-      duration = '3 Weeks',
-      pitch = 'I will deliver high quality production code with automated test coverage.',
+      duration,
+      pitch,
       cover_letter = '',
     } = req.body || {};
 
@@ -1668,6 +1668,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
     const duplicate = db.prepare('SELECT id FROM proposals WHERE project_id = ? AND candidate_id = ?').get(project_id, req.user.id);
     if (duplicate) return res.status(409).json({ error: 'You already submitted a proposal for this project' });
 
+    if (typeof duration !== 'string' || !duration.trim() || duration.length > 80 || typeof pitch !== 'string' || !pitch.trim() || pitch.length > 5000) return res.status(400).json({ error: 'Provide a duration and proposal pitch' });
     const bidText = typeof bid_amount === 'string' || typeof bid_amount === 'number' ? String(bid_amount).trim() : '';
     if (!/^\$?\s*\d+(,\d{3})*(\.\d{1,2})?$/.test(bidText)) return res.status(400).json({ error: 'Enter a valid proposal bid' });
     const bidValue = Number(bidText.replace(/[$,\s]/g, ''));
