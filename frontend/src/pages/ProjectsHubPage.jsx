@@ -987,15 +987,29 @@ const handleLogMilestoneTime = async () => {
     }
   };
 
+    // Dispute options: prefer contracts, fall back to projects
+  const disputeOptions = freelancerContracts.length > 0 ? freelancerContracts : projectList;
+  const selectedDisputeTitle = disputeOptions.some((o) => o.title === disputeContract)
+    ? disputeContract
+    : disputeOptions[0]?.title || '';
+
   const handleSubmitDispute = async (e) => {
     e.preventDefault();
     if (isSubmittingDispute) return;
+
+    const contract = freelancerContracts.find((item) => item.title === selectedDisputeTitle);
+    const project = projectList.find((item) => item.title === selectedDisputeTitle);
+    if (!contract && !project) {
+      triggerToast('Select a Contract', 'Choose the contract or project this claim is about.', 'error');
+      return;
+    }
+
     setIsSubmittingDispute(true);
     try {
-      const contract = freelancerContracts.find((item) => item.title === disputeContract);
       await createDispute({
         contractId: contract?.id,
-        contractTitle: disputeContract,
+        projectId: project?.id,
+        contractTitle: selectedDisputeTitle,
         reason: disputeReason,
         notes: disputeNotes,
       });
@@ -3103,7 +3117,7 @@ const handleLogMilestoneTime = async () => {
                       </div>
                       <button
                         type="button"
-                        disabled={freelancerContracts.length === 0}
+                        disabled={disputeOptions.length === 0}
                         onClick={() => setIsDisputeModalOpen(true)}
                         className="px-4 py-2 rounded-full border border-[#F36B21] text-[#F36B21] hover:bg-[#F36B21] hover:text-white disabled:opacity-50 disabled:cursor-not-allowed text-xs font-bold transition-all whitespace-nowrap cursor-pointer shadow-xs self-start sm:self-auto"
                       >
@@ -4474,16 +4488,16 @@ const handleLogMilestoneTime = async () => {
                   Select Project / Contract Under Dispute
                 </label>
                 <select
-                  value={disputeContract}
-                  onChange={(e) => setDisputeContract(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
-                >
-                  {projectList.map((p) => (
-                    <option key={p.id} value={p.title}>
-                      {p.title}
-                    </option>
-                  ))}
-                </select>
+              value={selectedDisputeTitle}
+              onChange={(e) => setDisputeContract(e.target.value)}
+                 className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
+       >
+             {disputeOptions.map((o) => (
+             <option key={o.id} value={o.title}>
+             {o.title}
+             </option>
+              ))}
+              </select>
               </div>
 
               <div>
