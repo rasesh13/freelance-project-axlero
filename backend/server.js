@@ -1207,108 +1207,71 @@ app.delete('/api/projects/:id', authenticateToken, (req, res) => {
   try {
     const projectId = req.params.id;
 
-    const existing = db.prepare(
-      'SELECT * FROM projects WHERE id = ?'
-    ).get(projectId);
+    const existing = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
 
     if (!existing) {
-      return res.status(404).json({
-        error: 'Project not found'
-      });
+      return res.status(404).json({ error: 'Project not found' });
     }
 
     if (existing.client_id !== req.user.id) {
-      return res.status(403).json({
-        error: 'Only the project owner can delete this project'
-      });
+      return res.status(403).json({ error: 'Only the project owner can delete this project' });
     }
 
-    const projectTitle = existing.title;
+    // Contracts, payments aur time logs ab project_id se check hote hain (title se nahi)
+    const activeContracts = db.prepare(
+      'SELECT COUNT(*) AS count FROM contracts WHERE project_id = ?'
+    ).get(projectId).count;
 
-    // Check contractual and financial history.
-    const activeContracts = db.prepare(`
-      SELECT COUNT(*) AS count
-      FROM contracts
-      WHERE title = ?
-    `).get(projectTitle).count;
-
-    const relatedPayments = db.prepare(`
-      SELECT COUNT(*) AS count
-      FROM payments
-      WHERE project = ?
-    `).get(projectTitle).count;
+    const relatedPayments = db.prepare(
+      'SELECT COUNT(*) AS count FROM payments WHERE project_id = ?'
+    ).get(projectId).count;
 
     const relatedTimeLogs = db.prepare(`
       SELECT COUNT(*) AS count
-      FROM time_logs
-      WHERE project_title = ?
-    `).get(projectTitle).count;
+      FROM time_logs t
+      JOIN contracts c ON c.title = t.project_title AND c.freelancer_id = t.user_id
+      WHERE c.project_id = ?
+    `).get(projectId).count;
 
-    // Preserve projects with financial history.
-    if (
-      activeContracts > 0 ||
-      relatedPayments > 0 ||
-      relatedTimeLogs > 0
-    ) {
+    // Financial history wale projects delete nahi hote
+    if (activeContracts > 0 || relatedPayments > 0 || relatedTimeLogs > 0) {
       return res.status(409).json({
         error: 'Project has contractual or financial history and cannot be permanently deleted.',
         requiresArchive: true,
         relatedRecords: {
           contracts: activeContracts,
           payments: relatedPayments,
-          timeLogs: relatedTimeLogs
-        }
+          timeLogs: relatedTimeLogs,
+        },
       });
     }
 
-    // Start SQLite transaction.
     db.exec('BEGIN IMMEDIATE TRANSACTION');
     transactionStarted = true;
 
-    // Remove associated non-financial records.
-    db.prepare(`
-      DELETE FROM kanban_tasks
-      WHERE project_id = ? OR project = ?
-    `).run(projectId, projectTitle);
+    // Ab sirf isi project ka data delete hoga
+    db.prepare('DELETE FROM kanban_tasks WHERE project_id = ?').run(projectId);
+    db.prepare('DELETE FROM proposals WHERE project_id = ?').run(projectId);
+    db.prepare('DELETE FROM files WHERE project_id = ?').run(projectId);
+    db.prepare('DELETE FROM team_members WHERE project_id = ?').run(projectId);
 
-    db.prepare(`
-      DELETE FROM proposals
-      WHERE project_id = ? OR project_title = ?
-    `).run(projectId, projectTitle);
-
-    db.prepare(`
-      DELETE FROM files
-      WHERE project = ?
-    `).run(projectTitle);
-
-    db.prepare(`
-      DELETE FROM team_members
-      WHERE project = ?
-    `).run(projectTitle);
-
-    // Delete the project only if the requester owns it.
-    const result = db.prepare(`
-      DELETE FROM projects
-      WHERE id = ? AND client_id = ?
-    `).run(projectId, req.user.id);
+    const result = db.prepare(
+      'DELETE FROM projects WHERE id = ? AND client_id = ?'
+    ).run(projectId, req.user.id);
 
     if (result.changes !== 1) {
       throw new Error('Project deletion failed');
     }
 
-    // Commit all deletion operations.
     db.exec('COMMIT');
     transactionStarted = false;
 
     return res.status(200).json({
       success: true,
       deletedId: projectId,
-      message: 'Project and associated non-financial records deleted successfully.'
+      message: 'Project and associated non-financial records deleted successfully.',
     });
-
   } catch (err) {
-
-    // Roll back if any operation fails.
     if (transactionStarted) {
       try {
         db.exec('ROLLBACK');
@@ -1318,12 +1281,8 @@ app.delete('/api/projects/:id', authenticateToken, (req, res) => {
     }
 
     console.error('Delete project error:', err);
-    console.error('Actual error:', err.message);
 
-    return res.status(500).json({
-      error: 'Failed to delete project',
-      details: err.message
-    });
+    return res.status(500).json({ error: 'Failed to delete project' });
   }
 });
 
