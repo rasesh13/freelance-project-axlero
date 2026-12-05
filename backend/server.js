@@ -1447,8 +1447,8 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
       projectId = null,
     } = req.body || {};
 
-    if (!title || !title.trim()) {
-      return res.status(400).json({ error: 'Contract milestone title is required' });
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 160) {
+      return res.status(400).json({ error: 'Contract milestone title must be 1 to 160 characters' });
     }
 
     const freelancerUser = db.prepare(`
