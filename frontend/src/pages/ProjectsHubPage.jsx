@@ -112,6 +112,18 @@ function formatWalletMethodLabel(method) {
   return map[String(method || '').toLowerCase()] || 'Workverse Wallet';
 }
 
+function EmptyState({ icon: Icon, title, message }) {
+  return (
+    <div className="text-center py-14 px-6 rounded-3xl border border-dashed border-[#EAE2DC] bg-white">
+      <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-[#FFF3EC] text-[#F36B21] flex items-center justify-center">
+        <Icon className="w-6 h-6" />
+      </div>
+      <h4 className="text-sm font-bold text-[#171717]">{title}</h4>
+      <p className="text-xs text-[#777777] mt-1">{message}</p>
+    </div>
+  );
+}
+
 // Maps the tab requested by the app (initialTab) to the sidebar item for the current role
 function resolveSidebarNav(initialTab, userRole) {
   if (!initialTab || initialTab === 'projects') {
@@ -1471,6 +1483,7 @@ export default function ProjectsHubPage({
                 </div>
 
                 {/* Projects Horizontal Cards */}
+                {displayedProjects.length === 0 && (<EmptyState icon={FolderKanban} title="No projects yet" message="Create your first project to get started." />)}
                 <div className="space-y-4">
                   {displayedProjects.map((p) => {
                     const getStatusColor = (st) => {
@@ -1602,6 +1615,7 @@ export default function ProjectsHubPage({
                 </div>
 
                 {/* Contracts List */}
+                {freelancerContracts.length === 0 && (<EmptyState icon={Briefcase} title="No contracts yet" message="Accepted proposals will appear here as contracts." />)}
                 <div className="space-y-4">
                   {freelancerContracts
                     .filter((c) => {
@@ -2196,6 +2210,7 @@ export default function ProjectsHubPage({
                 </div>
 
                 <div className="space-y-4">
+                  {displayedProposals.length === 0 && (<EmptyState icon={Send} title="No proposals found" message="Bids from candidates will appear here." />)}
                   {displayedProposals.map((prop) => (
                     <div
                       key={prop.id}
@@ -2300,6 +2315,7 @@ export default function ProjectsHubPage({
                 </div>
 
                 <div className="space-y-4">
+                  {myProposalsList.length === 0 && (<EmptyState icon={Send} title="No bids submitted" message="Find a gig and submit your first proposal." />)}
                   {myProposalsList.map((myProp) => (
                     <div
                       key={myProp.id}
@@ -2773,6 +2789,7 @@ export default function ProjectsHubPage({
 
                 <div className="bg-white rounded-3xl border border-[#EAE2DC] shadow-xs overflow-hidden">
                   <div className="divide-y divide-[#F3ECE7]">
+                    {filesList.length === 0 && (<EmptyState icon={Folder} title="No files yet" message="Upload a deliverable to see it here." />)}
                     {filesList
                       .filter((f) => {
                         if (fileCategoryFilter === 'All') return true;
@@ -2846,6 +2863,7 @@ export default function ProjectsHubPage({
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {teamList.length === 0 && (<div className="md:col-span-2"><EmptyState icon={Users} title="No team members yet" message="Invite a contributor to build your squad." /></div>)}
                   {teamList.map((member) => (
                     <div
                       key={member.id}
@@ -2939,6 +2957,7 @@ export default function ProjectsHubPage({
                 {/* Payments Ledger */}
                 <div className="bg-white rounded-3xl border border-[#EAE2DC] shadow-xs overflow-hidden">
                   <div className="divide-y divide-[#F3ECE7]">
+                    {displayedPayments.length === 0 && (<EmptyState icon={CreditCard} title="No payment records" message="Milestone payment records will appear here." />)}
                     {displayedPayments.map((pay) => (
                       <div
                         key={pay.id}
