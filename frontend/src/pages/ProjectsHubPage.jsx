@@ -412,6 +412,20 @@ export default function ProjectsHubPage({
 
         if (!isMounted) return;
 
+                const failedLoads = [
+          projRes, kanbanRes, contractRes, propRes, msgRes,
+          filesRes, teamRes, paymentsRes, walletRes, settingsRes,
+        ].filter((r) => r.status === 'rejected').length;
+        if (failedLoads > 0) {
+          setToast({
+            title: 'Some data failed to load',
+            message: `${failedLoads} section(s) could not be loaded. Try refreshing the page.`,
+            type: 'error',
+          });
+          clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = setTimeout(() => setToast(null), 3500);
+        }
+
         if (projRes.status === 'fulfilled' && Array.isArray(projRes.value)) {
           setProjectList(projRes.value);
           const firstTitle = projRes.value[0]?.title || '';
