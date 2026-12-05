@@ -342,6 +342,10 @@ export default function ProjectsHubPage({
   };
   const [emailDigest, setEmailDigest] = useState(currentUser?.email_digest || 'Daily');
   const [settingsSuccess, setSettingsSuccess] = useState(false);
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [isLoggingTime, setIsLoggingTime] = useState(false);
+  const [isCreatingProject, setIsCreatingProject] = useState(false);
+  const [isInviting, setIsInviting] = useState(false);
   const [profileName, setProfileName] = useState(currentUser?.name || '');
   const [profileTitle, setProfileTitle] = useState(currentUser?.title || '');
   const [profileAvatar, setProfileAvatar] = useState(currentUser?.avatar || '');
@@ -636,6 +640,7 @@ export default function ProjectsHubPage({
   // Handle Create New Project (API Sync + Validation)
   const handleCreateProject = async (e) => {
     e.preventDefault();
+    
 
     const budgetValue = Number(String(newBudget).replace(/[$,]/g, ''));
     if (!newTitle.trim()) {
@@ -665,6 +670,7 @@ export default function ProjectsHubPage({
       };
 
       try {
+        setIsCreatingProject(true);
         const res = await createProject(projPayload);
         const createdProj = res.project;
         if (!createdProj) throw new Error('The server did not return the saved project.');
@@ -677,20 +683,24 @@ export default function ProjectsHubPage({
         console.error('Failed to create project on backend:', err);
         triggerToast('Project Not Saved', err.message || 'Could not publish the project.', 'error');
       }
+      finally {
+        setIsCreatingProject(false);
+      }
     }
   };
 
-// Handle Log Milestone Time (API Sync)
-const handleLogMilestoneTime = async () => {
-  if (timerSeconds < 1) {
-    triggerToast('Nothing to Log', 'Start the stopwatch first, then log your session.', 'error');
-    return;
-  }
+  // Handle Log Milestone Time (API Sync)
+  const handleLogMilestoneTime = async () => {
+    if (isLoggingTime) return;
+    if (timerSeconds < 1) {
+      triggerToast('Nothing to Log', 'Start the stopwatch first, then log your session.', 'error');
+      return;
+    }
 
-  const hrs = (timerSeconds / 3600).toFixed(2);
-  const earned = ((timerSeconds / 3600) * hourlyRate).toFixed(2);
+    const hrs = (timerSeconds / 3600).toFixed(2);
+    const earned = ((timerSeconds / 3600) * hourlyRate).toFixed(2);
 
-
+    setIsLoggingTime(true);
     try {
       const res = await logTimeSession({
         seconds: timerSeconds,
@@ -716,6 +726,8 @@ const handleLogMilestoneTime = async () => {
     } catch (err) {
       console.error('Failed to log session:', err);
       triggerToast('Log Error', err.message || 'Could not log time session.', 'error');
+    } finally {
+      setIsLoggingTime(false);
     }
   };
 
@@ -813,6 +825,7 @@ const handleLogMilestoneTime = async () => {
   const uploadProjectOptions = projectList.length > 0 ? projectList : freelancerContracts;
   const handleUploadFileSubmit = async (e) => {
     e.preventDefault();
+    if (isUploadingFile) return;
     if (!selectedUploadFile) {
       triggerToast('Choose a File', 'Select a real file before uploading.', 'error');
       return;
@@ -898,9 +911,11 @@ const handleLogMilestoneTime = async () => {
   // Handle Invite Contributor (API Sync)
   const handleInviteSubmit = async (e) => {
     e.preventDefault();
+    if (isInviting) return;
     if (inviteEmail.trim()) {
       const email = inviteEmail.trim();
       try {
+        setIsInviting(true);
         const selectedProject = projectList.find((project) => project.title === inviteProject);
         const res = await inviteTeamMember({ email, role: inviteRole, project: inviteProject, projectId: selectedProject?.id });
         const newMember = res?.member || {
@@ -920,6 +935,9 @@ const handleLogMilestoneTime = async () => {
       } catch (err) {
         console.error('Failed to invite member:', err);
         triggerToast('Invite Error', err.message || 'Unable to invite member.', 'error');
+      }
+      finally {
+        setIsInviting(false);
       }
     }
   };
@@ -959,8 +977,9 @@ const handleLogMilestoneTime = async () => {
   };
 
   const handleSaveSettings = async (e) => {
-    e.preventDefault();
-    if (profilePhotoUploading) return;
+       e.preventDefault();
+    if (profilePhotoUploading || isSavingSettings) return;
+    setIsSavingSettings(true);
     try {
       const [, profileResult] = await Promise.all([
         saveSettings({
@@ -984,6 +1003,9 @@ const handleLogMilestoneTime = async () => {
     } catch (err) {
       console.error('Failed to save settings:', err);
       triggerToast('Save Failed', err.message || 'Unable to save settings.', 'error');
+    }
+    finally {
+      setIsSavingSettings(false);
     }
   };
 
@@ -1803,7 +1825,8 @@ const handleLogMilestoneTime = async () => {
                         {/* Log Hours to Milestone CTA */}
                         <button
                           onClick={handleLogMilestoneTime}
-                          className="h-12 px-6 rounded-2xl bg-white hover:bg-[#FFF3EC] text-[#171717] font-bold text-xs sm:text-sm transition-all shadow-md hover:shadow-xl active:scale-95 flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                          disabled={isLoggingTime}
+                          className="h-12 px-6 rounded-2xl bg-white hover:bg-[#FFF3EC] text-[#171717] font-bold text-xs sm:text-sm transition-all shadow-md hover:shadow-xl active:scale-95 flex items-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           <DollarSign className="w-4 h-4 text-[#F36B21]" />
                           <span>Log ${((timerSeconds / 3600) * hourlyRate).toFixed(2)} to Milestone</span>
@@ -3129,10 +3152,10 @@ const handleLogMilestoneTime = async () => {
                   <div className="pt-2 flex justify-end">
                     <button
                       type="submit"
-                      disabled={profilePhotoUploading}
+                      disabled={profilePhotoUploading || isSavingSettings}
                       className="px-6 py-2.5 rounded-full bg-[#171717] hover:bg-[#F36B21] text-white text-xs font-semibold transition-all shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      Save Changes
+                      {isSavingSettings ? 'Saving...' : 'Save Changes'}
                     </button>
                   </div>
                 </form>
@@ -3673,9 +3696,11 @@ const handleLogMilestoneTime = async () => {
                   </button>
                   <button
                     type="submit"
+                    disabled={isCreatingProject}
                     className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-bold shadow-md shadow-orange-500/25 active:scale-95 transition-all cursor-pointer"
                   >
-                    <span>Create Project</span>
+                    
+                    <span>{isCreatingProject ? 'Creating...' : 'Create Project'}</span>
                     <Check className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -3797,9 +3822,10 @@ const handleLogMilestoneTime = async () => {
                 </button>
                 <button
                   type="submit"
+                  disabled={isUploadingFile}
                   className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-xs cursor-pointer"
                 >
-                  <span>Upload File</span>
+                  <span>{isUploadingFile ? 'Uploading...' : 'Upload File'}</span>
                   <Check className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -3886,9 +3912,10 @@ const handleLogMilestoneTime = async () => {
                 </button>
                 <button
                   type="submit"
+                  disabled={isInviting}
                   className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-xs cursor-pointer"
                 >
-                  <span>Send Invitation</span>
+                  <span>{isInviting ? 'Sending...' : 'Send Invitation'}</span>
                   <Send className="w-3.5 h-3.5" />
                 </button>
               </div>
