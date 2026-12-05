@@ -169,14 +169,14 @@ export default function ProjectsHubPage({
   const [withdrawMethod, setWithdrawMethod] = useState('stripe');
   const [isWithdrawing, setIsWithdrawing] = useState(false);
 
- // Toast Notification State
-const [toast, setToast] = useState(null);
-const toastTimerRef = useRef(null);
-const triggerToast = (title, message, type = 'success') => {
-  setToast({ title, message, type });
-  clearTimeout(toastTimerRef.current);
-  toastTimerRef.current = setTimeout(() => setToast(null), 3500);
-};
+   // Toast Notification State
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const triggerToast = (title, message, type = 'success') => {
+    setToast({ title, message, type });
+    clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3500);
+  };
 
   const [isExportingCsv, setIsExportingCsv] = useState(false);
   const handleExportFinancials = async () => {
@@ -924,8 +924,8 @@ const handleLogMilestoneTime = async () => {
     }
   };
 
-  // Handle Release Escrow (API Sync)
-    const handleReleaseEscrow = async (paymentId) => {
+   // Handle Release Escrow (API Sync)
+  const handleReleaseEscrow = async (paymentId) => {
     try {
       const res = await releasePaymentEscrow(paymentId);
       setPaymentsList((prev) =>
@@ -1728,8 +1728,8 @@ const handleLogMilestoneTime = async () => {
                           <p className="text-xs text-white/70 mt-1 flex flex-wrap items-center gap-2">
                             <span>Contractor: <strong className="text-white">{userRole === 'freelancer' ? (currentUser?.name || 'Current user') : activeContractorName}</strong></span>
                             <span className="text-white/30">•</span>
-                            <span>Rate: <strong className="text-[#F36B21] font-bold">${hourlyRate}.00/hr</strong></span>
-                            <span className="text-white/30">•</span>
+                            <span>Rate: <strong className="text-[#F36B21] font-bold">${Number(hourlyRate).toFixed(2)}/hr</strong></span>
+                            <span className="text-white/30">•</span>  
                             <span>Payment tracking: <strong className="text-emerald-400">Demo only</strong></span>
                           </p>
                         </div>
@@ -2495,7 +2495,7 @@ const handleLogMilestoneTime = async () => {
                         <span>•</span>
                         <span className="text-emerald-600 font-semibold">{currentUser?.job_success || 'No ratings yet'}</span>
                         <span>•</span>
-                        <span className="font-bold text-[#171717]">${(currentUser?.hourly_rate || hourlyRate).toFixed(2)}/hr</span>
+                        <span className="font-bold text-[#171717]">${Number(currentUser?.hourly_rate || hourlyRate).toFixed(2)}/hr</span>
                       </div>
                     </div>
                   </div>
@@ -3069,6 +3069,21 @@ const handleLogMilestoneTime = async () => {
                       className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
                     />
                   </div>
+
+                  <div>
+                   <label className="block text-xs font-bold uppercase tracking-wider text-[#171717] mb-1.5">
+                     Email Digest
+                 </label>
+                 <select  
+                  value={emailDigest}
+                      onChange={(e) => setEmailDigest(e.target.value)}
+                      className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
+                     >
+                    <option value="Daily">Daily</option>
+                    <option value="Weekly">Weekly</option>
+                    <option value="Never">Never</option>
+                    </select>
+                    </div>
 
                   <p className="pt-4 border-t border-[#F3ECE7] text-xs text-[#777777]">
                     Payments and milestone releases here are simulated. This workspace does not hold funds or enforce payout authentication.
@@ -4167,7 +4182,7 @@ const handleLogMilestoneTime = async () => {
                     <option value="backlog">Backlog</option>
                     <option value="progress">In Development</option>
                     <option value="review">Milestone Review</option>
-                    <option value="done">Completed</option>
+                    <option value="done">Approved & Released</option>
                   </select>
                 </div>
 
