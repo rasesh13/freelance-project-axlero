@@ -1470,11 +1470,9 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
     if (!Number.isFinite(numericBudget) || numericBudget <= 0 || numericBudget > 10000000 || !Number.isInteger(numericBudget * 100)) return res.status(400).json({ error: 'Enter a valid milestone budget with at most two decimal places' });
     const formattedBudget = `$${numericBudget.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const id = `cnt-${randomUUID()}`;
-    const clientName = req.user ? req.user.name : 'Sarah Jenkins';
-    const clientAvatar = req.user
-      ? req.user.avatar
-      : 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80';
-    const clientCompany = req.user?.workspace_name || 'CloudScale AI';
+    const clientName = req.user.name;
+    const clientAvatar = req.user.avatar;
+    const clientCompany = req.user.workspace_name || ''; 
 
     db.prepare(`
       INSERT INTO contracts (
