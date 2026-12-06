@@ -1704,7 +1704,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
       bidAmount,
       duration,
       'In Review',
-      'Just now',
+      new Date().toISOString(),
       pitch,
       projRow.client_name,
       proposalClientAvatar,
