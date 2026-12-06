@@ -1471,7 +1471,8 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
     if (deadline !== null && (typeof deadline !== 'string' || !deadline.trim() || Number.isNaN(Date.parse(deadline)))) return res.status(400).json({ error: 'Enter a valid contract deadline' });
     if (!['Fixed Price', 'Hourly'].includes(type)) return res.status(400).json({ error: 'Choose Fixed Price or Hourly billing' });
     const numericBudget = Number(budget);
-    if (!Number.isFinite(numericBudget) || numericBudget <= 0 || numericBudget > 10000000 || !Number.isInteger(numericBudget * 100)) return res.status(400).json({ error: 'Enter a valid milestone budget with at most two decimal places' });
+    const budgetCents = Math.round(numericBudget * 100);
+    if (!Number.isFinite(numericBudget) || numericBudget <= 0 || numericBudget > 10000000 || Math.abs(numericBudget * 100 - budgetCents) > 0.000001) return res.status(400).json({ error: 'Enter a valid milestone budget with at most two decimal places' });
     const formattedBudget = `$${numericBudget.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const id = `cnt-${randomUUID()}`;
     const clientName = req.user.name;

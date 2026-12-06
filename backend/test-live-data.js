@@ -895,6 +895,13 @@ async function main() {
     expected: 400,
     body: { title: 'Invalid budget', freelancerId: freelancer.user.id, budget: 0 },
   });
+  const smallOffer = await api('/contracts', {
+    token: clientA.token,
+    method: 'POST',
+    expected: 201,
+    body: { title: `Precision ${stamp}`, freelancerId: freelancer.user.id, budget: 0.29 },
+  });
+  assert(smallOffer.contract.rate === '$0.29', 'Valid cent amounts must remain precise');
   await api('/contracts', {
     token: clientB.token,
     method: 'POST',
