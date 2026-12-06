@@ -861,7 +861,7 @@ app.get('/api/projects', optionalAuth, (req, res) => {
       ORDER BY p.created_at DESC
     `).all().map(formatProjectRow);
 
-    if (scope === 'mine') {
+        if (scope === 'mine') {
       if (!req.user) return res.status(401).json({ error: 'Authentication token required' });
       if (req.user.role === 'client') {
         rows = rows.filter((project) => project.clientId === req.user.id);
@@ -878,7 +878,6 @@ app.get('/api/projects', optionalAuth, (req, res) => {
         rows = rows.filter((project) => projectIds.has(project.id));
       }
     }
-
     if (status && status !== 'All') {
       rows = rows.filter((r) => {
         if (status === 'Active') return r.status === 'In Progress';
