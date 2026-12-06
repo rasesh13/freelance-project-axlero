@@ -2203,16 +2203,15 @@ app.get('/api/team', authenticateToken, (req, res) => {
 app.post('/api/team', authenticateToken, requireRole('client'), (req, res) => {
   try {
     const { name, email, role = 'Contributor', project = '', projectId } = req.body || {};
-    const memberName = name || (email ? email.split('@')[0] : null);
-    if (!memberName) return res.status(400).json({ error: 'Email or name is required' });
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return res.status(400).json({ error: 'Enter a valid invitation email' });
+    const memberName = typeof name === 'string' && name.trim() ? name.trim() : cleanEmail.split('@')[0];
 
     const targetProject = resolveProjectForUser(req.user.id, { projectId, projectTitle: project });
     if (!targetProject || targetProject.client_id !== req.user.id) {
       return res.status(403).json({ error: 'Only the owner can invite people to this project' });
     }
-    const memberUser = email
-      ? db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(email.trim())
-      : db.prepare('SELECT * FROM users WHERE lower(name) = lower(?)').get(memberName);
+    const memberUser = db.prepare('SELECT * FROM users WHERE lower(email) = ?').get(cleanEmail);
 
     const id = `tm-${randomUUID()}`;
     db.prepare(`
@@ -2229,7 +2228,7 @@ app.post('/api/team', authenticateToken, requireRole('client'), (req, res) => {
       'Editor',
       req.user.id,
       memberUser?.id || null,
-      email?.trim().toLowerCase() || memberUser?.email || '',
+      cleanEmail,
       targetProject.id
     );
 
