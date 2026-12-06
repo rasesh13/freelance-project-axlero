@@ -279,11 +279,14 @@ function formatContractRow(r) {
 }
 
 function formatProposalRow(r) {
+  const submittedAt = Date.parse(r.submitted_date);
   return {
     ...r,
     projectTitle: r.project_title,
     bidAmount: r.bid_amount,
-    submittedDate: r.submitted_date,
+    submittedDate: Number.isNaN(submittedAt)
+      ? r.submitted_date
+      : new Date(submittedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
     coverLetter: r.cover_letter,
     clientName: r.client_name,
     clientAvatar: r.client_avatar,
