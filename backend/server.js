@@ -2117,7 +2117,7 @@ app.get('/api/files', authenticateToken, (req, res) => {
 
 app.post('/api/files', authenticateToken, (req, res) => {
   try {
-    const { name, size = 'Unknown', project = '', projectId, mimeType = 'application/octet-stream', contentBase64 } = req.body || {};
+    const { name, project = '', projectId, mimeType = 'application/octet-stream', contentBase64 } = req.body || {};
 
     if (!name || !name.trim()) {
       return res.status(400).json({ error: 'File name is required' });
@@ -2125,9 +2125,11 @@ app.post('/api/files', authenticateToken, (req, res) => {
     if (!contentBase64 || typeof contentBase64 !== 'string') {
       return res.status(400).json({ error: 'Choose a real file to upload' });
     }
-    if (contentBase64.length > 14 * 1024 * 1024) {
-      return res.status(413).json({ error: 'File exceeds the 10 MB local upload limit' });
-    }
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)) return res.status(400).json({ error: 'File content is not valid base64' });
+    const fileBytes = Buffer.from(contentBase64, 'base64');
+    if (!fileBytes.length) return res.status(400).json({ error: 'Choose a nonempty file to upload' });
+    if (fileBytes.length > 10 * 1024 * 1024) return res.status(413).json({ error: 'File exceeds the 10 MB local upload limit' });
+    const size = `${(fileBytes.length / 1024).toFixed(2)} KB`;
 
     const targetProject = resolveProjectForUser(req.user.id, { projectId, projectTitle: project });
     if (!targetProject) return res.status(403).json({ error: 'Choose a project that belongs to your workspace' });
@@ -2139,7 +2141,7 @@ app.post('/api/files', authenticateToken, (req, res) => {
     db.prepare(`
       INSERT INTO files (id, name, size, type, uploaded_by, date, project, user_id, project_id, mime_type, content_base64)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, name.trim(), size, type, uploadedBy, 'Today', targetProject.title, req.user.id, targetProject.id, mimeType, contentBase64);
+    `).run(id, name.trim(), size, type, uploadedBy, new Date().toISOString(), targetProject.title, req.user.id, targetProject.id, mimeType, contentBase64);
 
     const file = db.prepare(`SELECT id, name, size, type, uploaded_by, date, project, user_id, project_id, mime_type, created_at FROM files WHERE id = ?`).get(id);
     res.status(201).json({ success: true, file });
