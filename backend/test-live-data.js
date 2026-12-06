@@ -767,6 +767,45 @@ async function main() {
     },
   });
 
+  await api('/proposals', {
+    token: freelancer.token,
+    method: 'POST',
+    expected: 400,
+    body: { project_id: project.id, bid_amount: '$0', duration: '2 Weeks', pitch: 'Invalid bid' },
+  });
+  await api('/proposals', {
+    token: freelancer.token,
+    method: 'POST',
+    expected: 400,
+    body: { project_id: project.id, bid_amount: '$100', duration: '2 Weeks', pitch: ' ' },
+  });
+
+  await api('/team', {
+    token: clientA.token,
+    method: 'POST',
+    expected: 400,
+    body: { projectId: project.id, email: 'invalid-address' },
+  });
+  await api('/team', {
+    token: clientA.token,
+    method: 'POST',
+    expected: 201,
+    body: { projectId: project.id, email: freelancer.user.email },
+  });
+  await api('/team', {
+    token: clientA.token,
+    method: 'POST',
+    expected: 409,
+    body: { projectId: project.id, email: freelancer.user.email },
+  });
+
+  await api('/bookmarks/toggle', {
+    token: clientA.token,
+    method: 'POST',
+    expected: 404,
+    body: { itemType: 'project', itemId: 'missing-project' },
+  });
+
   const proposal = await api('/proposals', {
     token: freelancer.token,
     method: 'POST',
@@ -849,6 +888,19 @@ async function main() {
   // ------------------------------------------------
 
   console.log('\n[6/8] Checking contracts and payment isolation...');
+
+  await api('/contracts', {
+    token: clientA.token,
+    method: 'POST',
+    expected: 400,
+    body: { title: 'Invalid budget', freelancerId: freelancer.user.id, budget: 0 },
+  });
+  await api('/contracts', {
+    token: clientB.token,
+    method: 'POST',
+    expected: 404,
+    body: { title: 'Foreign project', freelancerId: freelancer.user.id, budget: 100, projectId: project.id },
+  });
 
   const offer = await api('/contracts', {
     token: clientA.token,
@@ -969,6 +1021,13 @@ async function main() {
 
   console.log('\n[7/8] Checking private messaging...');
 
+  await api('/messages', {
+    token: clientA.token,
+    method: 'POST',
+    expected: 400,
+    body: { recipientId: freelancer.user.id, text: 42 },
+  });
+
   const message = await api('/messages', {
     token: clientA.token,
     method: 'POST',
@@ -979,6 +1038,14 @@ async function main() {
       text: 'Private workspace message',
     },
   });
+
+  const followup = await api('/messages', {
+    token: clientA.token,
+    method: 'POST',
+    expected: 201,
+    body: { thread_id: message.threadId, project: 'Forged project', text: 'Follow up' },
+  });
+  assert(followup.message.project === project.title, 'Message changed its conversation project');
 
   const freelancerThreads = await api('/messages', {
     token: freelancer.token,
@@ -1008,6 +1075,13 @@ async function main() {
 
   console.log('\n[8/8] Checking file access isolation...');
 
+  await api('/files', {
+    token: clientA.token,
+    method: 'POST',
+    expected: 400,
+    body: { name: 'invalid.txt', projectId: project.id, contentBase64: 'not base64!' },
+  });
+
   const upload = await api('/files', {
     token: clientA.token,
     method: 'POST',
@@ -1023,6 +1097,7 @@ async function main() {
       project: project.title,
     },
   });
+  assert(upload.file.size === '0.02 KB', 'Uploaded file size was not derived from bytes');
 
   const filesA = await api('/files', {
     token: clientA.token,
