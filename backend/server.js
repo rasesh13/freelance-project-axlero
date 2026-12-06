@@ -1436,6 +1436,7 @@ app.get('/api/contracts', authenticateToken, (req, res) => {
 });
 
 app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) => {
+  let transactionStarted = false;
   try {
     const {
       title,
@@ -1472,8 +1473,10 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
     const id = `cnt-${randomUUID()}`;
     const clientName = req.user.name;
     const clientAvatar = req.user.avatar;
-    const clientCompany = req.user.workspace_name || ''; 
+    const clientCompany = req.user.workspace_name || '';
 
+    db.exec('BEGIN IMMEDIATE');
+    transactionStarted = true;
     db.prepare(`
       INSERT INTO contracts (
         id, title, client_name, client_company, client_avatar, type, rate, weekly_limit,
@@ -1521,6 +1524,8 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
       req.user.id,
       linkedProject?.id || null
     );
+    db.exec('COMMIT');
+    transactionStarted = false;
 
     const created = formatContractRow(db.prepare('SELECT * FROM contracts WHERE id = ?').get(id));
     createNotification({
@@ -1534,6 +1539,7 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
     });
     res.status(201).json({ success: true, contract: created, message: `Contract offer created for ${formattedBudget}. Funding has not been collected.` });
   } catch (err) {
+    if (transactionStarted) db.exec('ROLLBACK');
     console.error('Create contract error:', err);
     res.status(500).json({ error: 'Failed to create contract' });
   }
