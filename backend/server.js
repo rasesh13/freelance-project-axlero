@@ -2003,8 +2003,8 @@ app.post('/api/messages', authenticateToken, (req, res) => {
       recipientAvatar = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
     } = req.body || {};
 
-    if (!text || !text.trim()) {
-      return res.status(400).json({ error: 'Message text is required' });
+    if (typeof text !== 'string' || !text.trim() || text.trim().length > 5000) {
+      return res.status(400).json({ error: 'Message text must be 1 to 5,000 characters' });
     }
 
     let targetThreadId = thread_id;
