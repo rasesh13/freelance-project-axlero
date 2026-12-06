@@ -1996,7 +1996,7 @@ app.post('/api/messages', authenticateToken, (req, res) => {
     const {
       thread_id,
       text,
-      project = 'SaaS Dashboard Development',
+      project = 'General Collaboration',
       recipientName,
       recipientId,
       recipientRole = 'Verified Specialist',
@@ -2062,6 +2062,7 @@ app.post('/api/messages', authenticateToken, (req, res) => {
 
     const thread = db.prepare('SELECT * FROM message_threads WHERE id = ?').get(targetThreadId);
     const notifyUserId = thread.owner_id === req.user.id ? thread.participant_id : thread.owner_id;
+    const threadProject = thread.project || 'General Collaboration';
 
     const id = `msg-${randomUUID()}`;
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -2069,7 +2070,7 @@ app.post('/api/messages', authenticateToken, (req, res) => {
     db.prepare(`
       INSERT INTO messages (id, thread_id, project, sender, text, time, sender_id)
       VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(id, targetThreadId, project, 'you', text.trim(), timeStr, req.user.id);
+    `).run(id, targetThreadId, threadProject, 'you', text.trim(), timeStr, req.user.id);
 
     db.prepare("UPDATE message_threads SET updated_at = datetime('now') WHERE id = ?").run(targetThreadId);
 
@@ -2077,7 +2078,7 @@ app.post('/api/messages', authenticateToken, (req, res) => {
       userId: notifyUserId,
       role: 'all',
       type: 'message',
-      title: `New Message: ${project || 'Workspace Chat'}`,
+      title: `New Message: ${threadProject}`,
       message: text.trim().slice(0, 140),
       targetPage: 'projects',
       targetTab: 'messages',
