@@ -2545,9 +2545,9 @@ app.get('/api/bookmarks', authenticateToken, (req, res) => {
 app.post('/api/bookmarks/toggle', authenticateToken, (req, res) => {
   try {
     const { itemType, itemId } = req.body || {};
-    if (!itemType || !itemId) {
-      return res.status(400).json({ error: 'itemType and itemId are required' });
-    }
+    const bookmarkTables = { project: 'projects', talent: 'talents', resource: 'resources' };
+    if (!Object.hasOwn(bookmarkTables, itemType) || typeof itemId !== 'string' || !itemId.trim()) return res.status(400).json({ error: 'Choose a valid item to save' });
+    if (!db.prepare(`SELECT id FROM ${bookmarkTables[itemType]} WHERE id = ?`).get(itemId)) return res.status(404).json({ error: 'Item not found' });
     const userId = req.user.id;
     const existing = db.prepare('SELECT id FROM bookmarks WHERE user_id = ? AND item_type = ? AND item_id = ?').get(userId, itemType, itemId);
 
@@ -2557,7 +2557,7 @@ app.post('/api/bookmarks/toggle', authenticateToken, (req, res) => {
       saved = false;
     } else {
       db.prepare('INSERT INTO bookmarks (id, user_id, item_type, item_id) VALUES (?, ?, ?, ?)').run(
-        `bm-${Date.now()}`,
+        `bm-${randomUUID()}`,
         userId,
         itemType,
         itemId
