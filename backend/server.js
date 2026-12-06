@@ -2212,6 +2212,9 @@ app.post('/api/team', authenticateToken, requireRole('client'), (req, res) => {
       return res.status(403).json({ error: 'Only the owner can invite people to this project' });
     }
     const memberUser = db.prepare('SELECT * FROM users WHERE lower(email) = ?').get(cleanEmail);
+    if (memberUser?.id === req.user.id || cleanEmail === req.user.email.toLowerCase()) return res.status(400).json({ error: 'You are already the project owner' });
+    const existingMember = db.prepare('SELECT id FROM team_members WHERE project_id = ? AND lower(email) = ?').get(targetProject.id, cleanEmail);
+    if (existingMember) return res.status(409).json({ error: 'This person is already on the project team' });
 
     const id = `tm-${randomUUID()}`;
     db.prepare(`
@@ -2223,8 +2226,8 @@ app.post('/api/team', authenticateToken, requireRole('client'), (req, res) => {
       role,
       targetProject.title,
       memberUser ? 'Active' : 'Invited',
-      '$40/hr',
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
+      '',
+      memberUser?.avatar || '',
       'Editor',
       req.user.id,
       memberUser?.id || null,
