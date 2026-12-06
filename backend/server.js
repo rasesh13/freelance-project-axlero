@@ -1295,7 +1295,9 @@ app.get('/api/kanban', authenticateToken, (req, res) => {
       SELECT DISTINCT k.*
       FROM kanban_tasks k
       LEFT JOIN projects p ON p.id = k.project_id
-      LEFT JOIN contracts c ON c.title = p.title AND c.freelancer_id = ?
+      LEFT JOIN contracts c
+        ON c.freelancer_id = ?
+       AND (c.project_id = p.id OR (c.project_id IS NULL AND c.title = p.title))
       WHERE k.user_id = ? OR p.client_id = ? OR c.id IS NOT NULL
       ORDER BY k.created_at DESC
     `).all(req.user.id, req.user.id, req.user.id);
@@ -2086,7 +2088,9 @@ app.get('/api/files', authenticateToken, (req, res) => {
         f.user_id, f.project_id, f.mime_type, f.created_at
       FROM files f
       LEFT JOIN projects p ON p.id = f.project_id
-      LEFT JOIN contracts c ON c.title = p.title AND c.freelancer_id = ?
+      LEFT JOIN contracts c
+        ON c.freelancer_id = ?
+       AND (c.project_id = p.id OR (c.project_id IS NULL AND c.title = p.title))
       WHERE f.content_base64 IS NOT NULL AND (f.user_id = ? OR p.client_id = ? OR c.id IS NOT NULL)
       ORDER BY f.created_at DESC
     `).all(req.user.id, req.user.id, req.user.id);
