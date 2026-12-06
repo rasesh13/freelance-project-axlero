@@ -2576,12 +2576,12 @@ app.post('/api/bookmarks/toggle', authenticateToken, (req, res) => {
 app.post('/api/newsletter', (req, res) => {
   try {
     const { email } = req.body || {};
-    if (!email || !email.includes('@')) {
+    if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       return res.status(400).json({ error: 'Please enter a valid email address' });
     }
     const clean = email.trim().toLowerCase();
-    db.prepare('INSERT OR IGNORE INTO newsletter_subscribers (id, email) VALUES (?, ?)').run(`nl-${Date.now()}`, clean);
-    res.status(201).json({ success: true, email: clean, message: 'Subscribed to Workverse Weekly!' });
+    const result = db.prepare('INSERT OR IGNORE INTO newsletter_subscribers (id, email) VALUES (?, ?)').run(`nl-${randomUUID()}`, clean);
+    res.status(result.changes ? 201 : 200).json({ success: true, email: clean, message: result.changes ? 'Subscribed to Workverse Weekly!' : 'Already subscribed to Workverse Weekly.' });
   } catch (err) {
     console.error('Newsletter error:', err);
     res.status(500).json({ error: 'Failed to subscribe to newsletter' });
