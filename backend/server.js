@@ -2355,10 +2355,23 @@ app.post('/api/disputes', authenticateToken, (req, res) => {
       INSERT INTO disputes (id, contract_id, opened_by, against_user_id, reason, notes, status)
       VALUES (?, ?, ?, ?, ?, ?, 'Open')
     `).run(id, contract.id, req.user.id, againstUserId, String(reason).trim(), String(notes).trim());
+
+    // Sirf isi contract ke payments freeze honge
     db.prepare(`
       UPDATE payments SET status = 'Disputed'
-      WHERE status != 'Released' AND project = ? AND (client_id = ? OR recipient_id = ?)
-    `).run(contract.title, req.user.id, req.user.id);
+      WHERE status != 'Released'
+        AND client_id = ? AND recipient_id = ?
+        AND (
+          (? IS NOT NULL AND project_id = ?)
+          OR (project_id IS NULL AND project = ?)
+        )
+    `).run(
+      contract.client_id,
+      contract.freelancer_id,
+      contract.project_id, contract.project_id,
+      contract.title
+    );
+
     createNotification({
       userId: againstUserId,
       role: 'all',
