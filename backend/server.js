@@ -1686,6 +1686,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
     const candidateTitle = req.user.title;
     const candidateAvatar = req.user.avatar;
     const talent = db.prepare('SELECT rating, reviews_count FROM talents WHERE user_id = ?').get(req.user.id);
+    const proposalClientAvatar = db.prepare('SELECT avatar FROM users WHERE id = ?').get(projRow.client_id)?.avatar || '';
 
     db.prepare(`
       INSERT INTO proposals (id, project_id, project_title, candidate_id, candidate_name, candidate_title, candidate_avatar, candidate_rating, candidate_reviews, bid_amount, duration, status, submitted_date, pitch, client_name, client_avatar, cover_letter)
@@ -1706,7 +1707,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
       'Just now',
       pitch,
       projRow.client_name,
-      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80',
+      proposalClientAvatar,
       cover_letter || pitch
     );
 
