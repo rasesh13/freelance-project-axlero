@@ -741,18 +741,15 @@ export default function ProjectsHubPage({
         formatted_time: formatTimer(timerSeconds),
       });
 
-      if (res && typeof res.newWalletBalance === 'number') {
-        setFreelancerBalance(res.newWalletBalance);
-        setWithdrawAmountInput(res.newWalletBalance.toFixed(2));
-      } else {
-        setFreelancerBalance((prev) => prev + parseFloat(earned));
-      }
-
       fetchWalletInfo().then((w) => {
+        if (typeof w?.walletBalance === 'number') {
+          setFreelancerBalance(w.walletBalance);
+          setWithdrawAmountInput(w.walletBalance.toFixed(2));
+        }
         if (Array.isArray(w?.transactions)) setWalletTransactions(w.transactions);
       }).catch(() => { });
 
-      triggerToast('Session Logged to Milestone', `Logged ${hrs} hrs ($${earned}) to verified wallet!`);
+      triggerToast('Session Submitted', `${hrs} hrs ($${Number(res?.amountEarned ?? earned).toFixed(2)}) recorded, pending client approval. Wallet balance is unchanged.`);
       setTimerSeconds(0);
       setIsTimerRunning(false);
     } catch (err) {
