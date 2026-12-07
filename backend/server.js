@@ -1820,7 +1820,6 @@ app.post('/api/time/log', authenticateToken, requireRole('freelancer'), (req, re
     const {
       seconds,
       project_title = '',
-      formatted_time = '00:00:00',
     } = req.body || {};
 
     // Validate session duration
@@ -1877,6 +1876,8 @@ app.post('/api/time/log', authenticateToken, requireRole('freelancer'), (req, re
 
     const userId = req.user.id;
     const logId = `time-${randomUUID()}`;
+    const formattedTime = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60]
+      .map((part) => String(part).padStart(2, '0')).join(':');
 
     // Save time log only.
     // Do NOT credit wallet before client approval.
@@ -1896,7 +1897,7 @@ app.post('/api/time/log', authenticateToken, requireRole('freelancer'), (req, re
       userId,
       projectTitle,
       seconds,
-      formatted_time,
+      formattedTime,
       hourlyRate,
       amountEarned
     );
