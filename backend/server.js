@@ -1325,11 +1325,16 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
       assignee,
     } = req.body || {};
 
-    if (!title || !title.trim()) {
-      return res.status(400).json({ error: 'Task title is required' });
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 160) {
+      return res.status(400).json({ error: 'Task title must be 1 to 160 characters' });
     }
     const validCols = ['backlog', 'progress', 'review', 'done'];
-    const safeCol = validCols.includes(column) ? column : 'backlog';
+    if (!validCols.includes(column) || !['Low', 'Medium', 'High', 'Urgent'].includes(priority)) {
+      return res.status(400).json({ error: 'Choose a valid task column and priority' });
+    }
+    if (typeof estimate !== 'string' || estimate.trim().length > 40) {
+      return res.status(400).json({ error: 'Task estimate must be under 40 characters' });
+    }
     if (typeof subtasks !== 'string' || subtasks.length > 100) {
       return res.status(400).json({ error: 'Task checklist summary is invalid' });
     }
@@ -1350,7 +1355,7 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
       targetProject.id,
       targetProject.title,
       title.trim(),
-      safeCol,
+      column,
       priority,
       estimate,
       assignee || req.user?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80',
