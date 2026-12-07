@@ -323,7 +323,22 @@ async function runApiTestSuite() {
     assert.strictEqual(res.status, 201);
     assert(res.data.task && res.data.task.id);
     assert.strictEqual(res.data.task.title, taskPayload.title);
+    assert.strictEqual(res.data.task.subtasks, taskPayload.subtasks, 'Checklist progress should match the submitted task');
     createdKanbanTaskId = res.data.task.id;
+  });
+
+  await test('POST /api/kanban rejects invalid task fields', async () => {
+    const badColumn = await request('/api/kanban', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Invalid column', projectId: createdProjectId, column: 'unknown' }),
+    });
+    assert.strictEqual(badColumn.status, 400);
+
+    const badChecklist = await request('/api/kanban', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Invalid checklist', projectId: createdProjectId, subtasks: { done: 1 } }),
+    });
+    assert.strictEqual(badChecklist.status, 400);
   });
 
   await test('PATCH /api/kanban/:id/column transitions card to review column', async () => {
@@ -391,7 +406,7 @@ async function runApiTestSuite() {
       seconds: 3600,
       hourly_rate: 99999,
       project_title: 'SaaS Dashboard Development',
-      formatted_time: '01:00:00',
+      formatted_time: '99:99:99',
     }),
   });
 
@@ -399,6 +414,9 @@ async function runApiTestSuite() {
   assert.strictEqual(res.data.success, true);
   assert.strictEqual(res.data.paymentStatus, 'Pending Approval');
   assert.strictEqual(typeof res.data.logId, 'string');
+  const savedLogs = await request('/api/time/logs');
+  assert.strictEqual(savedLogs.status, 200);
+  assert.strictEqual(savedLogs.data.find((log) => log.id === res.data.logId)?.formatted_time, '01:00:00', 'Stored time should come from seconds, not client text');
 
   const updatedWallet = await request('/api/wallet');
 
