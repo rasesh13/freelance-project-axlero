@@ -1835,11 +1835,11 @@ app.post('/api/time/log', authenticateToken, requireRole('freelancer'), (req, re
     }
 
     // Validate project title
-    const projectTitle = String(project_title).trim();
+    const projectTitle = typeof project_title === 'string' ? project_title.trim() : '';
 
-    if (!projectTitle) {
+    if (!projectTitle || projectTitle.length > 160) {
       return res.status(400).json({
-        error: 'Project title is required',
+        error: 'Project title must be 1 to 160 characters',
       });
     }
 
