@@ -1847,13 +1847,14 @@ app.post('/api/time/log', authenticateToken, requireRole('freelancer'), (req, re
     const contract = db.prepare(`
       SELECT id
       FROM contracts
-      WHERE freelancer_id = ? AND title = ?
+      WHERE freelancer_id = ? AND title = ? AND status = 'In Progress'
+      ORDER BY created_at DESC
       LIMIT 1
     `).get(req.user.id, projectTitle);
 
     if (!contract) {
       return res.status(403).json({
-        error: 'Time can only be logged against one of your awarded contracts',
+        error: 'Time can only be logged against one of your active contracts',
       });
     }
 
