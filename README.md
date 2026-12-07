@@ -377,6 +377,30 @@ Check the workflow status:
 
 [GitHub Actions – Workverse CI](https://github.com/rasesh13/freelance-project-axlero/actions/workflows/ci.yml)
 
+
+
+### Available Root-Level Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the local development setup |
+| `npm run dev:backend` | Starts the Express backend |
+| `npm run dev:frontend` | Starts the Vite frontend |
+| `npm start` | Starts the backend |
+| `npm run build` | Builds the frontend for production |
+| `npm test` | Runs the backend test suite and frontend API-client tests |
+| `npm run test:api` | Runs API tests |
+| `npm run test:db` | Runs database tests |
+| `npm run test:health` | Checks the local health endpoint |
+| `npm run test:live` | Runs live-data tests |
+| `npm run test:client` | Runs frontend API-client tests |
+| `npm run lint` | Runs frontend ESLint |
+| `npm run backup` | Creates a database backup |
+| `npm run db:seed` | Runs the database seed utility |
+| `npm run db:seed:fresh` | Runs the fresh seed workflow against the selected database |
+
+Run commands from the repository root unless the command explicitly says otherwise. The `test:health` command expects the backend to be running on the configured local port.
+
 For detailed test information, refer to:
 
 `backend/TEST_REPORT.md`
@@ -479,6 +503,94 @@ The API supports authentication, marketplace operations, project management, col
 
 The interactive documentation requires the backend server to be running.
 
+
+### Core API Endpoint Reference
+
+The following table summarizes the main API routes registered by the backend. All routes are served by the Express application; most application routes are under `/api`.
+
+| Area | Method | Endpoint | Access |
+|---|---|---|---|
+| Health | `GET` | `/api/health` | Public |
+| Authentication | `POST` | `/api/auth/register` | Public |
+| Authentication | `POST` | `/api/auth/login` | Public / rate-limited |
+| Authentication | `GET` | `/api/auth/me` | JWT required |
+| Profile | `PATCH` | `/api/auth/profile` | JWT required |
+| Avatar | `PUT` | `/api/auth/avatar` | JWT required |
+| Talent | `GET` | `/api/talents` | Public |
+| Talent | `GET` | `/api/talents/:id` | Public |
+| Projects | `GET` | `/api/projects` | Public |
+| Projects | `GET` | `/api/projects/:id` | Public |
+| Projects | `POST` | `/api/projects` | Client role |
+| Projects | `PATCH` | `/api/projects/:id` | Client role / ownership checks |
+| Proposals | `GET` | `/api/proposals` | JWT required |
+| Proposals | `POST` | `/api/proposals` | Freelancer role |
+| Proposals | `PATCH` | `/api/proposals/:id/status` | JWT required / authorization checks |
+| Contracts | `GET` | `/api/contracts` | JWT required |
+| Contracts | `POST` | `/api/contracts` | Client role |
+| Contracts | `GET` | `/api/contracts/:id` | JWT required / participant checks |
+| Contracts | `PATCH` | `/api/contracts/:id` | JWT required / participant checks |
+| Kanban | `GET` | `/api/kanban` | JWT required |
+| Kanban | `POST` | `/api/kanban` | JWT required |
+| Time tracking | `GET` | `/api/time/logs` | JWT required |
+| Time tracking | `POST` | `/api/time/log` | JWT required |
+| Messages | `GET` | `/api/messages` | JWT required |
+| Messages | `POST` | `/api/messages` | JWT required |
+| Team | `GET` | `/api/team` | JWT required |
+| Files | `GET` | `/api/files` | JWT required |
+| Files | `POST` | `/api/files` | JWT required |
+| Files | `GET` | `/api/files/:id/download` | JWT required / access checks |
+| Wallet | `GET` | `/api/wallet` | JWT required |
+| Payments | `GET` | `/api/payments` | JWT required |
+| Notifications | `GET` | `/api/notifications` | JWT required |
+| Search | `GET` | `/api/search` | Public / optional authentication |
+| Bookmarks | `GET` | `/api/bookmarks` | JWT required |
+| Workspace export | `GET` | `/api/workspace/export` | JWT required |
+
+> This is a quick reference, not a replacement for the detailed API contract. Some routes apply additional ownership, participant, or role checks inside their handlers. Check `docs/API_DOCUMENTATION.md` and the live OpenAPI schema for the complete route list, accepted fields, and response shapes.
+
+### Example: Calling a Protected Endpoint
+
+After a successful login, include the returned access token in the `Authorization` header.
+
+```bash
+curl http://localhost:5000/api/auth/me \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+```
+
+### Example: Login Request
+
+```bash
+curl -X POST http://localhost:5000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{
+    "email": "user@example.com",
+    "password": "your-password"
+  }'
+```
+
+Use the exact login fields and response format exposed by the running API/OpenAPI specification if they differ from this illustrative example. Never use real credentials in documentation, screenshots, or source control.
+
+### API Error Handling
+
+Frontend integrations should check the HTTP status code before treating a response as successful.
+
+| Status | Meaning | Suggested frontend behavior |
+|---|---|---|
+| `200 OK` | Request completed successfully | Render or refresh returned data |
+| `201 Created` | A resource was created | Show confirmation and update the relevant view |
+| `204 No Content` | Request succeeded without a response body | Do not attempt to parse JSON |
+| `400 Bad Request` | Invalid or incomplete request | Display field or validation feedback |
+| `401 Unauthorized` | Missing or invalid authentication | Ask the user to sign in again |
+| `403 Forbidden` | Authenticated user lacks permission | Show an access-denied message |
+| `404 Not Found` | Resource or route was not found | Show a not-found state |
+| `429 Too Many Requests` | Rate limit reached | Ask the user to wait before retrying |
+| `500 Internal Server Error` | Unexpected server failure | Show a generic error and retain diagnostic details only in development |
+
+The exact status and error-body shape depend on the route handler. Use the live API response and OpenAPI specification as the source of truth.
+
+
 ### Authentication
 
 Protected endpoints use JWT bearer-token authentication.
@@ -496,6 +608,31 @@ curl http://localhost:5000/api/health
 ```
 
 ---
+
+
+
+---
+
+# 🔄 Frontend & Backend Integration
+
+The frontend is a Vite-powered React application and the backend is an Express REST API.
+
+- Frontend development server: `http://localhost:5173`
+- Backend development server: `http://localhost:5000`
+- API base path: `/api`
+- API documentation: `/docs`
+- OpenAPI JSON: `/openapi.json`
+
+The frontend should use the backend API rather than directly reading or modifying the SQLite database. Protected requests should attach the JWT bearer token. The backend remains responsible for validating input, checking roles, and enforcing resource ownership.
+
+When adding or changing an endpoint:
+
+1. Implement the route and validation in the backend.
+2. Update the OpenAPI definition.
+3. Add or update the corresponding API tests.
+4. Update `docs/API_DOCUMENTATION.md`.
+5. Update frontend API helpers and UI states.
+6. Verify the feature with both authorized and unauthorized test cases.
 
 # 🔐 Security Considerations
 
