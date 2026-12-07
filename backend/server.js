@@ -1971,11 +1971,20 @@ app.get('/api/messages', authenticateToken, (req, res) => {
       WHERE participant_id IS NOT NULL AND (owner_id = ? OR participant_id = ?)
       ORDER BY updated_at DESC
     `).all(req.user.id, req.user.id);
-    const threadIds = new Set(threads.map((thread) => thread.id));
-    const allMessages = db.prepare('SELECT * FROM messages ORDER BY created_at ASC').all().filter((message) => threadIds.has(message.thread_id));
+    const allMessages = db.prepare(`
+      SELECT m.* FROM messages m
+      JOIN message_threads t ON t.id = m.thread_id
+      WHERE t.participant_id IS NOT NULL AND (t.owner_id = ? OR t.participant_id = ?)
+      ORDER BY m.created_at ASC, m.rowid ASC
+    `).all(req.user.id, req.user.id);
+    const messagesByThread = new Map();
+    for (const message of allMessages) {
+      if (!messagesByThread.has(message.thread_id)) messagesByThread.set(message.thread_id, []);
+      messagesByThread.get(message.thread_id).push(message);
+    }
 
     const result = threads.map((tm) => {
-      const msgs = allMessages.filter((m) => m.thread_id === tm.id);
+      const msgs = messagesByThread.get(tm.id) || [];
       const last = msgs[msgs.length - 1];
       const otherUserId = tm.owner_id === req.user.id ? tm.participant_id : tm.owner_id;
       const otherUser = otherUserId ? db.prepare('SELECT * FROM users WHERE id = ?').get(otherUserId) : null;
