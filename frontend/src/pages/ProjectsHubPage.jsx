@@ -723,6 +723,12 @@ export default function ProjectsHubPage({
       return;
     }
 
+    const activeContract = freelancerContracts.find((contract) => contract.status === 'In Progress');
+    if (!activeContract) {
+      triggerToast('No Active Contract', 'Time can only be logged against an active contract.', 'error');
+      return;
+    }
+
     const hrs = (timerSeconds / 3600).toFixed(2);
     const earned = ((timerSeconds / 3600) * hourlyRate).toFixed(2);
 
@@ -730,7 +736,7 @@ export default function ProjectsHubPage({
     try {
       const res = await logTimeSession({
         seconds: timerSeconds,
-        project_title: projectList[0]?.title || freelancerContracts[0]?.title || 'General Work',
+        project_title: activeContract.title,
         hourly_rate: hourlyRate,
         formatted_time: formatTimer(timerSeconds),
       });
