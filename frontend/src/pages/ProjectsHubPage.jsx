@@ -2063,9 +2063,8 @@ export default function ProjectsHubPage({
                                         <span className="truncate">{t.project}</span>
                                       </p>
                                       {t.subtasks && (
-                                        <div className="flex items-center justify-between text-[10px] text-[#888888] font-medium pt-1 border-t border-[#F7F2EE]">
+                                        <div className="text-[10px] text-[#888888] font-medium pt-1 border-t border-[#F7F2EE]">
                                           <span>Checklist: {t.subtasks}</span>
-                                          <span className="text-emerald-600 font-semibold">Ready</span>
                                         </div>
                                       )}
                                     </div>
