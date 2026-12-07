@@ -631,7 +631,7 @@ export default function ProjectsHubPage({
       };
       const subtasksSummary = newTaskSubtasksList.length > 0
         ? `0/${newTaskSubtasksList.length} items`
-        : '1/2 ready';
+        : '';
 
       const taskPayload = {
         title: newTaskTitle.trim(),
