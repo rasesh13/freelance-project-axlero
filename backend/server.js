@@ -1319,6 +1319,7 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
       column = 'backlog',
       priority = 'Medium',
       estimate = '4 hrs',
+      subtasks = '',
       assigneeName,
       assigneeRole,
       assignee,
@@ -1329,6 +1330,9 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
     }
     const validCols = ['backlog', 'progress', 'review', 'done'];
     const safeCol = validCols.includes(column) ? column : 'backlog';
+    if (typeof subtasks !== 'string' || subtasks.length > 100) {
+      return res.status(400).json({ error: 'Task checklist summary is invalid' });
+    }
 
     const targetProject = resolveProjectForUser(req.user.id, { projectId, projectTitle: project });
     if (!targetProject) {
@@ -1352,7 +1356,7 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
       assignee || req.user?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80',
       assigneeName || req.user?.name || 'Arjun Mehta',
       assigneeRole || req.user?.title || 'Frontend Lead',
-      '1/2 ready',
+      subtasks.trim(),
       userId
     );
 
