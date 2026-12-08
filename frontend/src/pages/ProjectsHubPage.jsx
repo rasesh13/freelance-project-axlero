@@ -506,6 +506,23 @@ export default function ProjectsHubPage({
     return () => clearInterval(interval);
   }, [isTimerRunning]);
 
+  // Close any open modal with the Escape key
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      setIsNewProjectModalOpen(false);
+      setIsUploadModalOpen(false);
+      setIsInviteModalOpen(false);
+      setIsNewTaskModalOpen(false);
+      setIsDisputeModalOpen(false);
+      setReleaseConfirmPayment(null);
+      setActiveInvoicePayment(null);
+      setSelectedContractModal(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const formatTimer = (sec) => {
     const hrs = Math.floor(sec / 3600);
     const mins = Math.floor((sec % 3600) / 60);
