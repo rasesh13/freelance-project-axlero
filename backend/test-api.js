@@ -558,6 +558,16 @@ async function runApiTestSuite() {
     assert(first.action && first.entity_type, 'Audit entry must have action and entity_type');
   });
 
+  await test('GET /api/audit-logs rejects unlimited and malformed limits', async () => {
+    for (const limit of ['-1', '201', 'abc']) {
+      const res = await request(`/api/audit-logs?limit=${limit}`);
+      assert.strictEqual(res.status, 400);
+    }
+    const limited = await request('/api/audit-logs?limit=2');
+    assert.strictEqual(limited.status, 200);
+    assert(limited.data.length <= 2);
+  });
+
   await test('POST /api/audit-logs records custom security telemetry event', async () => {
     const res = await request('/api/audit-logs', {
       method: 'POST',
