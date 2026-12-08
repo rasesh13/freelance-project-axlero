@@ -3828,6 +3828,13 @@ export default function ProjectsHubPage({
                         e.target.value = '';
                         return;
                       }
+                      const allowedExt = ['pdf', 'fig', 'zip', 'png', 'jpg', 'jpeg', 'webp', 'txt', 'doc', 'docx', 'xlsx', 'csv'];
+                      const ext = file ? file.name.split('.').pop().toLowerCase() : '';
+                      if (file && !allowedExt.includes(ext)) {
+                        triggerToast('Unsupported File Type', 'Upload a PDF, Figma, ZIP, image, document or spreadsheet file.', 'error');
+                        e.target.value = '';
+                        return;
+                      }
                       setSelectedUploadFile(file);
                       if (file) {
                         setNewFileName(file.name);
