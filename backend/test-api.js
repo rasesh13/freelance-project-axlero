@@ -110,6 +110,14 @@ async function runApiTestSuite() {
     assert(res.data.service.includes('Workverse'));
   });
 
+  await test('GET /api/talents rejects malformed and oversized filters', async () => {
+    for (const query of ['search=one&search=two', `search=${'x'.repeat(101)}`, `category=${'x'.repeat(101)}`]) {
+      const res = await request(`/api/talents?${query}`);
+      assert.strictEqual(res.status, 400, `Expected invalid filter ${query} to be rejected`);
+    }
+    assert.strictEqual((await request('/api/talents?search=developer')).status, 200);
+  });
+
   // -------------------------------------------------------------------------
   // 2. AUTHENTICATION & JWT SECURITY
   // -------------------------------------------------------------------------
