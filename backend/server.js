@@ -1399,7 +1399,7 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
 
     if (typeof title !== 'string' || !title.trim() || title.trim().length > 200) {
       return res.status(400).json({ error: 'Task title is required (max 200 characters)' });
-=======
+    }
     if (typeof title !== 'string' || !title.trim() || title.trim().length > 160) {
       return res.status(400).json({ error: 'Task title must be 1 to 160 characters' });
 
@@ -2077,28 +2077,30 @@ app.post('/api/wallet/withdraw', authenticateToken, (req, res) => {
 // ==========================================
 app.get('/api/messages', authenticateToken, (req, res) => {
   try {
-    const threads = db.prepare(`
-      SELECT * FROM message_threads
-      WHERE participant_id IS NOT NULL AND (owner_id = ? OR participant_id = ?)
-      ORDER BY updated_at DESC
-    `).all(req.user.id, req.user.id);
+  const threads = db.prepare(`
+    SELECT * FROM message_threads
+    WHERE participant_id IS NOT NULL
+      AND (owner_id = ? OR participant_id = ?)
+    ORDER BY updated_at DESC
+  `).all(req.user.id, req.user.id);
 
-    const threadIdList = threads.map((thread) => thread.id);
-    const allMessages = threadIdList.length
-      ? db.prepare(`SELECT * FROM messages WHERE thread_id IN (${threadIdList.map(() => '?').join(',')}) ORDER BY created_at ASC, rowid ASC`).all(...threadIdList)
-      : [];
-=======
-    const allMessages = db.prepare(`
-      SELECT m.* FROM messages m
-      JOIN message_threads t ON t.id = m.thread_id
-      WHERE t.participant_id IS NOT NULL AND (t.owner_id = ? OR t.participant_id = ?)
-      ORDER BY m.created_at ASC, m.rowid ASC
-    `).all(req.user.id, req.user.id);
-    const messagesByThread = new Map();
-    for (const message of allMessages) {
-      if (!messagesByThread.has(message.thread_id)) messagesByThread.set(message.thread_id, []);
-      messagesByThread.get(message.thread_id).push(message);
+  const allMessages = db.prepare(`
+    SELECT m.* FROM messages m
+    JOIN message_threads t ON t.id = m.thread_id
+    WHERE t.participant_id IS NOT NULL
+      AND (t.owner_id = ? OR t.participant_id = ?)
+    ORDER BY m.created_at ASC, m.rowid ASC
+  `).all(req.user.id, req.user.id);
+
+  const messagesByThread = new Map();
+
+  for (const message of allMessages) {
+    if (!messagesByThread.has(message.thread_id)) {
+      messagesByThread.set(message.thread_id, []);
     }
+
+    messagesByThread.get(message.thread_id).push(message);
+  }
 
 
     const result = threads.map((tm) => {
