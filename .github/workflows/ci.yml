@@ -1,18 +1,23 @@
+
 name: Workverse CI Platform Verification
 
 on:
   push:
-    branches: [main, rasesh, vinita]
+    branches:
+      - main
+      - rasesh
+      - vinita
 
   pull_request:
-    branches: [main, rasesh]
+    branches:
+      - main
+      - rasesh
 
 jobs:
   verify:
     name: Build & Verify (Node 22.x)
     runs-on: ubuntu-latest
 
-    # Keep demo seed records available during CI database tests.
     env:
       WORKVERSE_SEED_DEMO_DATA: 'true'
 
@@ -23,23 +28,31 @@ jobs:
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 22.x
+          node-version: 22
           cache: npm
           cache-dependency-path: |
             backend/package-lock.json
             frontend/package-lock.json
 
+      # Backend
       - name: Install Backend Dependencies
         working-directory: backend
         run: npm ci
 
+      - name: Check Backend JavaScript Syntax
+        working-directory: backend
+        run: |
+          node --check server.js
+          node --check db.js
+          node --check test-runner.js
+          node --check test-db.js
+          node --check test-api.js
+          node --check test-live-data.js
+          node --check backup.js
+
       - name: Initialize SQLite Database
         working-directory: backend
         run: node -e "require('./db')"
-
-      - name: Install Frontend Dependencies
-        working-directory: frontend
-        run: npm ci
 
       - name: Run Database Integrity Tests
         working-directory: backend
@@ -48,6 +61,11 @@ jobs:
       - name: Run Backend API Tests
         working-directory: backend
         run: npm test
+
+      # Frontend
+      - name: Install Frontend Dependencies
+        working-directory: frontend
+        run: npm ci
 
       - name: Lint Frontend
         working-directory: frontend
@@ -59,3 +77,6 @@ jobs:
       - name: Build Frontend
         working-directory: frontend
         run: npm run build
+
+      - name: Verification Completed
+        run: echo "Workverse CI verification completed successfully."
