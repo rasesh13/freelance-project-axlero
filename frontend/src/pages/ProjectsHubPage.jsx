@@ -1104,6 +1104,7 @@ export default function ProjectsHubPage({
   const totalPaymentsVolume = clientEscrowHolding + pendingClearanceTotal + clientReleasedTotal;
   const projectCompletionRate = totalProjects > 0 ? Math.round((completedCount / totalProjects) * 100) : 0;
   const acceptedProposal = proposals.find((proposal) => proposal.status === 'Accepted');
+    const activeTimerContract = freelancerContracts.find((c) => c.status === 'In Progress');
   const activeContractorName = acceptedProposal?.candidate?.name || acceptedProposal?.candidate_name || teamList[0]?.name || 'Unassigned';
   const freelancerReputationLabel = currentUser?.reviews_count > 0
     ? `${Number(currentUser.rating || 0).toFixed(1)} rating`
@@ -1721,7 +1722,7 @@ export default function ProjectsHubPage({
                         <span className="text-white/40">•</span>
                         <div className="flex items-center gap-2 text-xs text-white/80">
                           <span className="text-[#888888]">Active Milestone:</span>
-                          <span className="font-semibold text-white bg-white/5 px-2.5 py-1 rounded-lg border border-white/10">{freelancerContracts[0]?.title || 'No active contract'}</span>
+                          <span className="font-semibold text-white bg-white/5 px-2.5 py-1 rounded-lg border border-white/10">{activeTimerContract?.title || 'No active contract'}</span>
                         </div>
                       </div>
 
