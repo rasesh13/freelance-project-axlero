@@ -518,6 +518,17 @@ async function runApiTestSuite() {
     assert(Array.isArray(res.data));
   });
 
+  await test('POST /api/disputes rejects malformed or oversized explanations', async () => {
+    const invalidReason = await request('/api/disputes', {
+      method: 'POST', body: JSON.stringify({ reason: { text: 'not a reason' } }),
+    });
+    assert.strictEqual(invalidReason.status, 400);
+    const oversizedNotes = await request('/api/disputes', {
+      method: 'POST', body: JSON.stringify({ reason: 'Scope issue', notes: 'x'.repeat(5001) }),
+    });
+    assert.strictEqual(oversizedNotes.status, 400);
+  });
+
   await test('GET /api/messages returns team conversation threads', async () => {
     const res = await request('/api/messages');
     assert.strictEqual(res.status, 200);
