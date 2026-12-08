@@ -3126,8 +3126,11 @@ app.get('/api/audit-logs', authenticateToken, (req, res) => {
       query += ' AND entity_type = ?';
       params.push(entity_type);
     }
+    if (typeof limit !== 'string' && typeof limit !== 'number') return res.status(400).json({ error: 'Audit log limit must be between 1 and 200' });
+    const requestedLimit = Number(limit);
+    if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 200) return res.status(400).json({ error: 'Audit log limit must be between 1 and 200' });
     query += ' ORDER BY timestamp DESC LIMIT ?';
-    params.push(Math.min(parseInt(limit, 10) || 50, 200));
+    params.push(requestedLimit);
 
     const rows = db.prepare(query).all(...params);
     res.json(rows);
