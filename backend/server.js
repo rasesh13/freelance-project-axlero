@@ -1390,16 +1390,30 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
       column = 'backlog',
       priority = 'Medium',
       estimate = '4 hrs',
+      subtasks = '',
       assigneeName,
       assigneeRole,
       assignee,
     } = req.body || {};
 
+
     if (typeof title !== 'string' || !title.trim() || title.trim().length > 200) {
       return res.status(400).json({ error: 'Task title is required (max 200 characters)' });
+=======
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 160) {
+      return res.status(400).json({ error: 'Task title must be 1 to 160 characters' });
+
     }
     const validCols = ['backlog', 'progress', 'review', 'done'];
-    const safeCol = validCols.includes(column) ? column : 'backlog';
+    if (!validCols.includes(column) || !['Low', 'Medium', 'High', 'Urgent'].includes(priority)) {
+      return res.status(400).json({ error: 'Choose a valid task column and priority' });
+    }
+    if (typeof estimate !== 'string' || estimate.trim().length > 40) {
+      return res.status(400).json({ error: 'Task estimate must be under 40 characters' });
+    }
+    if (typeof subtasks !== 'string' || subtasks.length > 100) {
+      return res.status(400).json({ error: 'Task checklist summary is invalid' });
+    }
 
     const targetProject = resolveProjectForUser(req.user.id, { projectId, projectTitle: project });
     if (!targetProject) {
@@ -1417,13 +1431,19 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
       targetProject.id,
       targetProject.title,
       title.trim(),
-      safeCol,
+      column,
       priority,
       estimate,
       assignee || req.user?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80',
+
       assigneeName || req.user.name,
       assigneeRole || req.user.title || 'Team Member',
       '1/2 ready',
+
+      assigneeName || req.user?.name || 'Arjun Mehta',
+      assigneeRole || req.user?.title || 'Frontend Lead',
+      subtasks.trim(),
+
       userId
     );
 
@@ -1912,7 +1932,6 @@ app.post('/api/time/log', authenticateToken, requireRole('freelancer'), (req, re
     const {
       seconds,
       project_title = '',
-      formatted_time = '00:00:00',
     } = req.body || {};
 
     // Validate session duration
@@ -1928,11 +1947,11 @@ app.post('/api/time/log', authenticateToken, requireRole('freelancer'), (req, re
     }
 
     // Validate project title
-    const projectTitle = String(project_title).trim();
+    const projectTitle = typeof project_title === 'string' ? project_title.trim() : '';
 
-    if (!projectTitle) {
+    if (!projectTitle || projectTitle.length > 160) {
       return res.status(400).json({
-        error: 'Project title is required',
+        error: 'Project title must be 1 to 160 characters',
       });
     }
 
@@ -1940,13 +1959,22 @@ app.post('/api/time/log', authenticateToken, requireRole('freelancer'), (req, re
     const contract = db.prepare(`
       SELECT id
       FROM contracts
+
       WHERE freelancer_id = ? AND title = ? AND status IN ('In Progress', 'In Review')
+
+      WHERE freelancer_id = ? AND title = ? AND status = 'In Progress'
+      ORDER BY created_at DESC
+
       LIMIT 1
     `).get(req.user.id, projectTitle);
 
     if (!contract) {
       return res.status(403).json({
+
         error: 'Time can only be logged against one of your active, awarded contracts',
+
+        error: 'Time can only be logged against one of your active contracts',
+
       });
     }
 
@@ -1969,6 +1997,8 @@ app.post('/api/time/log', authenticateToken, requireRole('freelancer'), (req, re
 
     const userId = req.user.id;
     const logId = `time-${randomUUID()}`;
+    const formattedTime = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60]
+      .map((part) => String(part).padStart(2, '0')).join(':');
 
     // Save time log only.
     // Do NOT credit wallet before client approval.
@@ -1988,7 +2018,7 @@ app.post('/api/time/log', authenticateToken, requireRole('freelancer'), (req, re
       userId,
       projectTitle,
       seconds,
-      formatted_time,
+      formattedTime,
       hourlyRate,
       amountEarned
     );
@@ -2052,13 +2082,27 @@ app.get('/api/messages', authenticateToken, (req, res) => {
       WHERE participant_id IS NOT NULL AND (owner_id = ? OR participant_id = ?)
       ORDER BY updated_at DESC
     `).all(req.user.id, req.user.id);
+
     const threadIdList = threads.map((thread) => thread.id);
     const allMessages = threadIdList.length
       ? db.prepare(`SELECT * FROM messages WHERE thread_id IN (${threadIdList.map(() => '?').join(',')}) ORDER BY created_at ASC, rowid ASC`).all(...threadIdList)
       : [];
+=======
+    const allMessages = db.prepare(`
+      SELECT m.* FROM messages m
+      JOIN message_threads t ON t.id = m.thread_id
+      WHERE t.participant_id IS NOT NULL AND (t.owner_id = ? OR t.participant_id = ?)
+      ORDER BY m.created_at ASC, m.rowid ASC
+    `).all(req.user.id, req.user.id);
+    const messagesByThread = new Map();
+    for (const message of allMessages) {
+      if (!messagesByThread.has(message.thread_id)) messagesByThread.set(message.thread_id, []);
+      messagesByThread.get(message.thread_id).push(message);
+    }
+
 
     const result = threads.map((tm) => {
-      const msgs = allMessages.filter((m) => m.thread_id === tm.id);
+      const msgs = messagesByThread.get(tm.id) || [];
       const last = msgs[msgs.length - 1];
       const otherUserId = tm.owner_id === req.user.id ? tm.participant_id : tm.owner_id;
       const otherUser = otherUserId ? db.prepare('SELECT * FROM users WHERE id = ?').get(otherUserId) : null;
