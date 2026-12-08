@@ -2263,6 +2263,9 @@ app.post('/api/files', authenticateToken, (req, res) => {
     if (typeof name !== 'string' || !name.trim() || name.trim().length > 255) {
       return res.status(400).json({ error: 'File name is required (max 255 characters)' });
     }
+    if (/[\\/\x00-\x1f\x7f]/.test(name)) {
+      return res.status(400).json({ error: 'File name cannot contain a path or control characters' });
+    }
     if (!contentBase64 || typeof contentBase64 !== 'string') {
       return res.status(400).json({ error: 'Choose a real file to upload' });
     }
