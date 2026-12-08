@@ -917,7 +917,7 @@ export default function ProjectsHubPage({
           project: inviteProject,
           status: 'Active',
           hourly: '$40/hr',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
+          avatar: FALLBACK_IMG,
           permission: 'Editor',
         };
         setTeamList((prev) => [newMember, ...prev]);
@@ -1068,7 +1068,7 @@ export default function ProjectsHubPage({
       user: {
         name: 'Workspace Chat',
         role: '',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
+        avatar: FALLBACK_IMG,
         online: true,
       },
       project: 'Collaboration',
@@ -2180,7 +2180,7 @@ export default function ProjectsHubPage({
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="flex items-center gap-3.5">
                           <img
-                            src={prop.candidate?.avatar || prop.candidate_avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80'}
+                            src={prop.candidate?.avatar || prop.candidate_avatar || FALLBACK_IMG}
                             alt={prop.candidate?.name || prop.candidate_name || 'Candidate'}
                             className="w-12 h-12 rounded-full object-cover border-2 border-[#FCE2D3]"
                           />
@@ -2585,7 +2585,7 @@ export default function ProjectsHubPage({
                         >
                           <div className="relative shrink-0">
                             <img
-                              src={thread.user.avatar}
+                              src={thread.user.avatar || FALLBACK_IMG}
                               alt={thread.user.name}
                               className="w-10 h-10 rounded-full object-cover border border-[#EAE2DC]"
                             />
@@ -2612,7 +2612,7 @@ export default function ProjectsHubPage({
                   <div className="p-4 border-b border-[#EAE2DC] flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <img
-                        src={activeThread.user.avatar}
+                        src={activeThread.user.avatar || FALLBACK_IMG}
                         alt={activeThread.user.name}
                         className="w-10 h-10 rounded-full object-cover border border-[#EAE2DC]"
                       />
@@ -4212,7 +4212,7 @@ export default function ProjectsHubPage({
                           : 'border-[#EAE2DC] bg-[#FFF9F5] hover:border-[#FCE2D3]'
                       }`}
                     >
-                      <img src={member.avatar} alt={member.name} className="w-7 h-7 rounded-full object-cover shrink-0" />
+                      <img src={member.avatar || FALLBACK_IMG} alt={member.name} className="w-7 h-7 rounded-full object-cover shrink-0" />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#171717] truncate">{member.name}</p>
                         <p className="text-[10px] text-[#777777] truncate">{member.role}</p>
