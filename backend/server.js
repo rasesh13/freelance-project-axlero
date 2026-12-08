@@ -4,6 +4,8 @@ const cors = require('cors');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { randomUUID, randomBytes } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const { db, logAuditEvent } = require('./db');
 const { renderDashboardHtml, renderDocsHtml } = require('./dashboard');
 const { getOpenApiSpec } = require('./openapi');
@@ -11,10 +13,18 @@ const { avatarUrl, decodeProfilePhoto, generatedAvatarStyle, inferAvatarStyle, r
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+// Behind a reverse proxy set TRUST_PROXY=true (or a hop count) so req.ip and rate limits use the real client IP.
+if (process.env.TRUST_PROXY) {
+  const tp = process.env.TRUST_PROXY;
+  app.set('trust proxy', tp === 'true' ? 1 : Number.isInteger(Number(tp)) ? Number(tp) : tp);
+}
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
   throw new Error('JWT_SECRET must be configured in production');
 }
 const JWT_SECRET = process.env.JWT_SECRET || randomBytes(32).toString('hex');
+if (!process.env.JWT_SECRET) {
+  console.warn('[WARN] JWT_SECRET is not set. A temporary secret is used, so every restart invalidates all sessions.');
+}
 const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173').split(',').map((origin) => origin.trim());
 
 // ==========================================
@@ -46,10 +56,27 @@ app.use((req, res, next) => {
   next();
 });
 
+// Serve the built frontend (Docker / production) when frontend/dist exists.
+const FRONTEND_DIST = path.resolve(__dirname, '../frontend/dist');
+const HAS_FRONTEND_BUILD = fs.existsSync(path.join(FRONTEND_DIST, 'index.html'));
+if (HAS_FRONTEND_BUILD) {
+  app.use(express.static(FRONTEND_DIST, { index: false }));
+}
+
 // ==========================================
 // IN-MEMORY SLIDING WINDOW RATE LIMITER
 // ==========================================
 const rateLimitStore = new Map();
+
+// Drop idle entries so the map cannot grow forever.
+const rateLimitCleanup = setInterval(() => {
+  const cutoff = Date.now() - 10 * 60 * 1000;
+  for (const [key, record] of rateLimitStore) {
+    const last = record.timestamps[record.timestamps.length - 1];
+    if (!last || last < cutoff) rateLimitStore.delete(key);
+  }
+}, 5 * 60 * 1000);
+rateLimitCleanup.unref();
 
 function createRateLimiter({ windowMs = 60 * 1000, max = 120, message = 'Too many requests, please try again later.' } = {}) {
   return (req, res, next) => {
@@ -91,13 +118,19 @@ function createRateLimiter({ windowMs = 60 * 1000, max = 120, message = 'Too man
 
 const authRateLimiter = createRateLimiter({
   windowMs: 60 * 1000,
-  max: 60, // 60 requests per minute
+  max: 20, // 20 requests per minute per IP and route
   message: 'Too many authentication attempts. Please wait 60 seconds before trying again.',
 });
 
 // ==========================================
 // HELPERS & AUTH MIDDLEWARE
 // ==========================================
+function getClientIp(req) {
+  return req.ip || req.socket.remoteAddress || '127.0.0.1';
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 function safeJsonParse(str, fallback = []) {
   try {
     return str ? JSON.parse(str) : fallback;
@@ -295,7 +328,7 @@ function formatProposalRow(r) {
         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
         : r.status && r.status.includes('Shortlisted')
         ? 'bg-amber-50 text-amber-700 border-amber-200'
-        : r.status && r.status.includes('Declined')
+        : r.status && (r.status.includes('Rejected') || r.status.includes('Declined'))
         ? 'bg-red-50 text-red-700 border-red-200'
         : 'bg-slate-100 text-slate-700 border-slate-200',
     candidate: {
@@ -319,11 +352,11 @@ function authenticateToken(req, res, next) {
 
   jwt.verify(token, JWT_SECRET, (err, decoded) => {
     if (err || !decoded || !decoded.id) {
-      return res.status(403).json({ error: 'Invalid or expired token' });
+      return res.status(401).json({ error: 'Invalid or expired token' });
     }
     const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(decoded.id);
     if (!userRow) {
-      return res.status(404).json({ error: 'User not found' });
+      return res.status(401).json({ error: 'Session is no longer valid. Please sign in again.' });
     }
     req.user = formatUserRow(userRow);
     next();
@@ -382,9 +415,16 @@ function canAccessProject(userId, projectId) {
           AND pr.project_id = p.id
           AND pr.status = 'Accepted'
         )
+
+        OR EXISTS (
+          SELECT 1
+          FROM team_members tm
+          WHERE tm.project_id = p.id
+          AND tm.member_user_id = ?
+        )
       )
       LIMIT 1
-    `).get(projectId, userId, userId, userId)
+    `).get(projectId, userId, userId, userId, userId)
   );
 }
 
@@ -400,9 +440,16 @@ function resolveProjectForUser(userId, { projectId, projectTitle } = {}) {
 // ==========================================
 // 1. ROOT CONTROL CENTER, API DOCS & HEALTH
 // ==========================================
+app.get('/dashboard', (req, res) => {
+  return res.type('html').send(renderDashboardHtml(getDatabaseStats()));
+});
+
 app.get('/', (req, res) => {
-  const stats = getDatabaseStats();
   const wantsHtml = req.headers.accept && req.headers.accept.includes('text/html');
+  if (wantsHtml && HAS_FRONTEND_BUILD) {
+    return res.sendFile(path.join(FRONTEND_DIST, 'index.html'));
+  }
+  const stats = getDatabaseStats();
   if (wantsHtml) {
     return res.type('html').send(renderDashboardHtml(stats));
   }
@@ -444,7 +491,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.get('/api/system/metrics', (req, res) => {
+app.get('/api/system/metrics', (req, res, next) => (process.env.NODE_ENV === 'production' ? authenticateToken(req, res, next) : next()), (req, res) => {
   const mem = process.memoryUsage();
   const dbPing = db.prepare('SELECT 1 as ok').get();
   res.json({
@@ -532,14 +579,14 @@ app.post('/api/auth/register', authRateLimiter, (req, res) => {
   try {
     const { name, email, password, role = 'client' } = req.body || {};
 
-    if (!name || !name.trim()) {
-      return res.status(400).json({ error: 'Full name is required' });
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 100) {
+      return res.status(400).json({ error: 'Full name is required (max 100 characters)' });
     }
-    if (!email || !email.includes('@')) {
+    if (typeof email !== 'string' || !EMAIL_PATTERN.test(email.trim()) || email.length > 254) {
       return res.status(400).json({ error: 'Valid email address is required' });
     }
-    if (!password || password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    if (typeof password !== 'string' || password.length < 6 || password.length > 72) {
+      return res.status(400).json({ error: 'Password must be between 6 and 72 characters' });
     }
     if (!['client', 'freelancer'].includes(role)) {
       return res.status(400).json({ error: 'Role must be client or freelancer' });
@@ -619,7 +666,7 @@ app.post('/api/auth/login', authRateLimiter, (req, res) => {
   try {
     const { email, password, role } = req.body || {};
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
@@ -644,7 +691,7 @@ app.post('/api/auth/login', authRateLimiter, (req, res) => {
     const user = formatUserRow(userRecord);
     const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, { expiresIn: '30d' });
 
-    const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '127.0.0.1';
+    const ip = getClientIp(req);
     logAuditEvent({
       userId: user.id,
       action: 'auth.login',
@@ -672,8 +719,16 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
 app.patch('/api/auth/profile', authenticateToken, (req, res) => {
   try {
     const { name, title, avatar, avatarStyle, hourlyRate, location, about, skills, available } = req.body || {};
-    if (name !== undefined && !String(name).trim()) {
-      return res.status(400).json({ error: 'Name cannot be empty' });
+    if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 100)) {
+      return res.status(400).json({ error: 'Name must be 1 to 100 characters' });
+    }
+    for (const [label, value] of [['Title', title], ['Location', location], ['About', about]]) {
+      if (value !== undefined && typeof value !== 'string') {
+        return res.status(400).json({ error: `${label} must be text` });
+      }
+    }
+    if (avatar !== undefined && (typeof avatar !== 'string' || !/^(https:\/\/|\/api\/avatar)/.test(avatar.trim()))) {
+      return res.status(400).json({ error: 'Avatar must be an https image URL' });
     }
     const safeRate = hourlyRate === undefined ? null : Number(hourlyRate);
     if (safeRate !== null && (!Number.isFinite(safeRate) || safeRate < 0 || safeRate > 10000)) {
@@ -740,7 +795,7 @@ app.patch('/api/auth/profile', authenticateToken, (req, res) => {
 app.post('/api/auth/forgot-password', authRateLimiter, (req, res) => {
   try {
     const { email } = req.body || {};
-    if (!email || !email.includes('@')) {
+    if (typeof email !== 'string' || !EMAIL_PATTERN.test(email.trim())) {
       return res.status(400).json({ error: 'Please provide a valid email address' });
     }
     res.json({
@@ -778,6 +833,16 @@ app.put('/api/settings', authenticateToken, (req, res) => {
     const userId = req.user.id;
     const { workspaceName, billingEmail, autoEscrowRelease, twoFactorAuth, emailDigest } = req.body || {};
 
+    for (const [label, value, max] of [['Workspace name', workspaceName, 100], ['Billing email', billingEmail, 254], ['Email digest', emailDigest, 30]]) {
+      if (value !== undefined && value !== null && (typeof value !== 'string' || value.length > max)) {
+        return res.status(400).json({ error: `${label} must be text up to ${max} characters` });
+      }
+    }
+    const cleanText = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+    if (cleanText(billingEmail) && !EMAIL_PATTERN.test(cleanText(billingEmail))) {
+      return res.status(400).json({ error: 'Enter a valid billing email' });
+    }
+
     db.prepare(`
       UPDATE users
       SET workspace_name = COALESCE(?, workspace_name),
@@ -787,11 +852,11 @@ app.put('/api/settings', authenticateToken, (req, res) => {
           email_digest = COALESCE(?, email_digest)
       WHERE id = ?
     `).run(
-      workspaceName || null,
-      billingEmail || null,
+      cleanText(workspaceName),
+      cleanText(billingEmail),
       typeof autoEscrowRelease === 'boolean' ? (autoEscrowRelease ? 1 : 0) : null,
       typeof twoFactorAuth === 'boolean' ? (twoFactorAuth ? 1 : 0) : null,
-      emailDigest || null,
+      cleanText(emailDigest),
       userId
     );
 
@@ -873,9 +938,8 @@ app.get('/api/projects', optionalAuth, (req, res) => {
           db.prepare(`
             SELECT project_id FROM proposals WHERE candidate_id = ?
             UNION
-            SELECT p.id AS project_id FROM projects p
-            JOIN contracts c ON c.title = p.title
-            WHERE c.freelancer_id = ?
+            SELECT c.project_id AS project_id FROM contracts c
+            WHERE c.freelancer_id = ? AND c.project_id IS NOT NULL
           `).all(req.user.id, req.user.id).map((row) => row.project_id).filter(Boolean)
         );
         rows = rows.filter((project) => projectIds.has(project.id));
@@ -907,10 +971,10 @@ app.get('/api/projects', optionalAuth, (req, res) => {
     if (sortBy) {
       const order = (sortOrder || 'desc').toLowerCase() === 'asc' ? 1 : -1;
       rows.sort((a, b) => {
-        if (sortBy === 'budget') return ((a.budget_max || 0) - (b.budget_max || 0)) * order;
+        if (sortBy === 'budget') return ((a.budgetMax || 0) - (b.budgetMax || 0)) * order;
         if (sortBy === 'progress') return ((a.progress || 0) - (b.progress || 0)) * order;
         if (sortBy === 'title') return (a.title || '').localeCompare(b.title || '') * order;
-        return (new Date(a.created_at || 0) - new Date(b.created_at || 0)) * order;
+        return (new Date(a.createdAt || 0) - new Date(b.createdAt || 0)) * order;
       });
     }
 
@@ -1036,7 +1100,7 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
 
     const created = formatProjectRow(db.prepare('SELECT * FROM projects WHERE id = ?').get(id));
 
-    const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '127.0.0.1';
+    const ip = getClientIp(req);
     logAuditEvent({
       userId: clientId,
       action: 'project.create',
@@ -1128,6 +1192,7 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
 
     // Validate budget
     let validatedBudget = null;
+    let validatedNumeric = null;
 
     if (hasField('budget')) {
       if (
@@ -1161,6 +1226,8 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
         });
       }
 
+      validatedNumeric = numericBudget;
+
       validatedBudget = budgetString.startsWith('$')
         ? budgetString
         : `$${numericBudget.toLocaleString('en-US', {
@@ -1174,13 +1241,17 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
       SET status = ?,
           progress = ?,
           deadline = ?,
-          budget = ?
+          budget = ?,
+          budget_min = ?,
+          budget_max = ?
       WHERE id = ?
     `).run(
       hasField('status') ? status : existing.status,
       hasField('progress') ? progress : existing.progress,
       hasField('deadline') ? deadline.trim() : existing.deadline,
       hasField('budget') ? validatedBudget : existing.budget,
+      hasField('budget') ? validatedNumeric : existing.budget_min,
+      hasField('budget') ? validatedNumeric : existing.budget_max,
       req.params.id
     );
 
@@ -1324,8 +1395,8 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
       assignee,
     } = req.body || {};
 
-    if (!title || !title.trim()) {
-      return res.status(400).json({ error: 'Task title is required' });
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 200) {
+      return res.status(400).json({ error: 'Task title is required (max 200 characters)' });
     }
     const validCols = ['backlog', 'progress', 'review', 'done'];
     const safeCol = validCols.includes(column) ? column : 'backlog';
@@ -1350,8 +1421,8 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
       priority,
       estimate,
       assignee || req.user?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80',
-      assigneeName || req.user?.name || 'Arjun Mehta',
-      assigneeRole || req.user?.title || 'Frontend Lead',
+      assigneeName || req.user.name,
+      assigneeRole || req.user.title || 'Team Member',
       '1/2 ready',
       userId
     );
@@ -1389,7 +1460,7 @@ app.patch('/api/kanban/:id/column', authenticateToken, (req, res) => {
       const projectOwner = task.project_id ? db.prepare('SELECT client_id FROM projects WHERE id = ?').get(task.project_id) : null;
       createNotification({
         userId: projectOwner?.client_id || req.user.id,
-        role: 'client',
+        role: 'all',
         type: 'milestone',
         title: 'Deliverable Ready for Review',
         message: `"${task.title}" (${task.project}) was moved to Milestone Review.`,
@@ -1600,6 +1671,13 @@ app.patch('/api/contracts/:id', authenticateToken, (req, res) => {
       return res.status(400).json({ error: 'Invalid contract status. Allowed: In Progress, In Review, Completed, Paused, Cancelled' });
     }
 
+    if (['Completed', 'Cancelled'].includes(existing.status)) {
+      return res.status(409).json({ error: `This contract is already ${existing.status.toLowerCase()} and can no longer be changed` });
+    }
+    if (status !== undefined && req.user.id === existing.freelancer_id && ['Completed', 'Cancelled'].includes(status)) {
+      return res.status(403).json({ error: 'Only the client can complete or cancel a contract. Use "In Review" to submit your work.' });
+    }
+
     const progressValue = typeof progress === 'number' || (typeof progress === 'string' && progress.trim())
       ? Number(progress)
       : NaN;
@@ -1633,7 +1711,7 @@ app.patch('/api/contracts/:id', authenticateToken, (req, res) => {
       entityType: 'contract',
       entityId: req.params.id,
       details: { status: nextStatus, progress: nextProgress },
-      ip: req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '127.0.0.1',
+      ip: getClientIp(req),
     });
 
     const updated = db.prepare('SELECT * FROM contracts WHERE id = ?').get(req.params.id);
@@ -1675,6 +1753,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
     const projRow = db.prepare('SELECT * FROM projects WHERE id = ?').get(project_id);
     if (!projRow) return res.status(404).json({ error: 'Project not found' });
     if (projRow.client_id === req.user.id) return res.status(400).json({ error: 'You cannot bid on your own project' });
+    if (projRow.status === 'Completed') return res.status(400).json({ error: 'This project is completed and no longer accepts proposals' });
     const duplicate = db.prepare('SELECT id FROM proposals WHERE project_id = ? AND candidate_id = ?').get(project_id, req.user.id);
     if (duplicate) return res.status(409).json({ error: 'You already submitted a proposal for this project' });
 
@@ -1752,6 +1831,19 @@ app.patch('/api/proposals/:id/status', authenticateToken, (req, res) => {
       return res.status(403).json({ error: 'Only the project owner can update this proposal' });
     }
 
+    if (existing.status === 'Accepted' && status !== 'Accepted') {
+      return res.status(409).json({ error: 'An accepted proposal cannot be changed. Cancel the contract instead.' });
+    }
+    if (status === 'Accepted') {
+      if (proposalProject.status === 'Completed') {
+        return res.status(409).json({ error: 'This project is already completed' });
+      }
+      const alreadyAccepted = db.prepare("SELECT id FROM proposals WHERE project_id = ? AND status = 'Accepted' AND id != ?").get(existing.project_id, id);
+      if (alreadyAccepted) {
+        return res.status(409).json({ error: 'Another proposal is already accepted for this project' });
+      }
+    }
+
     db.exec('BEGIN IMMEDIATE');
     transactionStarted = true;
     db.prepare('UPDATE proposals SET status = ? WHERE id = ?').run(status, id);
@@ -1769,10 +1861,10 @@ app.patch('/api/proposals/:id/status', authenticateToken, (req, res) => {
         `).run(
           `cnt-${randomUUID()}`,
           existing.project_title,
-          req.user?.name || existing.client_name || 'Sarah Jenkins',
+          req.user.name,
           req.user?.workspace_name || null,
           req.user?.avatar || null,
-          existing.bid_amount.includes('/hr') ? 'Hourly' : 'Fixed Price',
+          proposalProject.budget_type === 'Hourly' ? 'Hourly' : 'Fixed Price',
           existing.bid_amount,
           existing.duration || 'Sprint',
           '$0.00',
@@ -1783,7 +1875,7 @@ app.patch('/api/proposals/:id/status', authenticateToken, (req, res) => {
           0,
           'No milestones approved',
           'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=400&q=80',
-          existing.candidate_id || 'usr-freelancer-1',
+          existing.candidate_id,
           req.user.id,
           existing.project_id
         );
@@ -1848,13 +1940,13 @@ app.post('/api/time/log', authenticateToken, requireRole('freelancer'), (req, re
     const contract = db.prepare(`
       SELECT id
       FROM contracts
-      WHERE freelancer_id = ? AND title = ?
+      WHERE freelancer_id = ? AND title = ? AND status IN ('In Progress', 'In Review')
       LIMIT 1
     `).get(req.user.id, projectTitle);
 
     if (!contract) {
       return res.status(403).json({
-        error: 'Time can only be logged against one of your awarded contracts',
+        error: 'Time can only be logged against one of your active, awarded contracts',
       });
     }
 
@@ -1960,8 +2052,10 @@ app.get('/api/messages', authenticateToken, (req, res) => {
       WHERE participant_id IS NOT NULL AND (owner_id = ? OR participant_id = ?)
       ORDER BY updated_at DESC
     `).all(req.user.id, req.user.id);
-    const threadIds = new Set(threads.map((thread) => thread.id));
-    const allMessages = db.prepare('SELECT * FROM messages ORDER BY created_at ASC').all().filter((message) => threadIds.has(message.thread_id));
+    const threadIdList = threads.map((thread) => thread.id);
+    const allMessages = threadIdList.length
+      ? db.prepare(`SELECT * FROM messages WHERE thread_id IN (${threadIdList.map(() => '?').join(',')}) ORDER BY created_at ASC, rowid ASC`).all(...threadIdList)
+      : [];
 
     const result = threads.map((tm) => {
       const msgs = allMessages.filter((m) => m.thread_id === tm.id);
@@ -2024,13 +2118,20 @@ app.post('/api/messages', authenticateToken, (req, res) => {
 
     let recipientUser = null;
     if (!targetThreadId && (recipientId || recipientName)) {
-      recipientUser = db.prepare(`
-        SELECT u.* FROM users u
-        WHERE u.id = ?
-           OR u.id = (SELECT user_id FROM talents WHERE id = ?)
-           OR lower(u.name) = lower(?)
-        LIMIT 1
-      `).get(recipientId || '', recipientId || '', (recipientName || '').trim());
+      if (typeof recipientId === 'string' && recipientId) {
+        recipientUser = db.prepare(`
+          SELECT u.* FROM users u
+          WHERE u.id = ? OR u.id = (SELECT user_id FROM talents WHERE id = ?)
+          LIMIT 1
+        `).get(recipientId, recipientId) || null;
+      }
+      if (!recipientUser && typeof recipientName === 'string' && recipientName.trim()) {
+        const matches = db.prepare('SELECT * FROM users WHERE lower(name) = lower(?) LIMIT 2').all(recipientName.trim());
+        if (matches.length > 1) {
+          return res.status(409).json({ error: 'Several members share that name. Start the conversation from their profile instead.' });
+        }
+        recipientUser = matches[0] || null;
+      }
       if (!recipientUser) return res.status(404).json({ error: 'The recipient must be a registered Workverse user' });
       if (recipientUser.id === req.user.id) return res.status(400).json({ error: 'You cannot message yourself' });
 
@@ -2123,8 +2224,8 @@ app.post('/api/files', authenticateToken, (req, res) => {
   try {
     const { name, project = '', projectId, mimeType = 'application/octet-stream', contentBase64 } = req.body || {};
 
-    if (!name || !name.trim()) {
-      return res.status(400).json({ error: 'File name is required' });
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 255) {
+      return res.status(400).json({ error: 'File name is required (max 255 characters)' });
     }
     if (!contentBase64 || typeof contentBase64 !== 'string') {
       return res.status(400).json({ error: 'Choose a real file to upload' });
@@ -2139,13 +2240,17 @@ app.post('/api/files', authenticateToken, (req, res) => {
     if (!targetProject) return res.status(403).json({ error: 'Choose a project that belongs to your workspace' });
 
     const id = `f-${randomUUID()}`;
-    const type = name.endsWith('.pdf') ? 'pdf' : name.endsWith('.fig') ? 'figma' : 'archive';
+    const lowerName = name.trim().toLowerCase();
+    const type = lowerName.endsWith('.pdf') ? 'pdf' : lowerName.endsWith('.fig') ? 'figma' : 'archive';
+    const safeMime = typeof mimeType === 'string' && /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(mimeType)
+      ? mimeType.toLowerCase()
+      : 'application/octet-stream';
     const uploadedBy = req.user ? req.user.name : 'You';
 
     db.prepare(`
       INSERT INTO files (id, name, size, type, uploaded_by, date, project, user_id, project_id, mime_type, content_base64)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, name.trim(), size, type, uploadedBy, new Date().toISOString(), targetProject.title, req.user.id, targetProject.id, mimeType, contentBase64);
+    `).run(id, name.trim(), size, type, uploadedBy, new Date().toISOString(), targetProject.title, req.user.id, targetProject.id, safeMime, contentBase64);
 
     const file = db.prepare(`SELECT id, name, size, type, uploaded_by, date, project, user_id, project_id, mime_type, created_at FROM files WHERE id = ?`).get(id);
     res.status(201).json({ success: true, file });
@@ -2163,9 +2268,11 @@ app.get('/api/files/:id/download', authenticateToken, (req, res) => {
     if (file.user_id !== req.user.id && !canAccessProject(req.user.id, file.project_id)) {
       return res.status(403).json({ error: 'You do not have access to this file' });
     }
-    const safeName = String(file.name).replace(/[\r\n"\\]/g, '_');
-    res.setHeader('Content-Type', file.mime_type || 'application/octet-stream');
-    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+    const asciiName = String(file.name).replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
+    const storedMime = String(file.mime_type || '').toLowerCase();
+    const activeContent = /^(text\/html|application\/xhtml|image\/svg|text\/javascript|application\/javascript|text\/xml|application\/xml)/.test(storedMime);
+    res.setHeader('Content-Type', storedMime && !activeContent ? storedMime : 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(file.name)}`);
     res.send(Buffer.from(file.content_base64, 'base64'));
   } catch (err) {
     console.error('Download file error:', err);
@@ -2302,7 +2409,17 @@ app.patch('/api/payments/:id/release', authenticateToken, (req, res) => {
 
     db.exec('BEGIN IMMEDIATE');
     transactionStarted = true;
-    db.prepare('UPDATE payments SET status = ? WHERE id = ?').run('Released', id);
+    const released = db.prepare('UPDATE payments SET status = ? WHERE id = ? AND status = ?').run('Released', id, payment.status);
+    if (released.changes !== 1) {
+      throw new Error('Payment status changed during release');
+    }
+
+    if (payment.status === 'In Escrow') {
+      const escrowAmt = parseFloat(String(payment.amount).replace(/[^0-9.]/g, ''));
+      if (!isNaN(escrowAmt) && escrowAmt > 0) {
+        db.prepare('UPDATE users SET escrow_balance = MAX(0, escrow_balance - ?) WHERE id = ?').run(escrowAmt, payment.client_id);
+      }
+    }
 
     if (payment.recipient_id) {
       const recipientUser = db.prepare('SELECT id FROM users WHERE id = ?').get(payment.recipient_id);
@@ -2344,6 +2461,100 @@ app.patch('/api/payments/:id/release', authenticateToken, (req, res) => {
   }
 });
 
+app.post('/api/wallet/demo-deposit', authenticateToken, (req, res) => {
+  if (process.env.NODE_ENV === 'production' && process.env.WORKVERSE_DEMO_PAYMENTS !== 'true') {
+    return res.status(503).json({ error: 'Deposits are not configured. No balance change was made.' });
+  }
+  try {
+    const amount = Number(req.body?.amount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 10000 || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) {
+      return res.status(400).json({ error: 'Deposit must be between 0.01 and 10,000 with at most two decimals' });
+    }
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('UPDATE users SET wallet_balance = wallet_balance + ? WHERE id = ?').run(amount, req.user.id);
+      db.prepare(`
+        INSERT INTO wallet_transactions (id, user_id, type, amount, method, status, note)
+        VALUES (?, ?, 'demo_deposit', ?, 'demo', 'Simulated', 'Simulated top-up. No real money moved.')
+      `).run(`wtx-${randomUUID()}`, req.user.id, amount);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+    const row = db.prepare('SELECT wallet_balance, escrow_balance FROM users WHERE id = ?').get(req.user.id);
+    res.status(201).json({ success: true, simulation: true, walletBalance: row.wallet_balance, escrowBalance: row.escrow_balance });
+  } catch (err) {
+    console.error('Demo deposit error:', err);
+    res.status(500).json({ error: 'Could not complete demo deposit' });
+  }
+});
+
+app.patch('/api/payments/:id/fund', authenticateToken, requireRole('client'), (req, res) => {
+  let transactionStarted = false;
+  try {
+    const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
+    if (!payment) return res.status(404).json({ error: 'Payment record not found' });
+    if (payment.client_id !== req.user.id) {
+      return res.status(403).json({ error: 'Only the client on this payment can fund it' });
+    }
+    if (payment.status !== 'Pending Funding') {
+      return res.status(409).json({ error: `Only payments awaiting funding can be funded (current status: ${payment.status})` });
+    }
+    const amount = parseFloat(String(payment.amount).replace(/[^0-9.]/g, ''));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'Payment amount is invalid' });
+    }
+
+    db.exec('BEGIN IMMEDIATE');
+    transactionStarted = true;
+    // Debit the wallet only if enough balance exists; the WHERE clause makes this race-safe.
+    const debit = db.prepare('UPDATE users SET wallet_balance = wallet_balance - ?, escrow_balance = escrow_balance + ? WHERE id = ? AND wallet_balance >= ?')
+      .run(amount, amount, req.user.id, amount);
+    if (debit.changes !== 1) {
+      db.exec('ROLLBACK');
+      transactionStarted = false;
+      return res.status(402).json({ error: 'Insufficient wallet balance. Add funds before funding this milestone.' });
+    }
+    const moved = db.prepare("UPDATE payments SET status = 'In Escrow', escrow_protected = 1 WHERE id = ? AND status = 'Pending Funding'").run(payment.id);
+    if (moved.changes !== 1) throw new Error('Payment status changed during funding');
+    db.prepare(`
+      INSERT INTO wallet_transactions (id, user_id, type, amount, method, status, note)
+      VALUES (?, ?, 'escrow_funding', ?, 'wallet', 'Completed', ?)
+    `).run(`wtx-${randomUUID()}`, req.user.id, -amount, payment.milestone);
+    db.prepare(`
+      UPDATE contracts SET escrow_locked = ?
+      WHERE client_id = ? AND freelancer_id = ? AND title = ?
+    `).run(`$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, payment.client_id, payment.recipient_id, payment.project);
+    createNotification({
+      userId: payment.recipient_id,
+      role: 'freelancer',
+      type: 'payment',
+      title: `Milestone Funded (${payment.amount})`,
+      message: `${payment.project}: ${payment.milestone} is now held in escrow.`,
+      targetPage: 'projects',
+      targetTab: 'earnings',
+    });
+    db.exec('COMMIT');
+    transactionStarted = false;
+
+    const updated = db.prepare('SELECT * FROM payments WHERE id = ?').get(payment.id);
+    const balances = db.prepare('SELECT wallet_balance, escrow_balance FROM users WHERE id = ?').get(req.user.id);
+    res.json({
+      success: true,
+      payment: { ...updated, escrowProtected: Boolean(updated.escrow_protected) },
+      walletBalance: balances.wallet_balance,
+      escrowBalance: balances.escrow_balance,
+    });
+  } catch (err) {
+    if (transactionStarted) {
+      try { db.exec('ROLLBACK'); } catch (rollbackError) { console.error('Fund rollback error:', rollbackError); }
+    }
+    console.error('Fund payment error:', err);
+    res.status(500).json({ error: 'Failed to fund escrow payment' });
+  }
+});
+
 app.get('/api/disputes', authenticateToken, (req, res) => {
   try {
     const disputes = db.prepare(`
@@ -2372,6 +2583,8 @@ app.post('/api/disputes', authenticateToken, (req, res) => {
       return res.status(403).json({ error: 'You are not a participant in this contract' });
     }
     const againstUserId = contract.client_id === req.user.id ? contract.freelancer_id : contract.client_id;
+    const openDispute = db.prepare("SELECT id FROM disputes WHERE contract_id = ? AND opened_by = ? AND status = 'Open'").get(contract.id, req.user.id);
+    if (openDispute) return res.status(409).json({ error: 'You already have an open dispute for this contract' });
     const id = `dsp-${randomUUID()}`;
     db.prepare(`
       INSERT INTO disputes (id, contract_id, opened_by, against_user_id, reason, notes, status)
@@ -2381,7 +2594,7 @@ app.post('/api/disputes', authenticateToken, (req, res) => {
     // Sirf isi contract ke payments freeze honge
     db.prepare(`
       UPDATE payments SET status = 'Disputed'
-      WHERE status != 'Released'
+      WHERE status IN ('In Escrow', 'Pending Approval')
         AND client_id = ? AND recipient_id = ?
         AND (
           (? IS NOT NULL AND project_id = ?)
@@ -2761,7 +2974,7 @@ app.get('/api/workspace/export', authenticateToken, (req, res) => {
     const kanbanTasks = db.prepare('SELECT * FROM kanban_tasks ORDER BY created_at DESC').all().filter((task) => task.user_id === req.user.id || projectIds.has(task.project_id));
     const contracts = db.prepare('SELECT * FROM contracts WHERE client_id = ? OR freelancer_id = ? ORDER BY created_at DESC').all(req.user.id, req.user.id).map(formatContractRow);
     const proposals = db.prepare(`SELECT pr.* FROM proposals pr LEFT JOIN projects p ON p.id = pr.project_id WHERE pr.candidate_id = ? OR p.client_id = ? ORDER BY pr.created_at DESC`).all(req.user.id, req.user.id).map(formatProposalRow);
-    const files = db.prepare('SELECT * FROM files ORDER BY created_at DESC').all().filter((file) => file.user_id === req.user.id || projectIds.has(file.project_id));
+    const files = db.prepare('SELECT id, name, size, type, uploaded_by, date, project, user_id, project_id, mime_type, created_at FROM files ORDER BY created_at DESC').all().filter((file) => file.user_id === req.user.id || projectIds.has(file.project_id));
 
     res.json({
       platform: 'Workverse',
@@ -2798,7 +3011,9 @@ app.get('/api/finances/export', authenticateToken, (req, res) => {
 
     function escapeCsv(val) {
       if (val === null || val === undefined) return '""';
-      const str = String(val).replace(/"/g, '""');
+      let str = String(val).replace(/"/g, '""');
+      // Neutralise spreadsheet formulas (CSV injection).
+      if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
       return `"${str}"`;
     }
 
@@ -2834,7 +3049,7 @@ app.get('/api/finances/export', authenticateToken, (req, res) => {
     const csvContent = rows.join('\r\n');
     const filename = `workverse-financial-ledger-${Date.now()}.csv`;
 
-    const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '127.0.0.1';
+    const ip = getClientIp(req);
     logAuditEvent({
       userId: req.user ? req.user.id : 'anonymous',
       action: 'finance.export_csv',
@@ -2884,17 +3099,17 @@ app.get('/api/audit-logs', authenticateToken, (req, res) => {
 app.post('/api/audit-logs', authenticateToken, (req, res) => {
   try {
     const { action, entity_type, entity_id, details } = req.body || {};
-    if (!action || !entity_type) {
+    if (typeof action !== 'string' || !action.trim() || typeof entity_type !== 'string' || !entity_type.trim()) {
       return res.status(400).json({ error: 'Action and entity_type are required' });
     }
     const userId = req.user ? req.user.id : 'anonymous';
-    const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '127.0.0.1';
+    const ip = getClientIp(req);
     const id = logAuditEvent({
       userId,
-      action,
-      entityType: entity_type,
-      entityId: entity_id || null,
-      details: details || null,
+      action: `client.${action.trim().slice(0, 60)}`,
+      entityType: entity_type.trim().slice(0, 60),
+      entityId: entity_id ? String(entity_id).slice(0, 100) : null,
+      details: details ? String(typeof details === 'string' ? details : JSON.stringify(details)).slice(0, 1000) : null,
       ip,
     });
     res.status(201).json({ success: true, id });
@@ -2907,6 +3122,13 @@ app.post('/api/audit-logs', authenticateToken, (req, res) => {
 // ==========================================
 // 11. CLEAN 404 & GLOBAL ERROR MIDDLEWARE
 // ==========================================
+if (HAS_FRONTEND_BUILD) {
+  app.get(/^\/(?!api(\/|$)|docs|openapi\.json|swagger|dashboard).*/, (req, res, next) => {
+    if (!(req.headers.accept || '').includes('text/html')) return next();
+    return res.sendFile(path.join(FRONTEND_DIST, 'index.html'));
+  });
+}
+
 app.use('/api', (req, res) => {
   res.status(404).json({
     error: `API route not found: ${req.method} ${req.originalUrl}`,
@@ -2914,9 +3136,10 @@ app.use('/api', (req, res) => {
 });
 
 app.use((err, req, res, next) => {
-  console.error('Unhandled API Error:', err);
-  res.status(err.status || 500).json({
-    error: err.message || 'Internal server error',
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500) console.error('Unhandled API Error:', err);
+  res.status(status).json({
+    error: status >= 500 ? 'Internal server error' : err.message || 'Bad request',
   });
 });
 
@@ -2958,7 +3181,9 @@ process.on('unhandledRejection', (reason) => {
   console.error('[UNHANDLED REJECTION]', reason);
 });
 process.on('uncaughtException', (err) => {
+  // The process may be in an unknown state: log, then exit so Docker/pm2 restarts it cleanly.
   console.error('[UNCAUGHT EXCEPTION]', err);
+  process.exit(1);
 });
 
 module.exports = { app, server };
