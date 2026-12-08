@@ -874,6 +874,9 @@ app.put('/api/settings', authenticateToken, (req, res) => {
 app.get('/api/talents', (req, res) => {
   try {
     const { search, category, experience } = req.query;
+    if ([search, category, experience].some((value) => value !== undefined && (typeof value !== 'string' || value.length > 100))) {
+      return res.status(400).json({ error: 'Talent filters must be text of 100 characters or fewer' });
+    }
     let rows = db.prepare(`
       SELECT t.* FROM talents t
       JOIN users u ON u.id = t.user_id AND u.role = 'freelancer'
