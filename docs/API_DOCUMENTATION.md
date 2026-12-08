@@ -2435,3 +2435,447 @@ No explicit API version prefix is present in the routes listed here. Treat route
 <sub>Updated against the repository implementation · December 2026</sub>
 
 </div>
+
+
+---
+
+# ◈ 35. EXPANDED ROUTE ACCESS & INTEGRATION REFERENCE
+
+This section supplements the endpoint-by-endpoint documentation above with a consolidated view of the Express routes registered by the current backend. It is intended to help frontend developers identify the correct HTTP method, route, and authentication requirement before integrating a feature.
+
+> **Implementation basis:** The access labels below are derived from the middleware attached to route declarations in `backend/server.js`. A route marked “JWT required” expects the Bearer token to be accepted by the authentication middleware. A role label indicates an additional role check. A route marked “Public · optional JWT” can be called without a token, but may use authenticated context when a valid token is supplied.
+
+## 35.1 Complete Registered Route Matrix
+
+| Method | Endpoint | Access |
+|---|---|---|
+| `GET` | `/` | Public |
+| `GET` | `/api` | Public |
+| `GET` | `/api/health` | Public |
+| `GET` | `/api/system/metrics` | Public |
+| `GET` | `/api/stats` | Public |
+| `GET` | `/api/avatar` | Public |
+| `GET` | `/api/avatar/photo/:userId` | Public |
+| `PUT` | `/api/auth/avatar` | JWT required |
+| `POST` | `/api/auth/register` | Public · rate-limited |
+| `POST` | `/api/auth/login` | Public · rate-limited |
+| `GET` | `/api/auth/me` | JWT required |
+| `PATCH` | `/api/auth/profile` | JWT required |
+| `POST` | `/api/auth/forgot-password` | Public · rate-limited |
+| `GET` | `/api/settings` | JWT required |
+| `PUT` | `/api/settings` | JWT required |
+| `GET` | `/api/talents` | Public |
+| `GET` | `/api/talents/:id` | Public |
+| `GET` | `/api/projects` | Public · optional JWT |
+| `GET` | `/api/projects/:id` | Public |
+| `POST` | `/api/projects` | JWT required · client role |
+| `PATCH` | `/api/projects/:id` | JWT required |
+| `DELETE` | `/api/projects/:id` | JWT required |
+| `GET` | `/api/kanban` | JWT required |
+| `POST` | `/api/kanban` | JWT required |
+| `PATCH` | `/api/kanban/:id/column` | JWT required |
+| `DELETE` | `/api/kanban/:id` | JWT required |
+| `GET` | `/api/contracts` | JWT required |
+| `POST` | `/api/contracts` | JWT required · client role |
+| `GET` | `/api/contracts/:id` | JWT required |
+| `PATCH` | `/api/contracts/:id` | JWT required |
+| `GET` | `/api/proposals` | JWT required |
+| `POST` | `/api/proposals` | JWT required · freelancer role |
+| `PATCH` | `/api/proposals/:id/status` | JWT required |
+| `POST` | `/api/time/log` | JWT required · freelancer role |
+| `GET` | `/api/time/logs` | JWT required |
+| `GET` | `/api/wallet` | JWT required |
+| `POST` | `/api/wallet/withdraw` | JWT required |
+| `GET` | `/api/messages` | JWT required |
+| `POST` | `/api/messages` | JWT required |
+| `GET` | `/api/files` | JWT required |
+| `POST` | `/api/files` | JWT required |
+| `GET` | `/api/files/:id/download` | JWT required |
+| `DELETE` | `/api/files/:id` | JWT required |
+| `GET` | `/api/team` | JWT required |
+| `POST` | `/api/team` | JWT required · client role |
+| `GET` | `/api/payments` | JWT required |
+| `PATCH` | `/api/payments/:id/release` | JWT required |
+| `GET` | `/api/disputes` | JWT required |
+| `POST` | `/api/disputes` | JWT required |
+| `GET` | `/api/pricing` | Public |
+| `POST` | `/api/subscriptions` | JWT required |
+| `GET` | `/api/billing/config` | Public |
+| `POST` | `/api/billing/checkout` | JWT required |
+| `GET` | `/api/billing/receipts` | JWT required |
+| `GET` | `/api/resources` | Public |
+| `GET` | `/api/bookmarks` | JWT required |
+| `POST` | `/api/bookmarks/toggle` | JWT required |
+| `POST` | `/api/newsletter` | Public |
+| `GET` | `/api/search` | Public |
+| `GET` | `/api/notifications` | JWT required |
+| `PATCH` | `/api/notifications/read-all` | JWT required |
+| `PATCH` | `/api/notifications/:id/read` | JWT required |
+| `DELETE` | `/api/notifications/:id` | JWT required |
+| `GET` | `/api/workspace/export` | JWT required |
+| `GET` | `/api/finances/export` | JWT required |
+| `GET` | `/api/audit-logs` | JWT required |
+| `POST` | `/api/audit-logs` | JWT required |
+
+## 35.2 Authentication and Authorization Distinction
+
+Authentication and authorization are separate checks in Workverse.
+
+| Mechanism | Purpose | Typical Result |
+|---|---|---|
+| `authenticateToken` | Verifies the Bearer JWT and establishes the current user context | Rejects missing or invalid credentials |
+| `optionalAuth` | Attempts to establish user context without making authentication mandatory | Allows public access when no valid token is supplied |
+| `requireRole('client')` | Restricts an operation to client accounts after authentication | Rejects users without the client role |
+| `requireRole('freelancer')` | Restricts an operation to freelancer accounts after authentication | Rejects users without the freelancer role |
+| `authRateLimiter` | Limits repeated authentication-related requests | May return `429 Too Many Requests` |
+
+A route being authenticated does not automatically mean every authenticated user can modify every record. Resource ownership and participant checks are also applied in relevant handlers. For example, project, contract, payment, and file operations may perform additional checks against the current user's ID.
+
+## 35.3 Recommended Request Sequence
+
+For a typical signed-in workflow, the frontend should follow this sequence:
+
+1. Submit credentials to `POST /api/auth/login`.
+2. Read the token from the successful login response.
+3. Attach the token to subsequent protected requests using the `Authorization` header.
+4. Call `GET /api/auth/me` when the application needs to restore the signed-in user's account context.
+5. Load the relevant feature data, such as projects, proposals, contracts, messages, or notifications.
+6. Refresh the affected view after a successful create, update, or delete operation.
+7. Clear the locally stored session and return to the login flow when the server reports an authentication failure.
+
+**Standard authenticated request header**
+
+```http
+Authorization: Bearer YOUR_JWT_TOKEN
+Accept: application/json
+Content-Type: application/json
+```
+
+For requests without a JSON body, `Content-Type` is generally unnecessary. For file downloads and CSV exports, handle the response as a downloadable/blob response rather than assuming it is JSON.
+
+---
+
+# ◈ 36. EXPANDED MODULE-BY-MODULE API GUIDE
+
+This section explains how the endpoint groups fit together in a normal Workverse workflow. It supplements the request examples in Sections 16–27; it does not replace the route handlers as the final authority for accepted fields.
+
+## 36.1 Authentication & Account Lifecycle
+
+The account workflow is centered on registration, login, session restoration, profile updates, settings, and profile-photo management.
+
+| Operation | Endpoint | Purpose |
+|---|---|---|
+| Register | `POST /api/auth/register` | Creates a client or freelancer account |
+| Login | `POST /api/auth/login` | Validates credentials and issues a JWT |
+| Restore session | `GET /api/auth/me` | Retrieves the current authenticated account |
+| Update profile | `PATCH /api/auth/profile` | Updates supported profile fields |
+| Request password reset | `POST /api/auth/forgot-password` | Initiates the password-reset workflow |
+| Read settings | `GET /api/settings` | Retrieves the authenticated user's settings |
+| Update settings | `PUT /api/settings` | Updates the authenticated user's settings |
+| Generated avatar | `GET /api/avatar` | Returns generated SVG avatar artwork |
+| Read profile photo | `GET /api/avatar/photo/:userId` | Retrieves a user's stored profile photo |
+| Upload profile photo | `PUT /api/auth/avatar` | Uploads or replaces the authenticated user's photo |
+
+**Integration notes**
+
+- Normalize and validate user input on the client for usability, but rely on backend validation for enforcement.
+- Do not send passwords in query parameters.
+- Do not expose JWTs in URLs, logs, analytics events, or public client-side error messages.
+- The profile-photo upload route is authenticated and validates image content and size. The backend utility accepts JPEG, PNG, and WebP images and enforces a 2 MB maximum.
+- The password-reset endpoint's existence does not, by itself, establish that an external email delivery provider is configured. Confirm the actual handler response and environment before describing it as an email-delivery integration.
+
+## 36.2 Talent Discovery & Project Marketplace
+
+Talent and project discovery provide the marketplace's public browsing layer, while write operations are protected.
+
+| Feature | Endpoint | Integration purpose |
+|---|---|---|
+| Browse talent | `GET /api/talents` | Populate the talent directory |
+| Talent details | `GET /api/talents/:id` | Display an individual professional profile |
+| Browse projects | `GET /api/projects` | Populate project listings |
+| Project details | `GET /api/projects/:id` | Display a selected project |
+| Create project | `POST /api/projects` | Publish a project as an authorized client |
+| Update project | `PATCH /api/projects/:id` | Modify a project subject to authorization checks |
+| Delete project | `DELETE /api/projects/:id` | Remove an authorized project |
+
+**Typical frontend flow**
+
+1. Load the public talent and project directories.
+2. Open the selected talent or project detail route.
+3. Restore the authenticated session when the user attempts a protected action.
+4. Submit a create or update request with a JSON body.
+5. Display the server result and refresh the relevant listing or detail view.
+
+Do not assume that a project is editable merely because the user is signed in. The backend performs authorization checks, and the client should display actions according to the user's role and ownership.
+
+## 36.3 Proposals, Contracts & Hiring
+
+The proposal and contract modules support the hiring lifecycle.
+
+| Stage | Endpoint | Purpose |
+|---|---|---|
+| View proposals | `GET /api/proposals` | Retrieve proposals available to the authenticated user |
+| Submit proposal | `POST /api/proposals` | Submit a freelancer proposal |
+| Update proposal status | `PATCH /api/proposals/:id/status` | Change a proposal's review status |
+| List contracts | `GET /api/contracts` | Retrieve contracts available to the user |
+| Create contract | `POST /api/contracts` | Create a contract through the client workflow |
+| Contract details | `GET /api/contracts/:id` | Retrieve a single contract and related information |
+| Update contract | `PATCH /api/contracts/:id` | Update supported contract progress or delivery fields |
+
+A proposal submission is a freelancer-side operation. Contract creation is a client-side operation. Contract detail and update handlers also apply participant/ownership checks. The frontend should therefore treat the server response as authoritative rather than relying only on hidden or disabled UI controls.
+
+## 36.4 Delivery, Time Logs & Collaboration
+
+| Feature | Endpoint | Purpose |
+|---|---|---|
+| Read Kanban cards | `GET /api/kanban` | Load the authenticated workspace's task board |
+| Create card | `POST /api/kanban` | Add a delivery task |
+| Move card | `PATCH /api/kanban/:id/column` | Change a card's workflow column |
+| Delete card | `DELETE /api/kanban/:id` | Remove a task card |
+| Create time log | `POST /api/time/log` | Record a work session |
+| Read time logs | `GET /api/time/logs` | Retrieve time-tracking entries |
+| Read messages | `GET /api/messages` | Load collaboration messages |
+| Send message | `POST /api/messages` | Create a message |
+| Read team | `GET /api/team` | Retrieve team information |
+| Add team member | `POST /api/team` | Add a team member through the client workflow |
+| List files | `GET /api/files` | Retrieve accessible file metadata |
+| Upload file | `POST /api/files` | Submit a file to the backend |
+| Download file | `GET /api/files/:id/download` | Download an accessible file |
+| Delete file | `DELETE /api/files/:id` | Delete an accessible file |
+
+For file downloads, use the response headers supplied by the backend to determine the filename and content type. Do not parse a binary download as JSON. For uploads, follow the body format accepted by the actual file route; do not assume that every file endpoint accepts the same multipart or Base64 representation without checking its handler.
+
+## 36.5 Wallet, Payments & Billing
+
+The finance-related endpoints represent application records and demonstration workflows.
+
+| Feature | Endpoint | Purpose |
+|---|---|---|
+| Wallet summary | `GET /api/wallet` | Retrieve wallet-related information |
+| Withdrawal request | `POST /api/wallet/withdraw` | Create a withdrawal request record |
+| Payment records | `GET /api/payments` | Retrieve payment/escrow records |
+| Release payment | `PATCH /api/payments/:id/release` | Update a supported payment release state |
+| List disputes | `GET /api/disputes` | Retrieve dispute records |
+| Create dispute | `POST /api/disputes` | Create a dispute record |
+| Pricing catalog | `GET /api/pricing` | Retrieve available pricing tiers |
+| Create subscription | `POST /api/subscriptions` | Create a subscription record |
+| Billing configuration | `GET /api/billing/config` | Retrieve billing configuration |
+| Demo checkout | `POST /api/billing/checkout` | Run the application's demonstration checkout flow |
+| Billing receipts | `GET /api/billing/receipts` | Retrieve receipt records |
+| Financial CSV export | `GET /api/finances/export` | Export scoped wallet/payment records |
+
+> **Important financial limitation:** Workverse is a local-first demonstration application. Billing, checkout, wallet, withdrawal, and escrow-related features operate on application records and simulated states. The repository README explicitly states that the project does not process real payments, hold actual funds, or execute real payouts. Do not integrate these endpoints as a production payment processor or represent a demo checkout as a completed real-world financial transaction.
+
+## 36.6 Notifications, Search & Platform Content
+
+| Feature | Endpoint | Purpose |
+|---|---|---|
+| Search | `GET /api/search` | Search supported platform content |
+| List notifications | `GET /api/notifications` | Retrieve notifications for the authenticated user |
+| Mark all read | `PATCH /api/notifications/read-all` | Mark the user's notifications as read |
+| Mark one read | `PATCH /api/notifications/:id/read` | Mark a selected notification as read |
+| Delete notification | `DELETE /api/notifications/:id` | Delete an accessible notification |
+| Read resources | `GET /api/resources` | Retrieve knowledge resources |
+| List bookmarks | `GET /api/bookmarks` | Retrieve the authenticated user's bookmarks |
+| Toggle bookmark | `POST /api/bookmarks/toggle` | Add or remove a bookmark |
+| Newsletter signup | `POST /api/newsletter` | Submit a newsletter signup |
+| Workspace export | `GET /api/workspace/export` | Export the authenticated workspace data |
+| Read audit logs | `GET /api/audit-logs` | Retrieve authorized audit records |
+| Create audit event | `POST /api/audit-logs` | Submit an audit event through the authenticated route |
+
+---
+
+# ◈ 37. API DISCOVERY, OPENAPI & LIVE DOCUMENTATION
+
+## 37.1 Documentation Routes
+
+The backend registers the following documentation and specification routes:
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /docs` | Serves the interactive API documentation interface |
+| `GET /docs/` | Alternate documentation path |
+| `GET /api/docs` | Documentation interface alias |
+| `GET /api-docs` | Documentation interface alias |
+| `GET /swagger` | Documentation interface alias |
+| `GET /openapi.json` | Returns the OpenAPI specification |
+| `GET /api/openapi.json` | Alternate OpenAPI specification path |
+
+The documentation UI is useful for exploring operations and trying requests against a running local backend. The OpenAPI JSON document can be consumed by compatible API clients and documentation tools.
+
+## 37.2 Recommended Documentation Workflow
+
+1. Start the backend using the repository's documented backend command.
+2. Confirm that `GET /api/health` returns a healthy result.
+3. Open `/docs` in a browser.
+4. Inspect the endpoint's method, path, parameters, and request-body schema.
+5. Authenticate when testing protected endpoints.
+6. Execute a request with representative test data.
+7. Compare the actual response with the expected behavior documented in this file.
+
+## 37.3 Specification as the Integration Contract
+
+The OpenAPI specification is generated/served by the backend's OpenAPI implementation. When an endpoint's detailed schema differs from an older example in this Markdown file, inspect the live specification and the corresponding route handler before integrating.
+
+---
+
+# ◈ 38. TESTING & OPERATIONAL COMMAND REFERENCE
+
+The backend package defines the following npm scripts:
+
+| Command | Purpose |
+|---|---|
+| `npm start` | Starts the backend server |
+| `npm test` | Runs the backend test runner |
+| `npm run test:api` | Runs API-focused tests |
+| `npm run test:db` | Runs database tests |
+| `npm run test:health` | Checks the local health endpoint |
+| `npm run test:live` | Runs live-data checks |
+| `npm run backup` | Runs the database backup utility |
+| `npm run backup:list` | Lists available backups |
+| `npm run db:seed` | Runs the database seed utility |
+| `npm run db:seed:fresh` | Runs the fresh seed workflow |
+
+Run these commands from the `backend` directory, where the backend `package.json` is located.
+
+### Suggested verification order
+
+```bash
+npm install
+npm start
+```
+
+In another terminal, from the `backend` directory:
+
+```bash
+npm run test:health
+npm run test:db
+npm run test:api
+npm test
+```
+
+The health command expects the local backend to be available at the URL configured in the script (the repository script uses `http://localhost:5000`). A passing test command should be confirmed from its actual terminal output; the existence of a script is not proof that every test currently passes.
+
+---
+
+# ◈ 39. DATA HANDLING & INTEGRATION BEST PRACTICES
+
+## 39.1 Validate Inputs
+
+- Send JSON with the correct `Content-Type` header when the route expects a JSON body.
+- Use the exact field names expected by the route handler.
+- Validate required fields in the frontend to provide immediate feedback.
+- Treat backend validation as authoritative.
+- Use URL path parameters for resource identifiers and query parameters for supported filters.
+
+## 39.2 Handle Responses Consistently
+
+A frontend API client should check the HTTP status before assuming a request succeeded.
+
+```javascript
+async function apiRequest(path, options = {}) {
+  const response = await fetch(`/api${path}`, {
+    ...options,
+    headers: {
+      Accept: "application/json",
+      ...(options.headers || {})
+    }
+  });
+
+  const contentType = response.headers.get("content-type") || "";
+
+  if (!response.ok) {
+    const errorBody = contentType.includes("application/json")
+      ? await response.json()
+      : await response.text();
+
+    throw new Error(
+      typeof errorBody === "string"
+        ? errorBody
+        : errorBody.message || `Request failed: ${response.status}`
+    );
+  }
+
+  if (response.status === 204) {
+    return null;
+  }
+
+  if (contentType.includes("application/json")) {
+    return response.json();
+  }
+
+  return response;
+}
+```
+
+This is an illustrative integration helper. Adapt it for authenticated requests, binary downloads, and the actual error structures returned by each route.
+
+## 39.3 Protect Sensitive Data
+
+- Never return or log plaintext passwords.
+- Never commit `.env` files or production secrets.
+- Keep JWT signing secrets private and use strong production values.
+- Avoid storing sensitive user or financial data in browser logs.
+- Restrict access to exports, files, contracts, and financial records.
+- Use HTTPS when deploying outside a local development environment.
+
+## 39.4 Treat Demonstration Data Carefully
+
+The repository contains seeded/demo-oriented data and simulated finance workflows. Do not assume that example names, IDs, balances, project records, or payment states will exist in another database instance. Use the actual IDs and values returned by the running API.
+
+---
+
+# ◈ 40. IMPLEMENTATION-VERIFIED NOTES & DOCUMENTATION LIMITATIONS
+
+The following notes distinguish what is visible in the repository from behavior that should be checked in a running deployment.
+
+| Area | Repository evidence | Integration guidance |
+|---|---|---|
+| Backend framework | Express 5 on Node.js | Use HTTP/JSON conventions supported by the route handlers |
+| Database | SQLite with WAL-oriented persistence described in the project | Treat the active database file as the source of persisted records |
+| Authentication | JWT middleware and bcrypt-based password handling are present | Use Bearer authentication for protected routes |
+| Roles | Client and freelancer role checks are attached to selected routes | Match UI actions to role and ownership checks |
+| API specification | OpenAPI JSON and documentation routes are registered | Inspect the live schema for exact field definitions |
+| Profile photos | JPEG, PNG, and WebP validation; 2 MB limit in avatar utility | Enforce the same restrictions in the frontend |
+| Financial workflows | Demo/simulated behavior stated in repository README | Do not treat as real payment or escrow processing |
+| Tests | Backend test scripts are defined in `package.json` | Run them and inspect output before claiming test success |
+
+### Documentation limitations
+
+- This guide documents the current repository snapshot, not every possible future deployment configuration.
+- Route access labels are based on middleware visible in `backend/server.js`; additional ownership and participant checks may occur inside route handlers.
+- Request and response examples are illustrative unless explicitly described as handler-validated fields.
+- A route's presence does not guarantee that an external integration, such as email delivery or a real payment gateway, is configured.
+- Database contents, seeded IDs, and generated values can differ between environments.
+- For exact field-level schemas, use the live OpenAPI document and the corresponding handler in `backend/server.js`.
+
+---
+
+# ◈ 41. FINAL INTEGRATION CHECKLIST
+
+Before connecting a frontend feature to the backend, verify the following:
+
+- [ ] Backend starts successfully.
+- [ ] `GET /api/health` reports a healthy server/database.
+- [ ] The endpoint exists in the current backend route registration.
+- [ ] The HTTP method and path match the route.
+- [ ] Authentication requirements have been checked.
+- [ ] Required role and ownership rules have been checked.
+- [ ] Request fields match the route handler/OpenAPI schema.
+- [ ] Success and error responses are handled.
+- [ ] File and CSV responses are handled as non-JSON where appropriate.
+- [ ] Sensitive values are not exposed in logs or URLs.
+- [ ] The workflow has been tested with valid and invalid inputs.
+- [ ] Financial demonstration workflows are not represented as real payment processing.
+
+---
+
+<div align="center">
+
+**❄️ WORKVERSE — API DOCUMENTATION**
+
+*Discover. Collaborate. Deliver.*
+
+**End of Developer Reference**
+
+</div>

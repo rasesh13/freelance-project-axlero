@@ -52,7 +52,6 @@ import {
   updateProposalStatus,
   logTimeSession,
   fetchWalletInfo,
-  requestWithdrawal,
   fetchMessages,
   sendMessage,
   fetchFiles,
@@ -172,14 +171,7 @@ export default function ProjectsHubPage({
   const [freelancerBalance, setFreelancerBalance] = useState(currentUser?.wallet_balance ?? 0);
   const [escrowBalance, setEscrowBalance] = useState(currentUser?.escrow_balance ?? 0);
   const [walletTransactions, setWalletTransactions] = useState([]);
-  const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
-  const [withdrawAmountInput, setWithdrawAmountInput] = useState(
-    (currentUser?.wallet_balance ?? 0) > 0
-      ? Math.min(250, currentUser?.wallet_balance ?? 0).toFixed(2)
-      : '0.00'
-  );
-  const [withdrawMethod, setWithdrawMethod] = useState('stripe');
-  const [isWithdrawing, setIsWithdrawing] = useState(false);
+  
 
    // Toast Notification State
   const [toast, setToast] = useState(null);
@@ -206,7 +198,7 @@ export default function ProjectsHubPage({
 
   // Projects State
   const [projectStatusFilter, setProjectStatusFilter] = useState('All');
-  //const [searchQuery] = useState('');
+  
   const [projectList, setProjectList] = useState([]);
 
   // Project Overview Statistics
@@ -250,11 +242,12 @@ export default function ProjectsHubPage({
   const [newCategory, setNewCategory] = useState('Web Development');
   const [newDeadline, setNewDeadline] = useState('Dec 20, 2026');
   const [m1Name, setM1Name] = useState('Discovery & Architecture');
-  const [m1Pct] = useState('30');
+  const [m1Pct, setM1Pct] = useState('30');
   const [m2Name, setM2Name] = useState('Core Feature Build');
-  const [m2Pct] = useState('50');
+  const [m2Pct, setM2Pct] = useState('50');
   const [m3Name, setM3Name] = useState('Testing & Deployment');
-  const [m3Pct] = useState('20');
+  const [m3Pct, setM3Pct] = useState('20');
+  const milestoneTotal = Number(m1Pct) + Number(m2Pct) + Number(m3Pct);
 
   // Kanban Tasks State
   const [kanbanTasks, setKanbanTasks] = useState([]);
@@ -293,7 +286,6 @@ export default function ProjectsHubPage({
   const [activeThreadId, setActiveThreadId] = useState('thread-1');
   const [chatInputText, setChatInputText] = useState('');
   const [chatThreadSearch, setChatThreadSearch] = useState('');
-  //const [isTypingReply] = useState(false);
   const chatScrollRef = useRef(null);
 
   // Files State
@@ -377,8 +369,8 @@ export default function ProjectsHubPage({
       const talents = await fetchTalents();
       const ownProfile = talents.find((talent) => talent.userId === currentUser?.id);
       if (!ownProfile) throw new Error('Your public profile is not available yet.');
-      setSelectedFreelancer(ownProfile);
-      setCurrentPage('profile');
+      setSelectedFreelancer?.(ownProfile);
+      setCurrentPage?.('profile');
     } catch (error) {
       triggerToast('Profile unavailable', error.message, 'error');
     }
@@ -476,13 +468,8 @@ export default function ProjectsHubPage({
           setPaymentsList(paymentsRes.value);
         }
         if (walletRes.status === 'fulfilled' && walletRes.value) {
-          if (typeof walletRes.value.walletBalance === 'number') {
+                    if (typeof walletRes.value.walletBalance === 'number') {
             setFreelancerBalance(walletRes.value.walletBalance);
-            setWithdrawAmountInput(
-              walletRes.value.walletBalance > 0
-                ? Math.min(250, walletRes.value.walletBalance).toFixed(2)
-                : '0.00'
-            );
           }
           if (typeof walletRes.value.escrowBalance === 'number') {
             setEscrowBalance(walletRes.value.escrowBalance);
@@ -631,7 +618,7 @@ export default function ProjectsHubPage({
       };
       const subtasksSummary = newTaskSubtasksList.length > 0
         ? `0/${newTaskSubtasksList.length} items`
-        : '1/2 ready';
+        : '';
 
       const taskPayload = {
         title: newTaskTitle.trim(),
@@ -666,7 +653,7 @@ export default function ProjectsHubPage({
   // Handle Create New Project (API Sync + Validation)
   const handleCreateProject = async (e) => {
     e.preventDefault();
-    
+    if (isCreatingProject) return;
 
     const budgetValue = Number(String(newBudget).replace(/[$,]/g, ''));
     if (!newTitle.trim()) {
@@ -675,6 +662,10 @@ export default function ProjectsHubPage({
     }
     if (!Number.isFinite(budgetValue) || budgetValue <= 0) {
       triggerToast('Invalid Budget', 'Please enter a valid project budget.');
+      return;
+    }
+    if (milestoneTotal !== 100) {
+      triggerToast('Milestones Must Total 100%', `Your milestones add up to ${milestoneTotal}%.`, 'error');
       return;
     }
 
@@ -704,7 +695,8 @@ export default function ProjectsHubPage({
         setIsNewProjectModalOpen(false);
         setNewTitle('');
         setNewDesc('');
-        triggerToast('Project Created', `Published "${createdProj.title}" to workspace!`);
+        setWizardStep(1);
+        triggerToast('Project Created')
       } catch (err) {
         console.error('Failed to create project on backend:', err);
         triggerToast('Project Not Saved', err.message || 'Could not publish the project.', 'error');
@@ -723,6 +715,12 @@ export default function ProjectsHubPage({
       return;
     }
 
+    const activeContract = freelancerContracts.find((contract) => contract.status === 'In Progress');
+    if (!activeContract) {
+      triggerToast('No Active Contract', 'Time can only be logged against an active contract.', 'error');
+      return;
+    }
+
     const hrs = (timerSeconds / 3600).toFixed(2);
     const earned = ((timerSeconds / 3600) * hourlyRate).toFixed(2);
 
@@ -730,23 +728,25 @@ export default function ProjectsHubPage({
     try {
       const res = await logTimeSession({
         seconds: timerSeconds,
-        project_title: projectList[0]?.title || freelancerContracts[0]?.title || 'General Work',
+        project_title: activeContract.title,
         hourly_rate: hourlyRate,
         formatted_time: formatTimer(timerSeconds),
       });
 
       if (res && typeof res.newWalletBalance === 'number') {
         setFreelancerBalance(res.newWalletBalance);
-        setWithdrawAmountInput(res.newWalletBalance.toFixed(2));
       } else {
         setFreelancerBalance((prev) => prev + parseFloat(earned));
       }
 
       fetchWalletInfo().then((w) => {
+        if (typeof w?.walletBalance === 'number') {
+          setFreelancerBalance(w.walletBalance);
+        }
         if (Array.isArray(w?.transactions)) setWalletTransactions(w.transactions);
       }).catch(() => { });
 
-      triggerToast('Session Logged to Milestone', `Logged ${hrs} hrs ($${earned}) to verified wallet!`);
+      triggerToast('Session Submitted', `${hrs} hrs ($${Number(res?.amountEarned ?? earned).toFixed(2)}) recorded, pending client approval. Wallet balance is unchanged.`);
       setTimerSeconds(0);
       setIsTimerRunning(false);
     } catch (err) {
@@ -757,45 +757,6 @@ export default function ProjectsHubPage({
     }
   };
 
-  // Handle Confirm Withdrawal (API Sync)
-  const handleConfirmWithdrawal = async () => {
-    if (isWithdrawing) return;
-
-    const requested = parseFloat(withdrawAmountInput);
-
-    if (isNaN(requested) || requested <= 0) {
-      triggerToast('Invalid Amount', 'Enter a positive withdrawal amount.', 'error');
-      return;
-    }
-
-    if (requested > freelancerBalance) {
-      triggerToast('Insufficient Funds', `Maximum available balance is ${formatUsd(freelancerBalance)}.`, 'error');
-      return;
-    }
-
-    setIsWithdrawing(true);
-
-    try {
-      const res = await requestWithdrawal({ amount: requested, method: withdrawMethod });
-      setIsWithdrawModalOpen(false);
-
-      if (res && typeof res.remainingBalance === 'number') {
-        setFreelancerBalance(res.remainingBalance);
-        setWithdrawAmountInput(Math.min(250, res.remainingBalance).toFixed(2));
-      }
-
-      fetchWalletInfo().then((w) => {
-        if (Array.isArray(w?.transactions)) setWalletTransactions(w.transactions);
-      }).catch(() => { });
-
-      triggerToast('Withdrawal Processed', res.message || `${formatUsd(requested)} transferred via ${withdrawMethod.toUpperCase()}!`);
-    } catch (err) {
-      console.error('Failed withdrawal:', err);
-      triggerToast('Withdrawal Failed', err.message || 'Unable to process withdrawal.', 'error');
-    } finally {
-      setIsWithdrawing(false);
-    }
-  };
 
   // Delete Kanban Task (API Sync)
   const handleDeleteTask = async (taskId, title) => {
@@ -1079,11 +1040,6 @@ export default function ProjectsHubPage({
       (projectStatusFilter === 'Active' && p.status === 'In Progress') ||
       (projectStatusFilter === 'Review' && p.status === 'In Review') ||
       (projectStatusFilter === 'Completed' && p.status === 'Completed');
-
-    //const matchesSearch =
-     // searchQuery === '' ||
-      //p.title.toLowerCase().includes(toLowerCase()) ||
-    //  (p.description || '').toLowerCase().includes(toLowerCase());
 
     return matchesFilter;
   });
@@ -1904,7 +1860,7 @@ export default function ProjectsHubPage({
                     <div className="min-w-0">
                       <span className="text-[11px] font-semibold text-[#888888] uppercase tracking-wider block">Sprint Deadline</span>
                       <span className="text-xl font-bold text-[#171717] mt-0.5 block truncate">
-                        {projectList[0]?.dueDate || 'Not Set'}
+                        {projectList[0]?.dueDate || 'Not set'}
                       </span>
                     </div>
                     <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold shrink-0">
@@ -2060,9 +2016,8 @@ export default function ProjectsHubPage({
                                         <span className="truncate">{t.project}</span>
                                       </p>
                                       {t.subtasks && (
-                                        <div className="flex items-center justify-between text-[10px] text-[#888888] font-medium pt-1 border-t border-[#F7F2EE]">
+                                        <div className="text-[10px] text-[#888888] font-medium pt-1 border-t border-[#F7F2EE]">
                                           <span>Checklist: {t.subtasks}</span>
-                                          <span className="text-emerald-600 font-semibold">Ready</span>
                                         </div>
                                       )}
                                     </div>
@@ -2597,7 +2552,7 @@ export default function ProjectsHubPage({
                         <h3 className="text-sm font-bold text-[#171717]">Conversations</h3>
                         <p className="text-[11px] text-[#888888]">Live team & client feedback threads</p>
                       </div>
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"/>
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                     </div>
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 text-[#888888] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -3600,19 +3555,36 @@ export default function ProjectsHubPage({
                   Define milestone phases to protect both your deliverables and developer payments via automated escrow.
                 </p>
 
-                <div className="space-y-3">
-                  <div className="p-3.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] space-y-2">
-                    <div className="flex items-center justify-between text-xs font-bold text-[#171717]">
-                      <span>Milestone 1</span>
-                      <span className="text-[#F36B21]">{m1Pct}% Allocation</span>
-                    </div>
-                    <input
-                      type="text"
-                      value={m1Name}
-                      onChange={(e) => setM1Name(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-xl bg-white border border-[#EAE2DC] text-xs font-semibold"
-                    />
-                  </div>
+               <div className="space-y-3">
+  {[
+    { n: 1, name: m1Name, setName: setM1Name, pct: m1Pct, setPct: setM1Pct },
+    { n: 2, name: m2Name, setName: setM2Name, pct: m2Pct, setPct: setM2Pct },
+    { n: 3, name: m3Name, setName: setM3Name, pct: m3Pct, setPct: setM3Pct },
+  ].map((m) => (
+    <div key={m.n} className="p-3.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] space-y-2">
+      <div className="flex items-center justify-between text-xs font-bold text-[#171717]">
+        <span>Milestone {m.n}</span>
+        <label className="flex items-center gap-1 text-[#F36B21]">
+          <input
+            type="number"
+            min="0"
+            max="100"
+            value={m.pct}
+            onChange={(e) => m.setPct(e.target.value)}
+            aria-label={`Milestone ${m.n} percentage`}
+            className="w-16 px-2 py-1 rounded-lg bg-white border border-[#EAE2DC] text-xs font-bold text-right focus:outline-none focus:border-[#F36B21]"
+          />
+          <span>%</span>
+        </label>
+      </div>
+      <input
+        type="text"
+        value={m.name}
+        onChange={(e) => m.setName(e.target.value)}
+        className="w-full px-3 py-1.5 rounded-xl bg-white border border-[#EAE2DC] text-xs font-semibold"
+      />
+    </div>
+  ))}
 
                   <div className="p-3.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] space-y-2">
                     <div className="flex items-center justify-between text-xs font-bold text-[#171717]">
@@ -3645,7 +3617,7 @@ export default function ProjectsHubPage({
                   <div className="flex items-center justify-between text-xs font-bold text-[#171717]">
                     <span>Total Milestone Allocation</span>
                     <span className="text-[#F36B21]">
-                      {Number(m1Pct) + Number(m2Pct) + Number(m3Pct)}%
+                      {milestoneTotal}%
                     </span>
                   </div>
 
@@ -3664,11 +3636,11 @@ export default function ProjectsHubPage({
                     />
                   </div>
 
-                  <p className={`text-[11px] font-semibold text-center ${Number(m1Pct) + Number(m2Pct) + Number(m3Pct) === 100
+                  <p className={`text-[11px] font-semibold text-center ${milestoneTotal === 100
                     ? 'text-emerald-700'
                     : 'text-red-600'
                     }`}>
-                    {Number(m1Pct) + Number(m2Pct) + Number(m3Pct) === 100
+                    {milestoneTotal === 100
                       ? '✓ Milestone allocation is balanced'
                       : '⚠ Total allocation must equal 100%'}
                   </p>
@@ -3683,8 +3655,9 @@ export default function ProjectsHubPage({
                   </button>
                   <button
                     type="button"
+                    disabled={milestoneTotal !== 100}
                     onClick={() => setWizardStep(3)}
-                    className="flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-[#171717] hover:bg-[#F36B21] text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
+                    className="flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-[#171717] hover:bg-[#F36B21] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
                   >
                     <span>Next: Budget Review</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -3730,7 +3703,7 @@ export default function ProjectsHubPage({
                   <button
                     type="submit"
                     disabled={isCreatingProject}
-                    className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-bold shadow-md shadow-orange-500/25 active:scale-95 transition-all cursor-pointer"
+                    className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-bold shadow-md shadow-orange-500/25 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     
                     <span>{isCreatingProject ? 'Creating...' : 'Create Project'}</span>
@@ -3856,7 +3829,7 @@ export default function ProjectsHubPage({
                 <button
                   type="submit"
                   disabled={isUploadingFile}
-                  className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-xs cursor-pointer"
+                  className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span>{isUploadingFile ? 'Uploading...' : 'Upload File'}</span>
                   <Check className="w-3.5 h-3.5" />
@@ -3946,7 +3919,7 @@ export default function ProjectsHubPage({
                 <button
                   type="submit"
                   disabled={isInviting}
-                  className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-xs cursor-pointer"
+                  className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span>{isInviting ? 'Sending...' : 'Send Invitation'}</span>
                   <Send className="w-3.5 h-3.5" />
@@ -4031,7 +4004,7 @@ export default function ProjectsHubPage({
               <button
                 type="button"
                 disabled={isReleasingMilestone}
-                              onClick={async () => {
+                onClick={async () => {
                   setIsReleasingMilestone(true);
                   const released = await handleReleaseEscrow(releaseConfirmPayment.id);
                   if (released && generateReceiptOnRelease) {
@@ -4367,152 +4340,7 @@ export default function ProjectsHubPage({
         </div>
       )}
 
-      {/* MODAL: WITHDRAW FREELANCER FUNDS */}
-      {isWithdrawModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150">
-          <div
-            className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-[#EAE2DC] p-6 sm:p-7 space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between border-b border-[#F3ECE7] pb-4">
-              <div>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200">
-                  Escrow Wallet Payout
-                </span>
-                <h3 className="text-xl font-bold text-[#171717] mt-1.5">Withdraw Earnings</h3>
-              </div>
-              <button
-                onClick={() => setIsWithdrawModalOpen(false)}
-                className="p-1 rounded-full text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="bg-[#FFF9F5] rounded-2xl border border-[#EAE2DC] p-4 flex items-center justify-between">
-              <div>
-                <span className="text-[11px] text-[#777777] font-medium block">Available Balance</span>
-                <span className="text-2xl font-black text-emerald-600 tabular-nums">{formatUsd(freelancerBalance)}</span>
-              </div>
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">
-                Zero Fee Transfer
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#171717]">
-                  Withdrawal Amount (USD)
-                </label>
-                <div className="flex items-center gap-1.5">
-                  {[100, 250, 500].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      disabled={freelancerBalance < preset}
-                      onClick={() => setWithdrawAmountInput(preset.toFixed(2))}
-                      className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#FFF3EC] text-[#F36B21] border border-[#FCE2D3] hover:bg-[#FCE2D3] disabled:opacity-40 cursor-pointer"
-                    >
-                      ${preset}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    disabled={freelancerBalance <= 0}
-                    onClick={() => setWithdrawAmountInput(freelancerBalance.toFixed(2))}
-                    className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#171717] text-white hover:bg-[#333333] disabled:opacity-40 cursor-pointer"
-                  >
-                    Max
-                  </button>
-                </div>
-              </div>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[#777777]">$</span>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="1"
-                  max={freelancerBalance}
-                  value={withdrawAmountInput}
-                  onChange={(e) => setWithdrawAmountInput(e.target.value)}
-                  className="w-full pl-7 pr-4 py-2.5 rounded-xl border border-[#EAE2DC] focus:border-[#F36B21] focus:outline-none text-sm font-bold text-[#171717] tabular-nums"
-                  placeholder="250.00"
-                />
-              </div>
-              {Number(withdrawAmountInput) > freelancerBalance && (
-                <p className="text-[11px] text-red-600 font-medium">
-                  Amount exceeds your available balance ({formatUsd(freelancerBalance)}).
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-3">
-              <label className="block text-xs font-bold uppercase tracking-wider text-[#171717]">
-                Select Payout Destination
-              </label>
-              <div className="space-y-2">
-                <label className={`flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer transition-all ${withdrawMethod === 'stripe' ? 'border-[#F36B21] bg-[#FFF3EC] shadow-xs' : 'border-[#EAE2DC] hover:border-gray-300'}`}>
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="radio"
-                      name="withdrawMethod"
-                      value="stripe"
-                      checked={withdrawMethod === 'stripe'}
-                      onChange={() => setWithdrawMethod('stripe')}
-                      className="accent-[#F36B21]"
-                    />
-                    <div>
-                      <span className="text-xs font-bold text-[#171717] block">Stripe Instant Payout (Bank Account)</span>
-                      <span className="text-[11px] text-[#777777]">Checking account ending in •••• 4921</span>
-                    </div>
-                  </div>
-                  <span className="text-[10px] font-bold text-[#F36B21] bg-white px-2 py-0.5 rounded-md border border-[#FCE2D3]">Instant</span>
-                </label>
-
-                <label className={`flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer transition-all ${withdrawMethod === 'wire' ? 'border-[#F36B21] bg-[#FFF3EC] shadow-xs' : 'border-[#EAE2DC] hover:border-gray-300'}`}>
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="radio"
-                      name="withdrawMethod"
-                      value="wire"
-                      checked={withdrawMethod === 'wire'}
-                      onChange={() => setWithdrawMethod('wire')}
-                      className="accent-[#F36B21]"
-                    />
-                    <div>
-                      <span className="text-xs font-bold text-[#171717] block">International Wire Transfer (SWIFT)</span>
-                      <span className="text-[11px] text-[#777777]">1-2 business days</span>
-                    </div>
-                  </div>
-                </label>
-              </div>
-            </div>
-
-            <div className="pt-2 flex items-center justify-between gap-3 border-t border-[#F3ECE7]">
-              <button
-                type="button"
-                onClick={() => setIsWithdrawModalOpen(false)}
-                className="px-4 py-2.5 rounded-full text-xs font-semibold text-[#777777] hover:text-[#171717] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isWithdrawing || freelancerBalance <= 0 || Number(withdrawAmountInput) <= 0 || Number(withdrawAmountInput) > freelancerBalance}
-                onClick={handleConfirmWithdrawal}
-                className="px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-md shadow-orange-500/20 transition-all cursor-pointer flex items-center gap-1.5"
-              >
-                <Check className="w-4 h-4" />
-                <span>
-                  {isWithdrawing
-                    ? 'Processing...'
-                    : `Confirm Withdrawal of ${formatUsd(withdrawAmountInput)}`}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+   
 
       {/* ========================================================
           ESCROW DISPUTE RESOLUTION MODAL
