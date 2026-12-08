@@ -213,6 +213,20 @@ async function runApiTestSuite() {
     }
   });
 
+  await test('POST /api/team rejects non-text member names and roles', async () => {
+    const email = 'new-member@example.test';
+    for (const payload of [
+      { email, name: { first: 'Wrong' }, role: 'Engineer' },
+      { email, name: 'New Member', role: { title: 'Engineer' } },
+      { email, name: 'New Member', role: ' ' },
+    ]) {
+      const res = await request('/api/team', {
+        method: 'POST', body: JSON.stringify({ ...payload, projectId: createdProjectId }),
+      });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
   await test('GET /api/projects/:id retrieves newly created project', async () => {
     assert(createdProjectId, 'Need createdProjectId');
     const res = await request(`/api/projects/${createdProjectId}`);
