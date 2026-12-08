@@ -929,7 +929,7 @@ app.get('/api/projects', optionalAuth, (req, res) => {
       ORDER BY p.created_at DESC
     `).all().map(formatProjectRow);
 
-        if (scope === 'mine') {
+    if (scope === 'mine') {
       if (!req.user) return res.status(401).json({ error: 'Authentication token required' });
       if (req.user.role === 'client') {
         rows = rows.filter((project) => project.clientId === req.user.id);
@@ -1396,13 +1396,10 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
       assignee,
     } = req.body || {};
 
-
-    if (typeof title !== 'string' || !title.trim() || title.trim().length > 200) {
-      return res.status(400).json({ error: 'Task title is required (max 200 characters)' });
-    }
     if (typeof title !== 'string' || !title.trim() || title.trim().length > 160) {
-      return res.status(400).json({ error: 'Task title must be 1 to 160 characters' });
-
+      return res.status(400).json({
+        error: 'Task title must be 1 to 160 characters',
+      });
     }
     const validCols = ['backlog', 'progress', 'review', 'done'];
     if (!validCols.includes(column) || !['Low', 'Medium', 'High', 'Urgent'].includes(priority)) {
@@ -1423,8 +1420,13 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
     const id = `kb-${randomUUID()}`;
     const userId = req.user.id;
 
+    // 12 columns, 12 placeholders, 12 values.
     db.prepare(`
-      INSERT INTO kanban_tasks (id, project_id, project, title, column, priority, estimate, assignee, assignee_name, assignee_role, subtasks, user_id)
+      INSERT INTO kanban_tasks (
+        id, project_id, project, title, column, priority,
+        estimate, assignee, assignee_name, assignee_role,
+        subtasks, user_id
+      )
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
@@ -1435,15 +1437,9 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
       priority,
       estimate,
       assignee || req.user?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80',
-
-      assigneeName || req.user.name,
-      assigneeRole || req.user.title || 'Team Member',
-      '1/2 ready',
-
       assigneeName || req.user?.name || 'Arjun Mehta',
       assigneeRole || req.user?.title || 'Frontend Lead',
       subtasks.trim(),
-
       userId
     );
 
@@ -1599,7 +1595,6 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
       req.user.id,
       linkedProject?.id || null
     );
-    
 
     // A contract offer is not a payment. Funding requires a separate provider flow.
     const payId = `tx-${randomUUID()}`;
@@ -1634,7 +1629,9 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
     });
     res.status(201).json({ success: true, contract: created, message: `Contract offer created for ${formattedBudget}. Funding has not been collected.` });
   } catch (err) {
-    if (transactionStarted) db.exec('ROLLBACK');
+    if (transactionStarted) {
+      try { db.exec('ROLLBACK'); } catch (rollbackError) { console.error('Contract rollback error:', rollbackError); }
+    }
     console.error('Create contract error:', err);
     res.status(500).json({ error: 'Failed to create contract' });
   }
@@ -1955,26 +1952,20 @@ app.post('/api/time/log', authenticateToken, requireRole('freelancer'), (req, re
       });
     }
 
-    // Verify awarded contract
+    // Verify awarded, active contract (single WHERE clause).
     const contract = db.prepare(`
       SELECT id
       FROM contracts
-
-      WHERE freelancer_id = ? AND title = ? AND status IN ('In Progress', 'In Review')
-
-      WHERE freelancer_id = ? AND title = ? AND status = 'In Progress'
+      WHERE freelancer_id = ?
+        AND title = ?
+        AND status IN ('In Progress', 'In Review')
       ORDER BY created_at DESC
-
       LIMIT 1
     `).get(req.user.id, projectTitle);
 
     if (!contract) {
       return res.status(403).json({
-
         error: 'Time can only be logged against one of your active, awarded contracts',
-
-        error: 'Time can only be logged against one of your active contracts',
-
       });
     }
 
@@ -2077,31 +2068,30 @@ app.post('/api/wallet/withdraw', authenticateToken, (req, res) => {
 // ==========================================
 app.get('/api/messages', authenticateToken, (req, res) => {
   try {
-  const threads = db.prepare(`
-    SELECT * FROM message_threads
-    WHERE participant_id IS NOT NULL
-      AND (owner_id = ? OR participant_id = ?)
-    ORDER BY updated_at DESC
-  `).all(req.user.id, req.user.id);
+    const threads = db.prepare(`
+      SELECT * FROM message_threads
+      WHERE participant_id IS NOT NULL
+        AND (owner_id = ? OR participant_id = ?)
+      ORDER BY updated_at DESC
+    `).all(req.user.id, req.user.id);
 
-  const allMessages = db.prepare(`
-    SELECT m.* FROM messages m
-    JOIN message_threads t ON t.id = m.thread_id
-    WHERE t.participant_id IS NOT NULL
-      AND (t.owner_id = ? OR t.participant_id = ?)
-    ORDER BY m.created_at ASC, m.rowid ASC
-  `).all(req.user.id, req.user.id);
+    const allMessages = db.prepare(`
+      SELECT m.* FROM messages m
+      JOIN message_threads t ON t.id = m.thread_id
+      WHERE t.participant_id IS NOT NULL
+        AND (t.owner_id = ? OR t.participant_id = ?)
+      ORDER BY m.created_at ASC, m.rowid ASC
+    `).all(req.user.id, req.user.id);
 
-  const messagesByThread = new Map();
+    const messagesByThread = new Map();
 
-  for (const message of allMessages) {
-    if (!messagesByThread.has(message.thread_id)) {
-      messagesByThread.set(message.thread_id, []);
+    for (const message of allMessages) {
+      if (!messagesByThread.has(message.thread_id)) {
+        messagesByThread.set(message.thread_id, []);
+      }
+
+      messagesByThread.get(message.thread_id).push(message);
     }
-
-    messagesByThread.get(message.thread_id).push(message);
-  }
-
 
     const result = threads.map((tm) => {
       const msgs = messagesByThread.get(tm.id) || [];
@@ -2759,8 +2749,13 @@ app.post('/api/billing/checkout', authenticateToken, (req, res) => {
 });
 
 app.get('/api/billing/receipts', authenticateToken, (req, res) => {
-  const receipts = db.prepare('SELECT id, plan_id AS planId, billing_cycle AS billingCycle, amount_cents AS amountCents, currency, status, created_at AS createdAt FROM demo_payments WHERE user_id = ? ORDER BY created_at DESC, id DESC').all(req.user.id);
-  res.json(receipts);
+  try {
+    const receipts = db.prepare('SELECT id, plan_id AS planId, billing_cycle AS billingCycle, amount_cents AS amountCents, currency, status, created_at AS createdAt FROM demo_payments WHERE user_id = ? ORDER BY created_at DESC, id DESC').all(req.user.id);
+    res.json(receipts);
+  } catch (err) {
+    console.error('Fetch receipts error:', err);
+    res.status(500).json({ error: 'Failed to load billing receipts' });
+  }
 });
 
 app.get('/api/resources', (req, res) => {
