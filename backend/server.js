@@ -2352,7 +2352,9 @@ app.post('/api/team', authenticateToken, requireRole('client'), (req, res) => {
     const { name, email, role = 'Contributor', project = '', projectId } = req.body || {};
     const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return res.status(400).json({ error: 'Enter a valid invitation email' });
-    const memberName = typeof name === 'string' && name.trim() ? name.trim() : cleanEmail.split('@')[0];
+    if (name !== undefined && (typeof name !== 'string' || name.trim().length > 100)) return res.status(400).json({ error: 'Member name must be under 100 characters' });
+    if (typeof role !== 'string' || !role.trim() || role.trim().length > 100) return res.status(400).json({ error: 'Team role must be 1 to 100 characters' });
+    const memberName = name?.trim() || cleanEmail.split('@')[0];
 
     const targetProject = resolveProjectForUser(req.user.id, { projectId, projectTitle: project });
     if (!targetProject || targetProject.client_id !== req.user.id) {
