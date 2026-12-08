@@ -1029,7 +1029,7 @@ export default function ProjectsHubPage({
       });
       setIsDisputeModalOpen(false);
       setDisputeNotes('');
-      triggerToast('Mediation Claim Opened', 'The dispute is now stored in your workspace and the other participant was notified.');
+      triggerToast('Mediation Claim Opened', 'Your claim was saved in this demo workspace.');
     } catch (err) {
       console.error('Failed to submit dispute:', err);
       triggerToast('Claim Not Submitted', err.message || 'Unable to open this dispute.', 'error');
@@ -2716,7 +2716,7 @@ export default function ProjectsHubPage({
                       </span>
                     </div>
                     <p className="text-xs text-[#888888] mt-0.5">
-                      Central encrypted repository for design tokens, source archives, escrow receipts, and benchmark specs.
+                      Project files, source archives, and demo receipts in one place.
                     </p>
                   </div>
                   <button
@@ -2981,7 +2981,7 @@ export default function ProjectsHubPage({
                 <div>
                   <h2 className="text-xl sm:text-2xl font-bold text-[#171717]">Workspace Settings</h2>
                   <p className="text-xs text-[#888888] mt-0.5">
-                    Configure your organization defaults, automated milestone disbursements, and security controls.
+                    Manage your profile and workspace defaults.
                   </p>
                 </div>
 
