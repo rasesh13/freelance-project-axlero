@@ -376,6 +376,16 @@ async function runApiTestSuite() {
     assert(Array.isArray(res.data), 'Expected files array');
   });
 
+  await test('POST /api/files rejects path and control characters in names', async () => {
+    for (const name of ['../report.pdf', 'folder\\report.pdf', 'report\n.pdf']) {
+      const res = await request('/api/files', {
+        method: 'POST',
+        body: JSON.stringify({ name, projectId: createdProjectId, contentBase64: 'dGVzdA==' }),
+      });
+      assert.strictEqual(res.status, 400, `Expected invalid name ${JSON.stringify(name)} to be rejected`);
+    }
+  });
+
   await test('POST /api/files stores new deliverable metadata', async () => {
     const filePayload = {
       name: 'E2E_Test_Audit_Report.pdf',
