@@ -350,6 +350,7 @@ export default function ProjectsHubPage({
   const [isLoggingTime, setIsLoggingTime] = useState(false);
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [isInviting, setIsInviting] = useState(false);
+  const [isCreatingTask, setIsCreatingTask] = useState(false);
   const [profileName, setProfileName] = useState(currentUser?.name || '');
   const [profileTitle, setProfileTitle] = useState(currentUser?.title || '');
   const [profileAvatar, setProfileAvatar] = useState(currentUser?.avatar || '');
@@ -610,6 +611,7 @@ export default function ProjectsHubPage({
   // Create Kanban Card (API Sync)
   const handleCreateTask = async (e) => {
     e.preventDefault();
+    if (isCreatingTask) return;
     if (newTaskTitle.trim()) {
       const chosenMember = workspaceMembers[newTaskAssigneeIndex] || workspaceMembers[0] || {
         name: currentUser?.name || 'Unassigned',
@@ -634,6 +636,7 @@ export default function ProjectsHubPage({
       };
 
       try {
+        setIsCreatingTask(true);
         const res = await createKanbanTask(taskPayload);
         const task = res.task;
         if (!task) throw new Error('The server did not return the saved task.');
@@ -646,6 +649,8 @@ export default function ProjectsHubPage({
       } catch (err) {
         console.error('Failed to create task on backend:', err);
         triggerToast('Task Not Saved', err.message || 'Could not create the task.', 'error');
+      } finally {
+        setIsCreatingTask(false);
       }
     }
   };
@@ -4330,9 +4335,10 @@ export default function ProjectsHubPage({
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
+                  disabled={isCreatingTask}
+                  className="px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Add Card
+                  {isCreatingTask ? 'Adding...' : 'Add Card'}
                 </button>
               </div>
             </form>
