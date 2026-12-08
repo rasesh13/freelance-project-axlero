@@ -2085,7 +2085,7 @@ export default function ProjectsHubPage({
                                             handleDeleteTask(t.id, t.title);
                                           }}
                                           className="p-1 rounded-lg text-[#BBBBBB] hover:text-red-500 hover:bg-red-50 transition-colors cursor-pointer"
-                                          title="Delete task"
+                                          title="Delete task" aria-label="Delete task"
                                         >
                                           <X className="w-3.5 h-3.5" />
                                         </button>
@@ -2682,7 +2682,7 @@ export default function ProjectsHubPage({
                       type="button"
                       onClick={() => triggerToast('Attachment Selected', 'Choose deliverable files to link to this thread.')}
                       className="w-9 h-9 rounded-full border border-[#EAE2DC] hover:border-[#F36B21] text-[#777777] hover:text-[#F36B21] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                      title="Attach deliverable file"
+                      title="Attach deliverable file" aria-label="Attach deliverable file"
                     >
                       <Paperclip className="w-4 h-4" />
                     </button>
@@ -2695,6 +2695,7 @@ export default function ProjectsHubPage({
                     />
                     <button
                       type="submit"
+                      aria-label="Send message"
                       className="w-10 h-10 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white flex items-center justify-center transition-all shadow-md shadow-orange-500/20 active:scale-95 cursor-pointer shrink-0"
                     >
                       <Send className="w-4 h-4" />
@@ -2792,7 +2793,7 @@ export default function ProjectsHubPage({
                           <button
                             onClick={() => handleDeleteFile(file.id, file.name)}
                             className="p-2 rounded-full border border-[#EAE2DC] hover:border-red-300 hover:bg-red-50 text-[#888888] hover:text-red-600 transition-colors cursor-pointer"
-                            title="Delete file"
+                            title="Delete file" aria-label="Delete file"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -3444,6 +3445,7 @@ export default function ProjectsHubPage({
                   setIsNewProjectModalOpen(false);
                   setWizardStep(1);
                 }}
+                aria-label="Close dialog"
                 className="p-1.5 rounded-full text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC] cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -3741,6 +3743,7 @@ export default function ProjectsHubPage({
               </div>
               <button
                 onClick={() => setIsUploadModalOpen(false)}
+                aria-label="Close dialog"
                 className="p-1 rounded-full text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC] cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -3865,6 +3868,7 @@ export default function ProjectsHubPage({
               </div>
               <button
                 onClick={() => setIsInviteModalOpen(false)}
+                aria-label="Close dialog"
                 className="p-1 rounded-full text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC] cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -3958,6 +3962,7 @@ export default function ProjectsHubPage({
               </div>
               <button
                 onClick={() => setReleaseConfirmPayment(null)}
+                aria-label="Close dialog"
                 className="p-1 rounded-full text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC] cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -4158,6 +4163,7 @@ export default function ProjectsHubPage({
               </div>
               <button
                 onClick={() => setIsNewTaskModalOpen(false)}
+                aria-label="Close dialog"
                 className="p-1 rounded-full text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC] cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -4371,6 +4377,7 @@ export default function ProjectsHubPage({
               </div>
               <button
                 onClick={() => setIsDisputeModalOpen(false)}
+                aria-label="Close dialog"
                 className="p-1 rounded-full text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC] cursor-pointer"
               >
                 <X className="w-5 h-5" />
