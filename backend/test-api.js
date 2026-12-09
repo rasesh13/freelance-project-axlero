@@ -193,6 +193,13 @@ async function runApiTestSuite() {
     assert(res.data.pagination.total >= 1);
   });
 
+  await test('GET /api/projects rejects invalid page and limit values', async () => {
+    for (const query of ['page=-1', 'page=0', 'page=1abc', 'page=10001', 'limit=0', 'limit=101', 'limit=2abc', 'paginate=yes']) {
+      const res = await request(`/api/projects?${query}`);
+      assert.strictEqual(res.status, 400, `Expected ${query} to be rejected`);
+    }
+  });
+
   await test('POST /api/projects creates a new project with valid budget', async () => {
     const newProj = {
       title: 'E2E Automated Sprint Initiative',
