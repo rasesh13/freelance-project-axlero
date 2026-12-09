@@ -816,6 +816,10 @@ export default function ProjectsHubPage({
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     const text = (quickText ?? chatInputText).trim();
     if (!text) return;
+    if (messageThreads.length === 0) {
+      triggerToast('No Conversation', 'Open a conversation before sending a message.', 'error');
+      return;
+    }
 
     try {
       const response = await sendMessage({ thread_id: activeThreadId, text, project: activeThread?.project || 'General Collaboration' });
