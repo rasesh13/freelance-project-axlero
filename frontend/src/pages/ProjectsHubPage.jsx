@@ -3610,33 +3610,7 @@ export default function ProjectsHubPage({
       />
     </div>
   ))}
-
-                  <div className="p-3.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] space-y-2">
-                    <div className="flex items-center justify-between text-xs font-bold text-[#171717]">
-                      <span>Milestone 2</span>
-                      <span className="text-[#F36B21]">{m2Pct}% Allocation</span>
-                    </div>
-                    <input
-                      type="text"
-                      value={m2Name}
-                      onChange={(e) => setM2Name(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-xl bg-white border border-[#EAE2DC] text-xs font-semibold"
-                    />
-                  </div>
-
-                  <div className="p-3.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] space-y-2">
-                    <div className="flex items-center justify-between text-xs font-bold text-[#171717]">
-                      <span>Milestone 3</span>
-                      <span className="text-[#F36B21]">{m3Pct}% Allocation</span>
-                    </div>
-                    <input
-                      type="text"
-                      value={m3Name}
-                      onChange={(e) => setM3Name(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-xl bg-white border border-[#EAE2DC] text-xs font-semibold"
-                    />
-                  </div>
-                </div>
+</div>
 
                 <div className="p-3 rounded-xl bg-[#FFF3EC] border border-[#FCE2D3] space-y-2">
                   <div className="flex items-center justify-between text-xs font-bold text-[#171717]">
