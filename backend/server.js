@@ -2865,7 +2865,10 @@ app.post('/api/newsletter', (req, res) => {
 
 app.get('/api/search', (req, res) => {
   try {
-    const q = (req.query.q || '').toString().trim().toLowerCase();
+    if (req.query.q !== undefined && (typeof req.query.q !== 'string' || req.query.q.length > 100)) {
+      return res.status(400).json({ error: 'Search query must be text of 100 characters or fewer' });
+    }
+    const q = (req.query.q || '').trim().toLowerCase();
     const talents = db
       .prepare(`SELECT t.* FROM talents t JOIN users u ON u.id = t.user_id AND u.role = 'freelancer'`)
       .all()
