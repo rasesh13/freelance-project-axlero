@@ -604,6 +604,14 @@ async function runApiTestSuite() {
     assert.strictEqual((await request('/api/search?q=')).status, 200);
   });
 
+  await test('POST /api/newsletter rejects oversized email addresses', async () => {
+    const res = await request('/api/newsletter', {
+      method: 'POST',
+      body: JSON.stringify({ email: `${'a'.repeat(250)}@example.com` }),
+    });
+    assert.strictEqual(res.status, 400);
+  });
+
   await test('GET /api/workspace/export returns complete structured workspace JSON snapshot', async () => {
     const res = await request('/api/workspace/export');
     assert.strictEqual(res.status, 200);
