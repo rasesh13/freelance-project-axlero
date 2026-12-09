@@ -506,11 +506,15 @@ export default function ProjectsHubPage({
     return () => clearInterval(interval);
   }, [isTimerRunning]);
 
+  // Clear the toast timer when leaving the page
+  useEffect(() => () => clearTimeout(toastTimerRef.current), []);
+
   // Close any open modal with the Escape key
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return;
       setIsNewProjectModalOpen(false);
+      setWizardStep(1);
       setIsUploadModalOpen(false);
       setIsInviteModalOpen(false);
       setIsNewTaskModalOpen(false);
