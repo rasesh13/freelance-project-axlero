@@ -174,6 +174,14 @@ async function runApiTestSuite() {
     assert(res.data.length > 0, 'Seed projects should be present');
   });
 
+  await test('GET /api/projects rejects malformed filters', async () => {
+    for (const query of ['search=one&search=two', `category=${'x'.repeat(101)}`]) {
+      const res = await request(`/api/projects?${query}`);
+      assert.strictEqual(res.status, 400);
+    }
+    assert.strictEqual((await request('/api/projects?search=design')).status, 200);
+  });
+
   await test('GET /api/projects with page and limit returns structured pagination metadata', async () => {
     const res = await request('/api/projects?page=1&limit=3&sortBy=title&sortOrder=asc');
     assert.strictEqual(res.status, 200);
