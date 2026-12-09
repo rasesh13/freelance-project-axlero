@@ -842,9 +842,10 @@ export default function ProjectsHubPage({
     if (newFileName.trim()) {
       const name = newFileName.trim();
       try {
-        const selectedProject = projectList.find((project) => project.title === newFileProject);
+        const projectTitle = newFileProject || uploadProjectOptions[0]?.title || '';
+        const selectedProject = projectList.find((project) => project.title === projectTitle);
         setIsUploadingFile(true);
-        const res = await uploadFile({ file: selectedUploadFile, name, size: newFileSize || 'Unknown', project: newFileProject, projectId: selectedProject?.id });
+        const res = await uploadFile({ file: selectedUploadFile, name, size: newFileSize || 'Unknown', project: projectTitle, projectId: selectedProject?.id });
         const savedFile = res?.file || {
           id: `f-${crypto.randomUUID()}`,
           name,
@@ -852,7 +853,7 @@ export default function ProjectsHubPage({
           type: name.endsWith('.pdf') ? 'pdf' : name.endsWith('.fig') ? 'figma' : 'archive',
           uploaded_by: currentUser?.name || 'You',
           date: 'Today',
-          project: newFileProject,
+          project: projectTitle,
         };
         setFilesList((prev) => [savedFile, ...prev]);
         setIsUploadModalOpen(false);
