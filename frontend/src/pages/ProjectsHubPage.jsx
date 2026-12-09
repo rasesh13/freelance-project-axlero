@@ -967,7 +967,7 @@ export default function ProjectsHubPage({
       setPaymentsList((prev) =>
         prev.map((p) => (p.id === paymentId ? { ...p, status: 'Released' } : p))
       );
-      triggerToast('Escrow Payment Released', res.message || 'Milestone funds credited to contractor balance.');
+      triggerToast('Escrow Payment Released', res.message || 'Demo release recorded. No funds were moved.');
       return true;
     } catch (err) {
       console.error('Failed to release escrow:', err);
@@ -2582,7 +2582,7 @@ export default function ProjectsHubPage({
                     <div className="flex items-center justify-between">
                       <div>
                         <h3 className="text-sm font-bold text-[#171717]">Conversations</h3>
-                        <p className="text-[11px] text-[#888888]">Live team & client feedback threads</p>
+                        <p className="text-[11px] text-[#888888]">Team & client feedback threads</p>
                       </div>
                       <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                     </div>
@@ -3153,7 +3153,7 @@ export default function ProjectsHubPage({
                       <div>
                         <h4 className="text-xs font-bold text-[#171717] flex items-center gap-1.5">
                           <ShieldAlert className="w-4 h-4 text-[#F36B21]" />
-                          <span>Escrow Mediation & Dispute Center</span>
+                          <span>Dispute Center</span>
                         </h4>
                         <p className="text-[11px] text-[#777777] mt-0.5">
                           Record a contract concern for review in this demo workspace.
@@ -3483,7 +3483,7 @@ export default function ProjectsHubPage({
               {[
                 { s: 1, label: 'Scope' },
                 { s: 2, label: 'Milestones' },
-                { s: 3, label: 'Budget & Escrow' },
+                { s: 3, label: 'Budget' },
               ].map((st) => (
                 <div key={st.s} className="flex items-center gap-2 flex-1">
                   <div
@@ -3586,7 +3586,7 @@ export default function ProjectsHubPage({
             {wizardStep === 2 && (
               <div className="space-y-4 animate-in fade-in duration-150">
                 <p className="text-xs text-[#777777]">
-                  Define milestone phases to protect both your deliverables and developer payments via automated escrow.
+                  Define the milestone phases for this project.
                 </p>
 
                <div className="space-y-3">
@@ -4377,7 +4377,7 @@ export default function ProjectsHubPage({
             <div className="flex items-start justify-between">
               <div>
                 <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-800 text-xs font-semibold border border-red-200">
-                  Escrow Dispute & Arbitration
+                  Demo Dispute Record
                 </span>
                 <h3 className="text-lg font-bold text-[#171717] mt-1.5">File Mediation Claim</h3>
               <p className="text-xs text-[#777777]">Record a concern about this contract for review.</p>
