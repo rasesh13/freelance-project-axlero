@@ -582,6 +582,13 @@ async function runApiTestSuite() {
     assert(Array.isArray(res.data));
   });
 
+  await test('POST /api/messages rejects malformed conversation metadata', async () => {
+    for (const extra of [{ thread_id: { id: 'bad' } }, { project: { name: 'bad' } }, { recipientName: 'x'.repeat(201) }]) {
+      const res = await request('/api/messages', { method: 'POST', body: JSON.stringify({ text: 'Hello', ...extra }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
   await test('GET /api/stats returns live aggregated dashboard KPIs', async () => {
     const res = await request('/api/stats');
     assert.strictEqual(res.status, 200);
