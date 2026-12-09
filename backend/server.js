@@ -929,6 +929,11 @@ app.get('/api/projects', optionalAuth, (req, res) => {
     if ([status, search, category, sortBy, sortOrder, scope].some((value) => value !== undefined && (typeof value !== 'string' || value.length > 100))) {
       return res.status(400).json({ error: 'Project filters must be text of 100 characters or fewer' });
     }
+    if ((page !== undefined && (typeof page !== 'string' || !/^[1-9]\d*$/.test(page) || Number(page) > 10000)) ||
+        (limit !== undefined && (typeof limit !== 'string' || !/^[1-9]\d*$/.test(limit) || Number(limit) > 100)) ||
+        (paginate !== undefined && !['true', 'false'].includes(paginate))) {
+      return res.status(400).json({ error: 'Invalid project pagination parameters' });
+    }
     let rows = db.prepare(`
       SELECT p.* FROM projects p
       JOIN users u ON u.id = p.client_id AND u.role = 'client'
