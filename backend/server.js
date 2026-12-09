@@ -2151,6 +2151,13 @@ app.post('/api/messages', authenticateToken, (req, res) => {
     if (typeof text !== 'string' || !text.trim() || text.trim().length > 5000) {
       return res.status(400).json({ error: 'Message text must be 1 to 5,000 characters' });
     }
+    const metadata = [
+      [thread_id, 100], [project, 200], [recipientName, 200],
+      [recipientId, 100], [recipientRole, 100], [recipientAvatar, 2048],
+    ];
+    if (metadata.some(([value, max]) => value !== undefined && (typeof value !== 'string' || value.length > max))) {
+      return res.status(400).json({ error: 'Invalid conversation metadata' });
+    }
 
     let targetThreadId = thread_id;
 
