@@ -2851,7 +2851,7 @@ app.post('/api/bookmarks/toggle', authenticateToken, (req, res) => {
 app.post('/api/newsletter', (req, res) => {
   try {
     const { email } = req.body || {};
-    if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (typeof email !== 'string' || email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       return res.status(400).json({ error: 'Please enter a valid email address' });
     }
     const clean = email.trim().toLowerCase();
