@@ -718,7 +718,7 @@ export default function ProjectsHubPage({
         setNewTitle('');
         setNewDesc('');
         setWizardStep(1);
-        triggerToast('Project Created')
+        triggerToast('Project Created', `Published "${createdProj.title}" to workspace!`);
       } catch (err) {
         console.error('Failed to create project on backend:', err);
         triggerToast('Project Not Saved', err.message || 'Could not publish the project.', 'error');
