@@ -1593,7 +1593,7 @@ export default function ProjectsHubPage({
 
                     {/* Find More Work */}
                     <button
-                      onClick={() => setCurrentPage('work')}
+                      onClick={() => setCurrentPage?.('work')}
                       className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-md shadow-orange-500/20 shrink-0 transition-transform active:scale-95 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
@@ -2292,7 +2292,7 @@ export default function ProjectsHubPage({
 
                   <div className="flex items-center gap-3">
                     <button
-                      onClick={() => setCurrentPage('work')}
+                      onClick={() => setCurrentPage?.('work')}
                       className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-md shadow-orange-500/20 shrink-0 transition-transform active:scale-95 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
