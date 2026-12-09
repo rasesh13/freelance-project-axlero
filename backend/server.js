@@ -926,6 +926,9 @@ app.get('/api/talents/:id', (req, res) => {
 app.get('/api/projects', optionalAuth, (req, res) => {
   try {
     const { status, search, category, page, limit, sortBy, sortOrder, paginate, scope } = req.query;
+    if ([status, search, category, sortBy, sortOrder, scope].some((value) => value !== undefined && (typeof value !== 'string' || value.length > 100))) {
+      return res.status(400).json({ error: 'Project filters must be text of 100 characters or fewer' });
+    }
     let rows = db.prepare(`
       SELECT p.* FROM projects p
       JOIN users u ON u.id = p.client_id AND u.role = 'client'
