@@ -598,6 +598,12 @@ async function runApiTestSuite() {
     assert(res.data.projects.length > 0);
   });
 
+  await test('GET /api/search rejects repeated or oversized queries', async () => {
+    assert.strictEqual((await request('/api/search?q=one&q=two')).status, 400);
+    assert.strictEqual((await request(`/api/search?q=${'x'.repeat(101)}`)).status, 400);
+    assert.strictEqual((await request('/api/search?q=')).status, 200);
+  });
+
   await test('GET /api/workspace/export returns complete structured workspace JSON snapshot', async () => {
     const res = await request('/api/workspace/export');
     assert.strictEqual(res.status, 200);
