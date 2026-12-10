@@ -2329,6 +2329,7 @@ app.get('/api/files/:id/download', authenticateToken, (req, res) => {
     const storedMime = String(file.mime_type || '').toLowerCase();
     const activeContent = /^(text\/html|application\/xhtml|image\/svg|text\/javascript|application\/javascript|text\/xml|application\/xml)/.test(storedMime);
     res.setHeader('Content-Type', storedMime && !activeContent ? storedMime : 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(file.name)}`);
     res.send(Buffer.from(file.content_base64, 'base64'));
   } catch (err) {
