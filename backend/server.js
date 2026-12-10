@@ -2831,7 +2831,7 @@ app.post('/api/bookmarks/toggle', authenticateToken, (req, res) => {
   try {
     const { itemType, itemId } = req.body || {};
     const bookmarkTables = { project: 'projects', talent: 'talents', resource: 'resources' };
-    if (!Object.hasOwn(bookmarkTables, itemType) || typeof itemId !== 'string' || !itemId.trim()) return res.status(400).json({ error: 'Choose a valid item to save' });
+    if (!Object.hasOwn(bookmarkTables, itemType) || typeof itemId !== 'string' || !itemId.trim() || itemId.length > 100) return res.status(400).json({ error: 'Choose a valid item to save' });
     if (!db.prepare(`SELECT id FROM ${bookmarkTables[itemType]} WHERE id = ?`).get(itemId)) return res.status(404).json({ error: 'Item not found' });
     const userId = req.user.id;
     const existing = db.prepare('SELECT id FROM bookmarks WHERE user_id = ? AND item_type = ? AND item_id = ?').get(userId, itemType, itemId);
