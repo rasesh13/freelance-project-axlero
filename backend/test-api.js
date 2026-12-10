@@ -611,6 +611,11 @@ async function runApiTestSuite() {
     assert.strictEqual((await request('/api/search?q=')).status, 200);
   });
 
+  await test('GET /api/bookmarks validates type filters', async () => {
+    assert.strictEqual((await request('/api/bookmarks?type=invalid')).status, 400);
+    assert.strictEqual((await request('/api/bookmarks?type=project')).status, 200);
+  });
+
   await test('POST /api/newsletter rejects oversized email addresses', async () => {
     const res = await request('/api/newsletter', {
       method: 'POST',
