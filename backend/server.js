@@ -2813,6 +2813,9 @@ app.get('/api/bookmarks', authenticateToken, (req, res) => {
   try {
     const userId = req.user.id;
     const { type } = req.query;
+    if (type !== undefined && !['project', 'talent', 'resource'].includes(type)) {
+      return res.status(400).json({ error: 'Choose a valid bookmark type' });
+    }
     let rows = db.prepare('SELECT * FROM bookmarks WHERE user_id = ?').all(userId);
     if (type) {
       rows = rows.filter((r) => r.item_type === type);
