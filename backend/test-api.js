@@ -659,6 +659,11 @@ async function runApiTestSuite() {
     assert(limited.data.length <= 2);
   });
 
+  await test('GET /api/audit-logs rejects malformed action filters', async () => {
+    assert.strictEqual((await request('/api/audit-logs?action=one&action=two')).status, 400);
+    assert.strictEqual((await request(`/api/audit-logs?entity_type=${'x'.repeat(101)}`)).status, 400);
+  });
+
   await test('POST /api/audit-logs records custom security telemetry event', async () => {
     const res = await request('/api/audit-logs', {
       method: 'POST',
