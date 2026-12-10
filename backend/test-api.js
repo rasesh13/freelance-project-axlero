@@ -678,6 +678,15 @@ async function runApiTestSuite() {
     assert(res.data.id && res.data.id.startsWith('audit-'));
   });
 
+  await test('POST /api/audit-logs rejects oversized event fields', async () => {
+    for (const extra of [{ action: 'x'.repeat(61) }, { entity_type: 'x'.repeat(61) }, { details: 'x'.repeat(1001) }, { entity_id: { id: 'bad' } }]) {
+      const res = await request('/api/audit-logs', {
+        method: 'POST', body: JSON.stringify({ action: 'security.check', entity_type: 'device', ...extra }),
+      });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
   await test('GET /api/finances/export generates standard CSV financial ledger', async () => {
     const res = await request('/api/finances/export');
     assert.strictEqual(res.status, 200);
