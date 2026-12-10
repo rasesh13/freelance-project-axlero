@@ -3145,6 +3145,9 @@ app.get('/api/finances/export', authenticateToken, (req, res) => {
 app.get('/api/audit-logs', authenticateToken, (req, res) => {
   try {
     const { action, entity_type, limit = 50 } = req.query;
+    if ([action, entity_type].some((value) => value !== undefined && (typeof value !== 'string' || value.length > 100))) {
+      return res.status(400).json({ error: 'Audit log filters must be text of 100 characters or fewer' });
+    }
     let query = 'SELECT * FROM audit_logs WHERE user_id = ?';
     const params = [req.user.id];
 
