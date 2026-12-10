@@ -616,6 +616,13 @@ async function runApiTestSuite() {
     assert.strictEqual((await request('/api/bookmarks?type=project')).status, 200);
   });
 
+  await test('POST /api/bookmarks/toggle rejects oversized identifiers', async () => {
+    const res = await request('/api/bookmarks/toggle', {
+      method: 'POST', body: JSON.stringify({ itemType: 'project', itemId: 'x'.repeat(101) }),
+    });
+    assert.strictEqual(res.status, 400);
+  });
+
   await test('POST /api/newsletter rejects oversized email addresses', async () => {
     const res = await request('/api/newsletter', {
       method: 'POST',
