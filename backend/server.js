@@ -3176,17 +3176,21 @@ app.get('/api/audit-logs', authenticateToken, (req, res) => {
 app.post('/api/audit-logs', authenticateToken, (req, res) => {
   try {
     const { action, entity_type, entity_id, details } = req.body || {};
-    if (typeof action !== 'string' || !action.trim() || typeof entity_type !== 'string' || !entity_type.trim()) {
-      return res.status(400).json({ error: 'Action and entity_type are required' });
+    const serializedDetails = details == null ? null : typeof details === 'string' ? details : JSON.stringify(details);
+    if (typeof action !== 'string' || !action.trim() || action.trim().length > 60 ||
+        typeof entity_type !== 'string' || !entity_type.trim() || entity_type.trim().length > 60 ||
+        (entity_id != null && (typeof entity_id !== 'string' || entity_id.length > 100)) ||
+        (serializedDetails != null && serializedDetails.length > 1000)) {
+      return res.status(400).json({ error: 'Invalid audit event fields or field length' });
     }
     const userId = req.user ? req.user.id : 'anonymous';
     const ip = getClientIp(req);
     const id = logAuditEvent({
       userId,
-      action: `client.${action.trim().slice(0, 60)}`,
-      entityType: entity_type.trim().slice(0, 60),
-      entityId: entity_id ? String(entity_id).slice(0, 100) : null,
-      details: details ? String(typeof details === 'string' ? details : JSON.stringify(details)).slice(0, 1000) : null,
+      action: `client.${action.trim()}`,
+      entityType: entity_type.trim(),
+      entityId: entity_id || null,
+      details: serializedDetails || null,
       ip,
     });
     res.status(201).json({ success: true, id });
