@@ -428,6 +428,14 @@ async function runApiTestSuite() {
     createdFileId = res.data.file.id;
   });
 
+  await test('GET /api/files/:id/download sends safe attachment headers', async () => {
+    const res = await request(`/api/files/${createdFileId}/download`);
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.headers.get('x-content-type-options'), 'nosniff');
+    assert(res.headers.get('content-disposition').startsWith('attachment;'));
+    assert.strictEqual(res.data, 'E2E file content');
+  });
+
   // -------------------------------------------------------------------------
   // 6. WALLET, TIME LOGGING & ESCROW DISBURSEMENT
   // -------------------------------------------------------------------------
