@@ -152,6 +152,14 @@ async function runApiTestSuite() {
     assert.strictEqual(res.data.user.id, currentTestUser.id);
   });
 
+  await test('PATCH /api/auth/profile rejects oversized public text', async () => {
+    for (const field of ['title', 'location', 'about']) {
+      const limit = field === 'about' ? 5001 : 121;
+      const res = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ [field]: 'x'.repeat(limit) }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
   await test('POST /api/auth/login authenticates client workspace owner', async () => {
     const res = await request('/api/auth/login', {
       method: 'POST',
