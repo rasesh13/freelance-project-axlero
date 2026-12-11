@@ -741,6 +741,9 @@ app.patch('/api/auth/profile', authenticateToken, (req, res) => {
       return res.status(400).json({ error: 'Skills must contain up to 30 names of 1 to 50 characters' });
     }
     const cleanSkills = skills?.map((skill) => skill.trim()).filter((skill, index, all) => all.findIndex((candidate) => candidate.toLowerCase() === skill.toLowerCase()) === index);
+    if (available !== undefined && typeof available !== 'boolean') {
+      return res.status(400).json({ error: 'Availability must be true or false' });
+    }
     const nextName = name === undefined ? req.user.name : String(name).trim();
     const selectedStyle = avatarStyle || generatedAvatarStyle(avatar) || generatedAvatarStyle(req.user.avatar);
     const nextAvatar = avatarStyle !== undefined || generatedAvatarStyle(avatar)
