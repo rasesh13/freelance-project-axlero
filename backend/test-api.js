@@ -181,6 +181,13 @@ async function runApiTestSuite() {
     }
   });
 
+  await test('PUT /api/settings rejects unsupported digest schedules', async () => {
+    const rejected = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ emailDigest: 'Hourly' }) });
+    assert.strictEqual(rejected.status, 400);
+    const accepted = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ emailDigest: 'Weekly' }) });
+    assert.strictEqual(accepted.status, 200);
+  });
+
   await test('POST /api/auth/login authenticates client workspace owner', async () => {
     const res = await request('/api/auth/login', {
       method: 'POST',
