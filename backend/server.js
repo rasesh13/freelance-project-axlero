@@ -722,9 +722,9 @@ app.patch('/api/auth/profile', authenticateToken, (req, res) => {
     if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 100)) {
       return res.status(400).json({ error: 'Name must be 1 to 100 characters' });
     }
-    for (const [label, value] of [['Title', title], ['Location', location], ['About', about]]) {
-      if (value !== undefined && typeof value !== 'string') {
-        return res.status(400).json({ error: `${label} must be text` });
+    for (const [label, value, max] of [['Title', title, 120], ['Location', location, 120], ['About', about, 5000]]) {
+      if (value !== undefined && (typeof value !== 'string' || value.length > max)) {
+        return res.status(400).json({ error: `${label} must be text up to ${max} characters` });
       }
     }
     if (avatar !== undefined && (typeof avatar !== 'string' || !/^(https:\/\/|\/api\/avatar)/.test(avatar.trim()))) {
