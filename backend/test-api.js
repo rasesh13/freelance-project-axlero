@@ -167,6 +167,13 @@ async function runApiTestSuite() {
     }
   });
 
+  await test('PATCH /api/auth/profile rejects ambiguous availability', async () => {
+    for (const available of ['false', 0, null]) {
+      const res = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ available }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
   await test('POST /api/auth/login authenticates client workspace owner', async () => {
     const res = await request('/api/auth/login', {
       method: 'POST',
