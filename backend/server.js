@@ -848,6 +848,9 @@ app.put('/api/settings', authenticateToken, (req, res) => {
     if ([autoEscrowRelease, twoFactorAuth].some((value) => value !== undefined && typeof value !== 'boolean')) {
       return res.status(400).json({ error: 'Security and release settings must be true or false' });
     }
+    if (emailDigest !== undefined && !['Daily', 'Weekly', 'Never'].includes(emailDigest)) {
+      return res.status(400).json({ error: 'Email digest must be Daily, Weekly, or Never' });
+    }
     const cleanText = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
     if (cleanText(billingEmail) && !EMAIL_PATTERN.test(cleanText(billingEmail))) {
       return res.status(400).json({ error: 'Enter a valid billing email' });
