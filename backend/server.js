@@ -737,6 +737,10 @@ app.patch('/api/auth/profile', authenticateToken, (req, res) => {
     if (avatarStyle !== undefined && !['masculine', 'feminine', 'neutral'].includes(avatarStyle)) {
       return res.status(400).json({ error: 'Choose a valid avatar appearance' });
     }
+    if (skills !== undefined && (!Array.isArray(skills) || skills.length > 30 || skills.some((skill) => typeof skill !== 'string' || !skill.trim() || skill.trim().length > 50))) {
+      return res.status(400).json({ error: 'Skills must contain up to 30 names of 1 to 50 characters' });
+    }
+    const cleanSkills = skills?.map((skill) => skill.trim()).filter((skill, index, all) => all.findIndex((candidate) => candidate.toLowerCase() === skill.toLowerCase()) === index);
     const nextName = name === undefined ? req.user.name : String(name).trim();
     const selectedStyle = avatarStyle || generatedAvatarStyle(avatar) || generatedAvatarStyle(req.user.avatar);
     const nextAvatar = avatarStyle !== undefined || generatedAvatarStyle(avatar)
@@ -774,7 +778,7 @@ app.patch('/api/auth/profile', authenticateToken, (req, res) => {
         safeRate,
         location === undefined ? null : String(location).trim(),
         about === undefined ? null : String(about).trim(),
-        skills === undefined ? null : JSON.stringify(Array.isArray(skills) ? skills.map(String).map((s) => s.trim()).filter(Boolean) : []),
+        cleanSkills === undefined ? null : JSON.stringify(cleanSkills),
         available === undefined ? null : (available ? 1 : 0),
         req.user.id
       );
