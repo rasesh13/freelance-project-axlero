@@ -845,6 +845,9 @@ app.put('/api/settings', authenticateToken, (req, res) => {
         return res.status(400).json({ error: `${label} must be text up to ${max} characters` });
       }
     }
+    if ([autoEscrowRelease, twoFactorAuth].some((value) => value !== undefined && typeof value !== 'boolean')) {
+      return res.status(400).json({ error: 'Security and release settings must be true or false' });
+    }
     const cleanText = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
     if (cleanText(billingEmail) && !EMAIL_PATTERN.test(cleanText(billingEmail))) {
       return res.status(400).json({ error: 'Enter a valid billing email' });
