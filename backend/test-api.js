@@ -174,6 +174,13 @@ async function runApiTestSuite() {
     }
   });
 
+  await test('PUT /api/settings rejects nonboolean switches', async () => {
+    for (const body of [{ autoEscrowRelease: 'false' }, { twoFactorAuth: 1 }]) {
+      const res = await request('/api/settings', { method: 'PUT', body: JSON.stringify(body) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
   await test('POST /api/auth/login authenticates client workspace owner', async () => {
     const res = await request('/api/auth/login', {
       method: 'POST',
