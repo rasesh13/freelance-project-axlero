@@ -160,6 +160,13 @@ async function runApiTestSuite() {
     }
   });
 
+  await test('PATCH /api/auth/profile rejects malformed skills', async () => {
+    for (const skills of [{ node: true }, ['Node.js', { name: 'SQLite' }], Array(31).fill('Node.js')]) {
+      const res = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ skills }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
   await test('POST /api/auth/login authenticates client workspace owner', async () => {
     const res = await request('/api/auth/login', {
       method: 'POST',
