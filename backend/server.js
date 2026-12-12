@@ -1067,6 +1067,7 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       deadline = null,
       skills = [],
       team = [],
+      milestones = [],
     } = req.body || {};
 
     if (typeof title !== 'string' || !title.trim()) {
@@ -1075,6 +1076,8 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
     if (typeof category !== 'string' || !category.trim() || !Array.isArray(skills) || !Array.isArray(team)) {
       return res.status(400).json({ error: 'Project category, skills, or team is invalid' });
     }
+    const cleanMilestones = normalizeProjectMilestones(milestones);
+    if (cleanMilestones === null) return res.status(400).json({ error: 'Milestone phases must total 100 percent' });
     if (deadline !== null && (typeof deadline !== 'string' || !deadline.trim() || Number.isNaN(Date.parse(deadline)))) {
       return res.status(400).json({ error: 'Please provide a valid deadline' });
     }
@@ -1107,8 +1110,8 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       INSERT INTO projects (
         id, title, category, description, budget, budget_min, budget_max, budget_type,
         duration, skills, featured, status, progress, deadline, client_id, client_name,
-        client_rating, thumbnail, team, team_extra, type
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        client_rating, thumbnail, team, milestones, team_extra, type
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       title.trim(),
@@ -1129,6 +1132,7 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       0,
       thumbnail,
       JSON.stringify(teamMembers),
+      JSON.stringify(cleanMilestones),
       0,
       category.includes('Design') ? 'design' : category.includes('AI') ? 'ai' : 'dev'
     );
