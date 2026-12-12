@@ -154,7 +154,7 @@ function runDatabaseTestSuite() {
 
   test('Projects table schema has budget, status, progress, deadline', () => {
     const cols = db.prepare('PRAGMA table_info(projects)').all().map((c) => c.name);
-    const required = ['id', 'title', 'category', 'budget', 'status', 'progress', 'deadline', 'skills'];
+    const required = ['id', 'title', 'category', 'budget', 'status', 'progress', 'deadline', 'skills', 'milestones'];
     for (const r of required) {
       assert(cols.includes(r), `projects table missing column: ${r}`);
     }
