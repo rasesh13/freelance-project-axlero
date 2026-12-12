@@ -129,18 +129,44 @@ function EmptyState({ icon: Icon, title, message }) {
 }
 
 // Maps the tab requested by the app (initialTab) to the sidebar item for the current role
-const CLIENT_NAV_IDS = ['projects', 'kanban', 'proposals', 'messages', 'files', 'team', 'payments', 'settings'];
-const FREELANCER_NAV_IDS = ['contracts', 'kanban', 'my_proposals', 'earnings', 'messages', 'files', 'profile', 'settings'];
+const CLIENT_NAV_IDS = [
+  "projects",
+  "kanban",
+  "proposals",
+  "messages",
+  "files",
+  "team",
+  "payments",
+  "settings",
+];
+const FREELANCER_NAV_IDS = [
+  "contracts",
+  "kanban",
+  "my_proposals",
+  "earnings",
+  "messages",
+  "files",
+  "profile",
+  "settings",
+];
 
 function resolveSidebarNav(initialTab, userRole) {
-  const isFreelancer = userRole === 'freelancer';
+  const isFreelancer = userRole === "freelancer";
   const validIds = isFreelancer ? FREELANCER_NAV_IDS : CLIENT_NAV_IDS;
-  const fallback = isFreelancer ? 'contracts' : 'projects';
-  if (!initialTab || initialTab === 'projects') return fallback;
+  const fallback = isFreelancer ? "contracts" : "projects";
+  if (!initialTab || initialTab === "projects") return fallback;
 
   const roleTabMap = isFreelancer
-    ? { proposals: 'my_proposals', payments: 'earnings', contracts: 'contracts' }
-    : { my_proposals: 'proposals', earnings: 'payments', contracts: 'projects' };
+    ? {
+        proposals: "my_proposals",
+        payments: "earnings",
+        contracts: "contracts",
+      }
+    : {
+        my_proposals: "proposals",
+        earnings: "payments",
+        contracts: "projects",
+      };
 
   const resolved = roleTabMap[initialTab] || initialTab;
   return validIds.includes(resolved) ? resolved : fallback;
@@ -1570,7 +1596,11 @@ export default function ProjectsHubPage({
                       </div>
                       <div>
                         <div className="text-lg font-bold text-[#171717]">
-                          {freelancerContracts.length}
+                          {
+                            freelancerContracts.filter(
+                              (c) => c.status !== "Completed",
+                            ).length
+                          }
                         </div>
                         <div className="text-xs text-[#777777] font-medium">
                           Active Contracts
@@ -1851,7 +1881,8 @@ export default function ProjectsHubPage({
                       My Projects
                     </h2>
                     <p className="text-xs text-[#888888] mt-0.5">
-                      Showing {displayedProjects.length} active initiatives
+                      Showing {displayedProjects.length}{" "}
+                      {displayedProjects.length === 1 ? "project" : "projects"}
                     </p>
                   </div>
 
@@ -2427,7 +2458,11 @@ export default function ProjectsHubPage({
                         Milestone Escrow
                       </span>
                       <span className="text-xl font-bold text-emerald-600 mt-0.5 block tabular-nums truncate">
-                        {formatUsd(userRole === 'client' ? clientEscrowHolding : escrowBalance)}
+                        {formatUsd(
+                          userRole === "client"
+                            ? clientEscrowHolding
+                            : escrowBalance,
+                        )}
                       </span>
                     </div>
                     <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold shrink-0">
@@ -2441,7 +2476,9 @@ export default function ProjectsHubPage({
                         Sprint Deadline
                       </span>
                       <span className="text-xl font-bold text-[#171717] mt-0.5 block truncate">
-                        {projectList[0]?.deadline || projectList[0]?.dueDate || 'Not set'}
+                        {projectList[0]?.deadline ||
+                          projectList[0]?.dueDate ||
+                          "Not set"}
                       </span>
                     </div>
                     <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold shrink-0">
@@ -4255,24 +4292,27 @@ export default function ProjectsHubPage({
                     </h3>
 
                     <div className="space-y-2.5 pt-1 text-xs">
-                      {projectList.slice(0, 3).map((p, idx) => (
-                        <div
-                          key={p.id}
-                          className="flex items-center justify-between p-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC]"
-                        >
-                          <div className="flex items-center gap-2 min-w-0 pr-2">
-                            <span
-                              className={`w-2.5 h-2.5 rounded-full shrink-0 ${idx === 0 ? "bg-[#F36B21]" : "bg-amber-500"}`}
-                            />
-                            <span className="font-semibold text-[#171717] truncate">
-                              {p.title}
+                      {projectList
+                        .filter((p) => p.status !== "Completed")
+                        .slice(0, 3)
+                        .map((p, idx) => (
+                          <div
+                            key={p.id}
+                            className="flex items-center justify-between p-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC]"
+                          >
+                            <div className="flex items-center gap-2 min-w-0 pr-2">
+                              <span
+                                className={`w-2.5 h-2.5 rounded-full shrink-0 ${idx === 0 ? "bg-[#F36B21]" : "bg-amber-500"}`}
+                              />
+                              <span className="font-semibold text-[#171717] truncate">
+                                {p.title}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-medium text-[#777777] shrink-0">
+                              {p.deadline}
                             </span>
                           </div>
-                          <span className="text-[10px] font-medium text-[#777777] shrink-0">
-                            {p.deadline}
-                          </span>
-                        </div>
-                      ))}
+                        ))}
                     </div>
                   </div>
 
@@ -4291,7 +4331,7 @@ export default function ProjectsHubPage({
                         onClick={() => setIsNewProjectModalOpen(true)}
                         className="px-4 py-1.5 rounded-full bg-[#F36B21] text-white text-xs font-semibold hover:bg-[#e05e16] transition-colors shadow-xs mt-2 flex items-center gap-1.5 cursor-pointer"
                       >
-                        <span>Explore Tools</span>
+                        <span>Start a Project</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
