@@ -129,23 +129,21 @@ function EmptyState({ icon: Icon, title, message }) {
 }
 
 // Maps the tab requested by the app (initialTab) to the sidebar item for the current role
+const CLIENT_NAV_IDS = ['projects', 'kanban', 'proposals', 'messages', 'files', 'team', 'payments', 'settings'];
+const FREELANCER_NAV_IDS = ['contracts', 'kanban', 'my_proposals', 'earnings', 'messages', 'files', 'profile', 'settings'];
+
 function resolveSidebarNav(initialTab, userRole) {
-  if (!initialTab || initialTab === "projects") {
-    return userRole === "freelancer" ? "contracts" : "projects";
-  }
-  const roleTabMap =
-    userRole === "freelancer"
-      ? {
-          proposals: "my_proposals",
-          payments: "earnings",
-          contracts: "contracts",
-        }
-      : {
-          my_proposals: "proposals",
-          earnings: "payments",
-          contracts: "projects",
-        };
-  return roleTabMap[initialTab] || initialTab;
+  const isFreelancer = userRole === 'freelancer';
+  const validIds = isFreelancer ? FREELANCER_NAV_IDS : CLIENT_NAV_IDS;
+  const fallback = isFreelancer ? 'contracts' : 'projects';
+  if (!initialTab || initialTab === 'projects') return fallback;
+
+  const roleTabMap = isFreelancer
+    ? { proposals: 'my_proposals', payments: 'earnings', contracts: 'contracts' }
+    : { my_proposals: 'proposals', earnings: 'payments', contracts: 'projects' };
+
+  const resolved = roleTabMap[initialTab] || initialTab;
+  return validIds.includes(resolved) ? resolved : fallback;
 }
 
 const KANBAN_COLUMNS = [
