@@ -1172,15 +1172,19 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
       });
     }
 
-    const { status, progress, deadline, budget } = req.body || {};
+    const { status, progress, deadline, budget, milestones } = req.body || {};
 
     const hasField = (field) =>
       Object.prototype.hasOwnProperty.call(req.body || {}, field);
 
-    if (!['status', 'progress', 'deadline', 'budget'].some(hasField)) {
+    if (!['status', 'progress', 'deadline', 'budget', 'milestones'].some(hasField)) {
       return res.status(400).json({
         error: 'At least one valid project field must be provided'
       });
+    }
+    const cleanMilestones = hasField('milestones') ? normalizeProjectMilestones(milestones) : null;
+    if (hasField('milestones') && cleanMilestones === null) {
+      return res.status(400).json({ error: 'Milestone phases must total 100 percent' });
     }
 
     // Validate project status
@@ -1282,7 +1286,8 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
           deadline = ?,
           budget = ?,
           budget_min = ?,
-          budget_max = ?
+          budget_max = ?,
+          milestones = ?
       WHERE id = ?
     `).run(
       hasField('status') ? status : existing.status,
@@ -1291,6 +1296,7 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
       hasField('budget') ? validatedBudget : existing.budget,
       hasField('budget') ? validatedNumeric : existing.budget_min,
       hasField('budget') ? validatedNumeric : existing.budget_max,
+      hasField('milestones') ? JSON.stringify(cleanMilestones) : existing.milestones,
       req.params.id
     );
 
