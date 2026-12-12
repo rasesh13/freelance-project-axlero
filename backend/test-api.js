@@ -245,6 +245,7 @@ async function runApiTestSuite() {
       budgetType: 'Fixed Price',
       duration: '3 Weeks',
       deadline: '2026-12-15',
+      milestones: [{ name: 'Design', percent: 40 }, { name: 'Delivery', percent: 60 }],
     };
     const res = await request('/api/projects', {
       method: 'POST',
@@ -254,6 +255,7 @@ async function runApiTestSuite() {
     assert(res.data.project && res.data.project.id);
     assert.strictEqual(res.data.project.title, newProj.title);
     assert.strictEqual(res.data.project.progress, 0);
+    assert.deepStrictEqual(res.data.project.milestones, newProj.milestones);
     assert.strictEqual(res.data.project.clientRating, 0);
     createdProjectId = res.data.project.id;
   });
@@ -266,6 +268,7 @@ async function runApiTestSuite() {
       { title: 'Negative budget', budget: '-$500' },
       { title: 'Bad deadline', budget: '$500', deadline: 'not-a-date' },
       { title: 'Bad skills', budget: '$500', skills: 'React' },
+      { title: 'Bad milestones', budget: '$500', milestones: [{ name: 'Design', percent: 90 }] },
     ]) {
       const res = await request('/api/projects', { method: 'POST', body: JSON.stringify(payload) });
       assert.strictEqual(res.status, 400, `Rejected ${JSON.stringify(payload)}`);
