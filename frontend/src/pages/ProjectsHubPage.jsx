@@ -1998,6 +1998,16 @@ export default function ProjectsHubPage({
                               {p.description}
                             </p>
 
+                            {Array.isArray(p.milestones) && p.milestones.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 pt-1" aria-label="Project milestone phases">
+                                {p.milestones.map((milestone, index) => (
+                                  <span key={`${p.id}-milestone-${index}`} className="rounded-full bg-[#FFF3EC] px-2 py-0.5 text-[10px] font-medium text-[#9C4B21]">
+                                    {milestone.name} · {milestone.percent}%
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
                             <div className="flex items-center gap-3 pt-1 text-[11px] text-[#888888]">
                               <span className="font-semibold text-[#171717]">
                                 {p.budget}
