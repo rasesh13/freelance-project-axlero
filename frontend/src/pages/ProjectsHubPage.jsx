@@ -498,13 +498,21 @@ export default function ProjectsHubPage({
   }, [userRole]);
 
   // Stopwatch: tick once per second while the timer is running
-  useEffect(() => {
-    if (!isTimerRunning) return undefined;
-    const interval = setInterval(() => {
-      setTimerSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [isTimerRunning]);
+  const timerStartRef = useRef(0);
+const timerBaseRef = useRef(0);
+
+useEffect(() => {
+  if (!isTimerRunning) return undefined;
+  timerStartRef.current = Date.now();
+  timerBaseRef.current = timerSeconds;
+  const interval = setInterval(() => {
+    setTimerSeconds(
+      timerBaseRef.current + Math.floor((Date.now() - timerStartRef.current) / 1000)
+    );
+  }, 500);
+  return () => clearInterval(interval);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [isTimerRunning]);
 
   // Clear the toast timer when leaving the page
   useEffect(() => () => clearTimeout(toastTimerRef.current), []);
