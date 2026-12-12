@@ -1437,8 +1437,8 @@ export default function ProjectsHubPage({
     (p) => p.status === "Released",
   ).length;
 
-  const totalPaymentsVolume =
-    clientEscrowHolding + pendingClearanceTotal + clientReleasedTotal;
+  //const totalPaymentsVolume =
+    //clientEscrowHolding + pendingClearanceTotal + clientReleasedTotal;
   const projectCompletionRate =
     totalProjects > 0 ? Math.round((completedCount / totalProjects) * 100) : 0;
   const acceptedProposal = proposals.find(
