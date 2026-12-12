@@ -289,6 +289,7 @@ function formatProjectRow(r) {
     clientRating: r.client_rating,
     thumbnail: r.thumbnail,
     team: safeJsonParse(r.team, []),
+    milestones: safeJsonParse(r.milestones, []),
     teamExtra: r.team_extra || 0,
     type: r.type || 'dev',
     createdAt: r.created_at,
