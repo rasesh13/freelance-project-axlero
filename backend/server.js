@@ -296,6 +296,16 @@ function formatProjectRow(r) {
   };
 }
 
+function normalizeProjectMilestones(value) {
+  if (!Array.isArray(value) || value.length > 10) return null;
+  if (value.length === 0) return [];
+  if (value.some((item) => !item || typeof item !== 'object' || Array.isArray(item) ||
+      typeof item.name !== 'string' || !item.name.trim() || item.name.trim().length > 100 ||
+      !Number.isInteger(item.percent) || item.percent < 1 || item.percent > 100)) return null;
+  if (value.reduce((sum, item) => sum + item.percent, 0) !== 100) return null;
+  return value.map((item) => ({ name: item.name.trim(), percent: item.percent }));
+}
+
 function formatContractRow(r) {
   return {
     ...r,
