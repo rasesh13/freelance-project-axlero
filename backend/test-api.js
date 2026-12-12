@@ -367,6 +367,16 @@ async function runApiTestSuite() {
     assert.strictEqual(res.data.project.budget, payload.budget);
   });
 
+  await test('PATCH /api/projects/:id revises only valid milestone plans', async () => {
+    const path = `/api/projects/${createdProjectId}`;
+    const rejected = await request(path, { method: 'PATCH', body: JSON.stringify({ milestones: [{ name: 'Delivery', percent: 80 }] }) });
+    assert.strictEqual(rejected.status, 400);
+    const milestones = [{ name: 'Build', percent: 75 }, { name: 'Review', percent: 25 }];
+    const updated = await request(path, { method: 'PATCH', body: JSON.stringify({ milestones }) });
+    assert.strictEqual(updated.status, 200);
+    assert.deepStrictEqual((await request(path)).data.milestones, milestones);
+  });
+
   // -------------------------------------------------------------------------
   // 4. KANBAN MILESTONES & DRAG AND DROP SYNC
   // -------------------------------------------------------------------------
