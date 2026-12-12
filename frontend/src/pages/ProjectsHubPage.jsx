@@ -1015,7 +1015,7 @@ export default function ProjectsHubPage({
                 ...thread,
                 lastMessage: text,
                 time: savedMessage.time || "Just now",
-                messages: [...thread.messages, savedMessage],
+                messages: [...(thread.messages || []), savedMessage],
               }
             : thread,
         ),
@@ -1383,7 +1383,7 @@ export default function ProjectsHubPage({
   useEffect(() => {
     const el = chatScrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [activeThread.messages.length, activeThreadId, activeSidebarNav]);
+  }, [activeThread.messages?.length, activeThreadId, activeSidebarNav]);
 
   // Live financial & escrow aggregations (never hardcoded)
   const totalWithdrawnAmount = walletTransactions
@@ -3448,7 +3448,7 @@ export default function ProjectsHubPage({
                     ref={chatScrollRef}
                     className="flex-1 p-5 overflow-y-auto space-y-3.5 bg-[#FFF9F5]/30"
                   >
-                    {activeThread.messages.map((msg) => {
+                    {(activeThread.messages || []).map((msg) => {
                       const isMe = msg.sender === "you";
                       return (
                         <div
