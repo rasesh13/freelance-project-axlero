@@ -1481,17 +1481,26 @@ Creates a project listing. Authentication is required.
 
   "budget": "$2,400",
 
+  "milestones": [
+    { "name": "Design", "percent": 40 },
+    { "name": "Delivery", "percent": 60 }
+  ]
+
 }
 
 ```
 
 The server validates and creates the project using the supplied project brief information. A successful creation returns the created project and a `201`-style response.
 
+`milestones` is optional. When supplied, it must contain at most ten phases with nonempty names and integer percentages totaling 100. The phases are saved and returned with project records.
+
 ## 18.6 Update Project
 
 ### `PATCH /api/projects/:id`
 
 Updates supported properties of an existing project. Authentication is required. Use the project identifier in the URL and include the fields to be changed in the JSON body.
+
+Project owners can replace the complete milestone plan by sending a validated `milestones` array. Send an empty array to remove the plan.
 
 ## 18.7 Delete Project
 
