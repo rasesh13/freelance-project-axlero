@@ -1473,6 +1473,10 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
     if (typeof subtasks !== 'string' || subtasks.length > 100) {
       return res.status(400).json({ error: 'Task checklist summary is invalid' });
     }
+    if ([[project, 160], [projectId, 100], [assigneeName, 100], [assigneeRole, 100], [assignee, 2048]]
+      .some(([value, max]) => value !== undefined && (typeof value !== 'string' || value.length > max))) {
+      return res.status(400).json({ error: 'Task project or assignee details are invalid' });
+    }
 
     const targetProject = resolveProjectForUser(req.user.id, { projectId, projectTitle: project });
     if (!targetProject) {
