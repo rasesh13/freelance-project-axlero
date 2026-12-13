@@ -267,6 +267,7 @@ async function runApiTestSuite() {
       { title: 'Bad budget', budget: 'free' },
       { title: 'Negative budget', budget: '-$500' },
       { title: 'Bad deadline', budget: '$500', deadline: 'not-a-date' },
+      { title: 'Impossible deadline', budget: '$500', deadline: '2027-02-30' },
       { title: 'Bad skills', budget: '$500', skills: 'React' },
       { title: 'x'.repeat(161), budget: '$500' },
       { title: 'Bad description', budget: '$500', description: { html: 'bad' } },
@@ -350,6 +351,11 @@ async function runApiTestSuite() {
       body: JSON.stringify({ deadline: 'not-a-date' }),
     });
 
+    assert.strictEqual(res.status, 400);
+  });
+
+  await test('PATCH /api/projects/:id rejects impossible calendar dates', async () => {
+    const res = await request(`/api/projects/${createdProjectId}`, { method: 'PATCH', body: JSON.stringify({ deadline: '2027-02-30' }) });
     assert.strictEqual(res.status, 400);
   });
 
