@@ -273,6 +273,8 @@ async function runApiTestSuite() {
       { title: 'Bad duration', budget: '$500', duration: 'x'.repeat(101) },
       { title: 'Bad skill item', budget: '$500', skills: [{ name: 'React' }] },
       { title: 'Too many skills', budget: '$500', skills: Array(31).fill('React') },
+      { title: 'Bad team member', budget: '$500', team: [{ avatar: '/api/avatar' }] },
+      { title: 'Too many team members', budget: '$500', team: Array(21).fill({ name: 'Member' }) },
       { title: 'Bad milestones', budget: '$500', milestones: [{ name: 'Design', percent: 90 }] },
     ]) {
       const res = await request('/api/projects', { method: 'POST', body: JSON.stringify(payload) });
