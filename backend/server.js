@@ -1079,6 +1079,10 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
     if (typeof description !== 'string' || description.length > 5000 || typeof budgetType !== 'string' || budgetType.length > 50 || typeof duration !== 'string' || duration.length > 100) {
       return res.status(400).json({ error: 'Project description, budget type, or duration is invalid' });
     }
+    if (skills.length > 30 || skills.some((skill) => typeof skill !== 'string' || !skill.trim() || skill.trim().length > 50)) {
+      return res.status(400).json({ error: 'Project skills must contain up to 30 names of 1 to 50 characters' });
+    }
+    const cleanSkills = skills.map((skill) => skill.trim()).filter((skill, index, all) => all.findIndex((candidate) => candidate.toLowerCase() === skill.toLowerCase()) === index);
     const cleanMilestones = normalizeProjectMilestones(milestones);
     if (cleanMilestones === null) return res.status(400).json({ error: 'Milestone phases must total 100 percent' });
     if (deadline !== null && (typeof deadline !== 'string' || !deadline.trim() || Number.isNaN(Date.parse(deadline)))) {
@@ -1125,7 +1129,7 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       numericBudget,
       budgetType,
       duration,
-      JSON.stringify(skills),
+      JSON.stringify(cleanSkills),
       0,
       'In Progress',
       0,
