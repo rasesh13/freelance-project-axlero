@@ -306,6 +306,13 @@ function normalizeProjectMilestones(value) {
   return value.map((item) => ({ name: item.name.trim(), percent: item.percent }));
 }
 
+function isValidProjectDeadline(value) {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  const date = new Date(value.trim());
+  if (Number.isNaN(date.getTime())) return false;
+  return !/^\d{4}-\d{2}-\d{2}$/.test(value.trim()) || date.toISOString().slice(0, 10) === value.trim();
+}
+
 function formatContractRow(r) {
   return {
     ...r,
@@ -1090,7 +1097,7 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
     }
     const cleanMilestones = normalizeProjectMilestones(milestones);
     if (cleanMilestones === null) return res.status(400).json({ error: 'Milestone phases must total 100 percent' });
-    if (deadline !== null && (typeof deadline !== 'string' || !deadline.trim() || Number.isNaN(Date.parse(deadline)))) {
+    if (deadline !== null && !isValidProjectDeadline(deadline)) {
       return res.status(400).json({ error: 'Please provide a valid deadline' });
     }
     const budgetString = typeof budget === 'string' || typeof budget === 'number' ? String(budget).trim() : '';
@@ -1235,9 +1242,7 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
     // Validate deadline
     if (hasField('deadline')) {
       if (
-        typeof deadline !== 'string' ||
-        !deadline.trim() ||
-        Number.isNaN(Date.parse(deadline))
+        !isValidProjectDeadline(deadline)
       ) {
         return res.status(400).json({
           error: 'Please provide a valid deadline'
