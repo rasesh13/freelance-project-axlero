@@ -268,6 +268,9 @@ async function runApiTestSuite() {
       { title: 'Negative budget', budget: '-$500' },
       { title: 'Bad deadline', budget: '$500', deadline: 'not-a-date' },
       { title: 'Bad skills', budget: '$500', skills: 'React' },
+      { title: 'x'.repeat(161), budget: '$500' },
+      { title: 'Bad description', budget: '$500', description: { html: 'bad' } },
+      { title: 'Bad duration', budget: '$500', duration: 'x'.repeat(101) },
       { title: 'Bad milestones', budget: '$500', milestones: [{ name: 'Design', percent: 90 }] },
     ]) {
       const res = await request('/api/projects', { method: 'POST', body: JSON.stringify(payload) });
