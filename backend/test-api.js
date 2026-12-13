@@ -438,6 +438,12 @@ async function runApiTestSuite() {
       body: JSON.stringify({ title: 'Invalid checklist', projectId: createdProjectId, subtasks: { done: 1 } }),
     });
     assert.strictEqual(badChecklist.status, 400);
+
+    const badAssignee = await request('/api/kanban', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Invalid assignee', projectId: createdProjectId, assigneeName: { name: 'Wrong' } }),
+    });
+    assert.strictEqual(badAssignee.status, 400);
   });
 
   await test('PATCH /api/kanban/:id/column transitions card to review column', async () => {
