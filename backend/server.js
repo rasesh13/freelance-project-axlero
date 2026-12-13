@@ -1083,6 +1083,11 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       return res.status(400).json({ error: 'Project skills must contain up to 30 names of 1 to 50 characters' });
     }
     const cleanSkills = skills.map((skill) => skill.trim()).filter((skill, index, all) => all.findIndex((candidate) => candidate.toLowerCase() === skill.toLowerCase()) === index);
+    if (team.length > 20 || team.some((member) => !member || typeof member !== 'object' || Array.isArray(member) ||
+        typeof member.name !== 'string' || !member.name.trim() || member.name.trim().length > 100 ||
+        (member.avatar !== undefined && (typeof member.avatar !== 'string' || member.avatar.length > 2048)))) {
+      return res.status(400).json({ error: 'Project team must contain up to 20 named members' });
+    }
     const cleanMilestones = normalizeProjectMilestones(milestones);
     if (cleanMilestones === null) return res.status(400).json({ error: 'Milestone phases must total 100 percent' });
     if (deadline !== null && (typeof deadline !== 'string' || !deadline.trim() || Number.isNaN(Date.parse(deadline)))) {
@@ -1103,7 +1108,7 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
     const thumbnail = 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=600&q=80';
     const teamMembers =
       team.length > 0
-        ? team
+        ? team.map((member) => ({ name: member.name.trim(), avatar: member.avatar || '' }))
         : [
             {
               name: req.user ? req.user.name : 'You',
