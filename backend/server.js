@@ -1070,11 +1070,14 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       milestones = [],
     } = req.body || {};
 
-    if (typeof title !== 'string' || !title.trim()) {
-      return res.status(400).json({ error: 'Project title is required' });
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 160) {
+      return res.status(400).json({ error: 'Project title must be 1 to 160 characters' });
     }
-    if (typeof category !== 'string' || !category.trim() || !Array.isArray(skills) || !Array.isArray(team)) {
+    if (typeof category !== 'string' || !category.trim() || category.length > 100 || !Array.isArray(skills) || !Array.isArray(team)) {
       return res.status(400).json({ error: 'Project category, skills, or team is invalid' });
+    }
+    if (typeof description !== 'string' || description.length > 5000 || typeof budgetType !== 'string' || budgetType.length > 50 || typeof duration !== 'string' || duration.length > 100) {
+      return res.status(400).json({ error: 'Project description, budget type, or duration is invalid' });
     }
     const cleanMilestones = normalizeProjectMilestones(milestones);
     if (cleanMilestones === null) return res.status(400).json({ error: 'Milestone phases must total 100 percent' });
