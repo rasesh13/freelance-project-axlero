@@ -1776,7 +1776,7 @@ app.patch('/api/contracts/:id', authenticateToken, (req, res) => {
     }
     if (deadline !== undefined && (
       typeof deadline !== 'string' || deadline.length > 100 ||
-      (deadline.trim() && Number.isNaN(Date.parse(deadline)))
+      (deadline.trim() && !isValidCalendarDeadline(deadline))
     )) {
       return res.status(400).json({ error: 'Please provide a valid contract deadline' });
     }
