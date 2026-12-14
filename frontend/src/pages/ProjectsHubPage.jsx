@@ -1437,8 +1437,7 @@ export default function ProjectsHubPage({
     (p) => p.status === "Released",
   ).length;
 
-  //const totalPaymentsVolume =
-    //clientEscrowHolding + pendingClearanceTotal + clientReleasedTotal;
+
   const projectCompletionRate =
     totalProjects > 0 ? Math.round((completedCount / totalProjects) * 100) : 0;
   const acceptedProposal = proposals.find(
@@ -1618,7 +1617,7 @@ export default function ProjectsHubPage({
                           {formatUsd(freelancerBalance)}
                         </div>
                         <div className="text-xs text-[#777777] font-medium">
-                          Available Payout
+                          Recorded Balance
                         </div>
                       </div>
                     </div>
@@ -1703,7 +1702,7 @@ export default function ProjectsHubPage({
                     </span>
                     <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                       {userRole === "client"
-                        ? "Synchronized"
+                        ? "Hired"
                         : "Total Recorded Earnings"}
                     </span>
                   </div>
@@ -1751,7 +1750,7 @@ export default function ProjectsHubPage({
                       id: "kanban",
                       label: "Milestones Review",
                       icon: Activity,
-                      badge: "Live",
+                      badge: String(kanbanTasks.length),
                     },
                     {
                       id: "proposals",
@@ -1789,7 +1788,7 @@ export default function ProjectsHubPage({
                       id: "kanban",
                       label: "Milestones & Timer",
                       icon: Clock,
-                      badge: "Live",
+                      badge: String(kanbanTasks.length),
                     },
                     {
                       id: "my_proposals",
@@ -5657,7 +5656,7 @@ export default function ProjectsHubPage({
               <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>
-                  Our team will review your dispute and follow up with you.
+                  This claim is saved in this demo workspace.
                 </span>
               </div>
 
