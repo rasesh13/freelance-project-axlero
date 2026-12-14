@@ -312,6 +312,11 @@ async function runApiTestSuite() {
     }
   });
 
+  await test('POST /api/contracts rejects impossible deadlines', async () => {
+    const res = await request('/api/contracts', { method: 'POST', body: JSON.stringify({ title: 'Contract', freelancerId: currentTestUser.id, budget: 100, deadline: '2027-02-30' }) });
+    assert.strictEqual(res.status, 400);
+  });
+
     // -------------------------------------------------------------------------
   // PROJECT UPDATE API VALIDATION
   // -------------------------------------------------------------------------
