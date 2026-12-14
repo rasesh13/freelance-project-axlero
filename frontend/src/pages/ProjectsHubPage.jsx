@@ -3402,6 +3402,9 @@ export default function ProjectsHubPage({
                     </div>
                   </div>
                   <div className="flex-1 overflow-y-auto divide-y divide-[#F3ECE7]">
+  {messageThreads.length === 0 && (
+    <p className="p-4 text-[11px] text-[#888888]">No conversations yet.</p>
+  )}
                     {messageThreads
                       .filter(
                         (th) =>
@@ -3559,12 +3562,14 @@ export default function ProjectsHubPage({
                       value={chatInputText}
                       onChange={(e) => setChatInputText(e.target.value)}
                       placeholder={`Message ${activeThread.user.name.split(" ")[0]}...`}
+disabled={messageThreads.length === 0}
                       className="flex-1 px-4 py-2.5 rounded-full bg-[#FFF9F5] border border-[#EAE2DC] text-xs text-[#171717] focus:outline-none focus:border-[#F36B21]"
                     />
                     <button
                       type="submit"
                       aria-label="Send message"
-                      className="w-10 h-10 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white flex items-center justify-center transition-all shadow-md shadow-orange-500/20 active:scale-95 cursor-pointer shrink-0"
+disabled={messageThreads.length === 0}
+                      className="w-10 h-10 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white flex items-center justify-center transition-all shadow-md shadow-orange-500/20 active:scale-95 cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Send className="w-4 h-4" />
                     </button>
