@@ -5427,7 +5427,7 @@ placeholder="e.g. Jan 31, 2027"
                 <div className="grid grid-cols-2 gap-2">
                   {workspaceMembers.map((member, idx) => (
                     <button
-                      key={member.name}
+                      key={`${member.name}-${idx}`}
                       type="button"
                       onClick={() => setNewTaskAssigneeIndex(idx)}
                       className={`flex items-center gap-2 p-2 rounded-xl border text-left transition-all cursor-pointer ${
