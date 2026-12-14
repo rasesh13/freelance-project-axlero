@@ -306,7 +306,7 @@ function normalizeProjectMilestones(value) {
   return value.map((item) => ({ name: item.name.trim(), percent: item.percent }));
 }
 
-function isValidProjectDeadline(value) {
+function isValidCalendarDeadline(value) {
   if (typeof value !== 'string' || !value.trim()) return false;
   const date = new Date(value.trim());
   if (Number.isNaN(date.getTime())) return false;
@@ -1097,7 +1097,7 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
     }
     const cleanMilestones = normalizeProjectMilestones(milestones);
     if (cleanMilestones === null) return res.status(400).json({ error: 'Milestone phases must total 100 percent' });
-    if (deadline !== null && !isValidProjectDeadline(deadline)) {
+    if (deadline !== null && !isValidCalendarDeadline(deadline)) {
       return res.status(400).json({ error: 'Please provide a valid deadline' });
     }
     const budgetString = typeof budget === 'string' || typeof budget === 'number' ? String(budget).trim() : '';
@@ -1242,7 +1242,7 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
     // Validate deadline
     if (hasField('deadline')) {
       if (
-        !isValidProjectDeadline(deadline)
+        !isValidCalendarDeadline(deadline)
       ) {
         return res.status(400).json({
           error: 'Please provide a valid deadline'
@@ -1625,7 +1625,7 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
     const linkedProject = projectId ? db.prepare('SELECT * FROM projects WHERE id = ? AND client_id = ?').get(projectId, req.user.id) : null;
     if (projectId && !linkedProject) return res.status(404).json({ error: 'Project not found in your workspace' });
 
-    if (deadline !== null && (typeof deadline !== 'string' || !deadline.trim() || Number.isNaN(Date.parse(deadline)))) return res.status(400).json({ error: 'Enter a valid contract deadline' });
+    if (deadline !== null && !isValidCalendarDeadline(deadline)) return res.status(400).json({ error: 'Enter a valid contract deadline' });
     if (!['Fixed Price', 'Hourly'].includes(type)) return res.status(400).json({ error: 'Choose Fixed Price or Hourly billing' });
     const numericBudget = Number(budget);
     const budgetCents = Math.round(numericBudget * 100);
