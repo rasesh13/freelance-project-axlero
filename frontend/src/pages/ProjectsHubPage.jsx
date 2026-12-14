@@ -301,7 +301,7 @@ export default function ProjectsHubPage({
   const [newDesc, setNewDesc] = useState("");
   const [newBudget, setNewBudget] = useState("$1,500");
   const [newCategory, setNewCategory] = useState("Web Development");
-  const [newDeadline, setNewDeadline] = useState("Dec 20, 2026");
+  const [newDeadline, setNewDeadline] = useState("");
   const [m1Name, setM1Name] = useState("Discovery & Architecture");
   const [m1Pct, setM1Pct] = useState("30");
   const [m2Name, setM2Name] = useState("Core Feature Build");
@@ -854,7 +854,7 @@ export default function ProjectsHubPage({
         budgetType: "Fixed Price",
         duration: "2 - 3 Weeks",
         skills: ["React", "Next.js", "Tailwind"],
-        deadline: newDeadline,
+        deadline: newDeadline.trim(),
         milestones: [
           { name: m1Name, percent: Number(m1Pct) },
           { name: m2Name, percent: Number(m2Pct) },
@@ -872,6 +872,7 @@ export default function ProjectsHubPage({
         setIsNewProjectModalOpen(false);
         setNewTitle("");
         setNewDesc("");
+        setNewDeadline("");
         setWizardStep(1);
         triggerToast(
           "Project Created",
@@ -4607,6 +4608,7 @@ export default function ProjectsHubPage({
                       type="text"
                       value={newDeadline}
                       onChange={(e) => setNewDeadline(e.target.value)}
+placeholder="e.g. Jan 31, 2027"
                       className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs font-semibold focus:outline-none focus:border-[#F36B21]"
                     />
                   </div>
