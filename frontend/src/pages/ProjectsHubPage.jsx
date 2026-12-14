@@ -1292,7 +1292,7 @@ export default function ProjectsHubPage({
           name: profileName,
           title: profileTitle,
           avatar: profileAvatar,
-          hourlyRate: hourlyRate,
+          ...(userRole === "freelancer" ? { hourlyRate } : {}),
         }),
       ]);
       if (setCurrentUser) {
