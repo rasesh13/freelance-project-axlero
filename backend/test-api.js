@@ -653,6 +653,11 @@ async function runApiTestSuite() {
     assert(Array.isArray(res.data));
   });
 
+  await test('POST /api/proposals rejects malformed project IDs', async () => {
+    const res = await request('/api/proposals', { method: 'POST', body: JSON.stringify({ project_id: { id: createdProjectId }, duration: '2 weeks', pitch: 'Ready to help', bid_amount: 100 }) });
+    assert.strictEqual(res.status, 400);
+  });
+
   await test('POST /api/disputes rejects malformed or oversized explanations', async () => {
     const invalidReason = await request('/api/disputes', {
       method: 'POST', body: JSON.stringify({ reason: { text: 'not a reason' } }),
