@@ -355,7 +355,7 @@ export default function ProjectsHubPage({
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [newFileName, setNewFileName] = useState("");
   const [newFileProject, setNewFileProject] = useState("");
-  const [newFileSize, setNewFileSize] = useState("6.4 MB");
+  const [newFileSize, setNewFileSize] = useState("");
   const [selectedUploadFile, setSelectedUploadFile] = useState(null);
   const [fileCategoryFilter, setFileCategoryFilter] = useState("All");
   const [isUploadingFile, setIsUploadingFile] = useState(false);
@@ -3592,7 +3592,12 @@ export default function ProjectsHubPage({
                     </p>
                   </div>
                   <button
-                    onClick={() => setIsUploadModalOpen(true)}
+                    onClick={() => {
+  setNewFileName("");
+  setNewFileSize("");
+  setSelectedUploadFile(null);
+  setIsUploadModalOpen(true);
+}}
                     className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-md shadow-orange-500/20 shrink-0 transition-transform active:scale-95 cursor-pointer"
                   >
                     <UploadCloud className="w-4 h-4" />
