@@ -1836,7 +1836,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
       cover_letter = '',
     } = req.body || {};
 
-    if (!project_id) return res.status(400).json({ error: 'Project ID is required' });
+    if (typeof project_id !== 'string' || !project_id.trim() || project_id.length > 100) return res.status(400).json({ error: 'Valid project ID is required' });
     const projRow = db.prepare('SELECT * FROM projects WHERE id = ?').get(project_id);
     if (!projRow) return res.status(404).json({ error: 'Project not found' });
     if (projRow.client_id === req.user.id) return res.status(400).json({ error: 'You cannot bid on your own project' });
