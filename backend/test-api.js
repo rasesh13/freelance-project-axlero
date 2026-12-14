@@ -305,6 +305,13 @@ async function runApiTestSuite() {
     assert.strictEqual(res.data.title, 'E2E Automated Sprint Initiative');
   });
 
+  await test('POST /api/contracts rejects malformed references', async () => {
+    for (const refs of [{ freelancerId: { id: currentTestUser.id } }, { freelancerId: currentTestUser.id, projectId: { id: createdProjectId } }]) {
+      const res = await request('/api/contracts', { method: 'POST', body: JSON.stringify({ title: 'Contract', budget: 100, ...refs }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
     // -------------------------------------------------------------------------
   // PROJECT UPDATE API VALIDATION
   // -------------------------------------------------------------------------
