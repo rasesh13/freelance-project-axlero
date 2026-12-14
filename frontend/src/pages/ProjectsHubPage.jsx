@@ -4519,7 +4519,15 @@ disabled={messageThreads.length === 0}
           MODAL 1: CREATE NEW PROJECT (3-STEP WIZARD)
       ======================================================== */}
       {isNewProjectModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => {
+            setIsNewProjectModalOpen(false);
+            setWizardStep(1);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150"
+        >
           <div
             className="relative w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-[#EAE2DC] p-6 sm:p-8 space-y-6"
             onClick={(e) => e.stopPropagation()}
@@ -4831,7 +4839,12 @@ placeholder="e.g. Jan 31, 2027"
           MODAL 2: UPLOAD DELIVERABLE FILE
       ======================================================== */}
       {isUploadModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setIsUploadModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150"
+        >
           <div
             className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-[#EAE2DC] p-6 sm:p-8 space-y-5"
             onClick={(e) => e.stopPropagation()}
@@ -5000,7 +5013,12 @@ placeholder="e.g. Jan 31, 2027"
           MODAL 3: INVITE CONTRIBUTOR
       ======================================================== */}
       {isInviteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setIsInviteModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150"
+        >
           <div
             className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-[#EAE2DC] p-6 sm:p-8 space-y-5"
             onClick={(e) => e.stopPropagation()}
