@@ -621,7 +621,7 @@ async function runApiTestSuite() {
         assert.strictEqual(invalidTypeRes.status, 400, `Rejected invalid progress: ${JSON.stringify(invalidProgress)}`);
       }
 
-      for (const invalidPatch of [{}, { unknown: 'ignored' }, { currentMilestone: {} }, { deadline: 'not-a-date' }]) {
+      for (const invalidPatch of [{}, { unknown: 'ignored' }, { currentMilestone: {} }, { deadline: 'not-a-date' }, { deadline: '2027-02-30' }]) {
         const invalidPatchRes = await request(`/api/contracts/${contract.id}`, {
           method: 'PATCH',
           body: JSON.stringify(invalidPatch),
