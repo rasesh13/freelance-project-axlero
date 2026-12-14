@@ -1607,6 +1607,10 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
     if (typeof title !== 'string' || !title.trim() || title.trim().length > 160) {
       return res.status(400).json({ error: 'Contract milestone title must be 1 to 160 characters' });
     }
+    if (typeof freelancerId !== 'string' || !freelancerId.trim() || freelancerId.length > 100 ||
+        (projectId !== null && (typeof projectId !== 'string' || projectId.length > 100))) {
+      return res.status(400).json({ error: 'Choose valid freelancer and project references' });
+    }
 
     const freelancerUser = db.prepare(`
       SELECT u.* FROM users u
