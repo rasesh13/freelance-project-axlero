@@ -658,6 +658,13 @@ async function runApiTestSuite() {
     assert.strictEqual(res.status, 400);
   });
 
+  await test('POST /api/proposals rejects invalid cover letters', async () => {
+    for (const cover_letter of [{ text: 'Invalid' }, 'x'.repeat(5001)]) {
+      const res = await request('/api/proposals', { method: 'POST', body: JSON.stringify({ project_id: createdProjectId, duration: '2 weeks', pitch: 'Ready to help', bid_amount: 100, cover_letter }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
   await test('POST /api/disputes rejects malformed or oversized explanations', async () => {
     const invalidReason = await request('/api/disputes', {
       method: 'POST', body: JSON.stringify({ reason: { text: 'not a reason' } }),
