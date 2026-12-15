@@ -2198,6 +2198,23 @@ app.get('/api/messages', authenticateToken, (req, res) => {
   }
 });
 
+app.patch('/api/messages/:id/read', authenticateToken, (req, res) => {
+  try {
+    const thread = db.prepare('SELECT owner_id, participant_id FROM message_threads WHERE id = ?').get(req.params.id);
+    if (!thread) return res.status(404).json({ error: 'Conversation not found' });
+    if (thread.owner_id !== req.user.id && thread.participant_id !== req.user.id) {
+      return res.status(403).json({ error: 'You do not have access to this conversation' });
+    }
+    const lastMessage = db.prepare('SELECT COALESCE(MAX(rowid), 0) AS rowid FROM messages WHERE thread_id = ?').get(req.params.id);
+    const column = thread.owner_id === req.user.id ? 'owner_last_read_rowid' : 'participant_last_read_rowid';
+    db.prepare(`UPDATE message_threads SET ${column} = ? WHERE id = ?`).run(lastMessage.rowid, req.params.id);
+    res.json({ success: true, unread: 0 });
+  } catch (err) {
+    console.error('Mark conversation read error:', err);
+    res.status(500).json({ error: 'Failed to mark conversation as read' });
+  }
+});
+
 app.post('/api/messages', authenticateToken, (req, res) => {
   try {
     const {
