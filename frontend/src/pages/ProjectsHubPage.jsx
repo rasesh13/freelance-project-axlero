@@ -53,6 +53,7 @@ import {
   logTimeSession,
   fetchWalletInfo,
   fetchMessages,
+  markMessageThreadRead,
   sendMessage,
   fetchFiles,
   uploadFile,
@@ -1410,6 +1411,17 @@ export default function ProjectsHubPage({
       project: "Collaboration",
       messages: [],
     };
+
+  const activeUnread = messageThreads.find((thread) => thread.id === activeThreadId)?.unread || 0;
+  useEffect(() => {
+    if (activeSidebarNav !== "messages" || !activeThreadId || activeUnread === 0) return;
+    let mounted = true;
+    markMessageThreadRead(activeThreadId).then(() => {
+      if (mounted) setMessageThreads((threads) => threads.map((thread) =>
+        thread.id === activeThreadId ? { ...thread, unread: 0 } : thread));
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, [activeSidebarNav, activeThreadId, activeUnread]);
 
   useEffect(() => {
     const el = chatScrollRef.current;
@@ -3478,7 +3490,12 @@ export default function ProjectsHubPage({
                                 <h4 className="text-xs font-bold text-[#171717] truncate">
                                   {thread.user.name}
                                 </h4>
-                                <span className="text-[10px] text-[#888888]">
+                                <span className="flex items-center gap-1.5 text-[10px] text-[#888888]">
+                                  {thread.unread > 0 && (
+                                    <span className="rounded-full bg-[#F36B21] px-1.5 py-0.5 font-bold text-white" aria-label={`${thread.unread} unread messages`}>
+                                      {thread.unread > 99 ? "99+" : thread.unread}
+                                    </span>
+                                  )}
                                   {thread.time}
                                 </span>
                               </div>
