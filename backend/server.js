@@ -2363,6 +2363,10 @@ app.post('/api/files', authenticateToken, (req, res) => {
     if (/[\\/\x00-\x1f\x7f]/.test(name)) {
       return res.status(400).json({ error: 'File name cannot contain a path or control characters' });
     }
+    if (typeof project !== 'string' || project.length > 160 ||
+        (projectId !== undefined && (typeof projectId !== 'string' || projectId.length > 100))) {
+      return res.status(400).json({ error: 'Choose a valid project for the file' });
+    }
     if (!contentBase64 || typeof contentBase64 !== 'string') {
       return res.status(400).json({ error: 'Choose a real file to upload' });
     }
