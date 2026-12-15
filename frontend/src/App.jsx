@@ -69,10 +69,10 @@ export default function App() {
   const [userRole, setUserRole] = useState(() => {
     try {
       const stored = getStoredUser();
-      if (stored && stored.role) return stored.role;
-      return localStorage.getItem('wv_user_role') || 'client';
+      const role = stored?.role || localStorage.getItem("wv_user_role") || "client";
+      return String(role).trim().toLowerCase();
     } catch {
-      return 'client';
+      return "client";
     }
   });
 
@@ -175,9 +175,10 @@ export default function App() {
   };
 
   const handleSetUserRole = (role) => {
-    setUserRole(role);
+    const normalizedRole = String(role || "client").trim().toLowerCase();
+    setUserRole(normalizedRole);
     try {
-      localStorage.setItem('wv_user_role', role);
+      localStorage.setItem("wv_user_role", normalizedRole);
     } catch {
       // ignore
     }
