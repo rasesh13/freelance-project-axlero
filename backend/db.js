@@ -167,6 +167,8 @@ CREATE TABLE IF NOT EXISTS message_threads (
   user_online INTEGER DEFAULT 1,
   project TEXT DEFAULT 'General Collaboration',
   unread INTEGER DEFAULT 0,
+  owner_last_read_rowid INTEGER DEFAULT 0,
+  participant_last_read_rowid INTEGER DEFAULT 0,
   updated_at TEXT DEFAULT (datetime('now'))
 );
 
@@ -363,6 +365,8 @@ ensureColumn('projects', 'milestones', "TEXT DEFAULT '[]'");
 // additive migrations so existing local databases keep working.
 ensureColumn('message_threads', 'owner_id', 'TEXT');
 ensureColumn('message_threads', 'participant_id', 'TEXT');
+ensureColumn('message_threads', 'owner_last_read_rowid', 'INTEGER DEFAULT 0');
+ensureColumn('message_threads', 'participant_last_read_rowid', 'INTEGER DEFAULT 0');
 ensureColumn('messages', 'sender_id', 'TEXT');
 ensureColumn('files', 'user_id', 'TEXT');
 ensureColumn('files', 'project_id', 'TEXT');
