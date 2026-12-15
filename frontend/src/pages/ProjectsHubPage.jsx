@@ -72,6 +72,7 @@ import {
   updateContract,
 } from "../api/client";
 import { avatarSrc, avatarStyleFromUrl, avatarUrl } from "../utils/avatar";
+import SmartProjectInsights from "../components/SmartProjectInsights";
 const FALLBACK_IMG =
   "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80";
 
@@ -131,6 +132,7 @@ function EmptyState({ icon: Icon, title, message }) {
 // Maps the tab requested by the app (initialTab) to the sidebar item for the current role
 const CLIENT_NAV_IDS = [
   "projects",
+  "insights",
   "kanban",
   "proposals",
   "messages",
@@ -139,8 +141,10 @@ const CLIENT_NAV_IDS = [
   "payments",
   "settings",
 ];
+
 const FREELANCER_NAV_IDS = [
   "contracts",
+  "insights",
   "kanban",
   "my_proposals",
   "earnings",
@@ -1748,6 +1752,11 @@ export default function ProjectsHubPage({
                       badge: String(projectList.length),
                     },
                     {
+                      id: "insights",
+                      label: "Smart Insights",
+                      icon: Activity,
+                    },
+                    {
                       id: "kanban",
                       label: "Milestones Review",
                       icon: Activity,
@@ -1784,6 +1793,11 @@ export default function ProjectsHubPage({
                       label: "My Contracts",
                       icon: Briefcase,
                       badge: String(freelancerContracts.length),
+                    },
+                    {
+                      id: "insights",
+                      label: "Smart Insights",
+                      icon: Activity,
                     },
                     {
                       id: "kanban",
@@ -1872,6 +1886,17 @@ export default function ProjectsHubPage({
           <div
             className={`${activeSidebarNav === "kanban" ? "lg:col-span-9 xl:col-span-10" : "lg:col-span-6 xl:col-span-7"} min-w-0 space-y-6 transition-all duration-300`}
           >
+            {/* SMART PROJECT INSIGHTS */}
+            {activeSidebarNav === "insights" && (
+              <SmartProjectInsights
+                projects={projectList}
+                contracts={freelancerContracts}
+                proposals={proposals}
+                tasks={kanbanTasks}
+                userRole={userRole}
+              />
+            )}
+
             {/* VIEW 1: MY PROJECTS */}
             {activeSidebarNav === "projects" && (
               <>
