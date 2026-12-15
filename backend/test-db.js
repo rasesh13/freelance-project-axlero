@@ -160,6 +160,12 @@ function runDatabaseTestSuite() {
     }
   });
 
+  test('Message threads track independent read positions', () => {
+    const columns = db.prepare('PRAGMA table_info(message_threads)').all().map((column) => column.name);
+    assert(columns.includes('owner_last_read_rowid'));
+    assert(columns.includes('participant_last_read_rowid'));
+  });
+
   test('Kanban Tasks table schema has column, priority, estimate, subtasks', () => {
     const cols = db.prepare('PRAGMA table_info(kanban_tasks)').all().map((c) => c.name);
     const required = ['id', 'title', 'project', 'column', 'priority', 'estimate', 'subtasks', 'assignee_name'];
