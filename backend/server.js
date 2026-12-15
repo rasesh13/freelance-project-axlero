@@ -2147,7 +2147,7 @@ app.get('/api/messages', authenticateToken, (req, res) => {
     `).all(req.user.id, req.user.id);
 
     const allMessages = db.prepare(`
-      SELECT m.* FROM messages m
+      SELECT m.*, m.rowid AS message_rowid FROM messages m
       JOIN message_threads t ON t.id = m.thread_id
       WHERE t.participant_id IS NOT NULL
         AND (t.owner_id = ? OR t.participant_id = ?)
@@ -2169,6 +2169,8 @@ app.get('/api/messages', authenticateToken, (req, res) => {
       const last = msgs[msgs.length - 1];
       const otherUserId = tm.owner_id === req.user.id ? tm.participant_id : tm.owner_id;
       const otherUser = otherUserId ? db.prepare('SELECT * FROM users WHERE id = ?').get(otherUserId) : null;
+      const readThrough = tm.owner_id === req.user.id ? tm.owner_last_read_rowid : tm.participant_last_read_rowid;
+      const unread = msgs.filter((message) => message.sender_id && message.sender_id !== req.user.id && message.message_rowid > (readThrough || 0)).length;
       return {
         id: tm.id,
         user: {
@@ -2181,8 +2183,8 @@ app.get('/api/messages', authenticateToken, (req, res) => {
         project: tm.project,
         lastMessage: last ? last.text : 'Conversation started',
         time: last ? last.time : 'Today',
-        unread: tm.unread || 0,
-        messages: msgs.map((message) => ({
+        unread,
+        messages: msgs.map(({ message_rowid, ...message }) => ({
           ...message,
           sender: message.sender_id ? (message.sender_id === req.user.id ? 'you' : 'them') : message.sender,
         })),
