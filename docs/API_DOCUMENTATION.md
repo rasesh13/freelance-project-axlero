@@ -1692,6 +1692,12 @@ The handler accepts `contractId` or, when an ID is not supplied, `contractTitle`
 
 Returns message records for the authenticated user/workspace. The frontend can use this to load the conversation view.
 
+Each thread includes an `unread` count for the current user. Messages sent by that user do not increase the count.
+
+### `PATCH /api/messages/:id/read`
+
+Marks all currently received messages in one conversation as read for the authenticated participant. Other users receive `403 Forbidden`.
+
 ### `POST /api/messages`
 
 Creates or sends a message. Authentication is required. The JSON request must include the message content and relevant recipient/conversation information accepted by the server.
