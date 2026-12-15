@@ -489,6 +489,13 @@ async function runApiTestSuite() {
     }
   });
 
+  await test('POST /api/files rejects malformed project references', async () => {
+    const res = await request('/api/files', {
+      method: 'POST', body: JSON.stringify({ name: 'report.pdf', projectId: { id: createdProjectId }, contentBase64: 'dGVzdA==' }),
+    });
+    assert.strictEqual(res.status, 400);
+  });
+
   await test('POST /api/files stores new deliverable metadata', async () => {
     const filePayload = {
       name: 'E2E_Test_Audit_Report.pdf',
