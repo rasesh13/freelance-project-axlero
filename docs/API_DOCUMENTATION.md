@@ -47,6 +47,7 @@ A practical reference for integrating with the Workverse REST API.
 | [32. Route Access Notes](#-32-route-access--implementation-notes) | Current access-control observations |
 | [33. Avatar & Profile Photo Endpoints](#-33-avatar--profile-photo-endpoints) | Generated avatars and authenticated photo uploads |
 | [34. Operational Reference](#-34-operational-reference) | Rate limits, data formats, and implementation caveats |
+| [42. Productivity Suite](#-42-productivity-suite) | Authenticated deadlines, timers, reviews, budgets, and proposal drafts |
 
 > **Source of truth:** This guide describes the routes and behavior documented from the current backend implementation. Where a request schema or response body is not fully specified here, inspect the route handler or the live OpenAPI document before integrating.
 
@@ -2851,7 +2852,78 @@ The following notes distinguish what is visible in the repository from behavior 
 
 ---
 
-# ◈ 41. FINAL INTEGRATION CHECKLIST
+# ◈ 42. PRODUCTIVITY SUITE
+
+All endpoints below are under `/api/productivity` and require a valid Bearer JWT unless the normal authentication middleware rejects the request first. Workspace records are limited to projects the authenticated user owns or participates in. A client can manage budgets and reviews for their own projects; freelancer time entries are private to the freelancer.
+
+## Workspace and deadlines
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/workspace` | Authenticated | Load visible projects, tasks, contracts, reviews, budgets, and (for freelancers) open opportunities |
+| `GET` | `/calendar` | Authenticated | List visible project, task, and open reminder deadlines; optional `projectId`, `from`, and `to` query filters |
+| `GET` | `/reminders` | Authenticated | List the current user's reminders |
+| `POST` | `/reminders` | Authenticated | Create a reminder with `title`, ISO `dueAt`, and optional accessible `projectId` or `taskId` |
+| `PATCH` | `/reminders/:id` | Owner only | Set reminder `status` to `open`, `completed`, or `dismissed` |
+| `PATCH` | `/tasks/:id/deadline` | Task owner/project participant | Set `dueAt` to an ISO date/time, or `null` to clear it |
+
+Example reminder:
+
+```json
+{
+  "title": "Send the milestone update",
+  "dueAt": "2026-12-20T09:00:00.000Z",
+  "projectId": "project-id"
+}
+```
+
+The calendar returns event objects with `id`, `type`, `title`, `projectId`, `dueAt`, and `status` where available. Overdue state is derived from the due date by the client.
+
+## Freelancer time tracker
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/time` | Freelancer | Private time entries, active timer, today's/last-seven-days totals, and totals by project |
+| `POST` | `/time/start` | Freelancer | Start one timer using `projectId` or `contractId` |
+| `PATCH` | `/time/:id/pause` | Entry owner | Pause a running timer |
+| `PATCH` | `/time/:id/resume` | Entry owner | Resume a paused timer |
+| `PATCH` | `/time/:id/stop` | Entry owner | Stop and save a timer |
+
+Only one unclosed timer (running or paused) is allowed per user. Time entries are private and are not exposed to clients through the workspace endpoint.
+
+## Ratings and feedback
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/feedback?freelancerId=:id` | Authenticated | Read reviews for a freelancer |
+| `GET` | `/feedback` | Authenticated | Read reviews authored by or received by the current user |
+| `POST` | `/feedback` | Client project owner | Review a completed project with `projectId`, integer `rating` (1–5), and `feedback` (3–2,000 characters) |
+
+The project must be completed and have a linked freelancer contract. The database enforces one review per project; repeat submissions return `409 Conflict`. Saved review ratings update the freelancer's talent profile rating.
+
+## Project budgets and ledger records
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/budgets/:projectId` | Project participant | Read budget, total recorded payments/expenses, remaining balance, and transaction history |
+| `PUT` | `/budgets/:projectId` | Owning client | Set `amount` (0–10,000,000; at most two decimal places) |
+| `POST` | `/budgets/:projectId/transactions` | Owning client | Record `type` (`payment` or `expense`), positive `amount`, and `description` (up to 240 characters) |
+
+These payment entries are records only. They do not initiate a payment, escrow release, or transfer. Clients can write financial records; a project participant can read the project's budget summary and ledger.
+
+## Template-assisted proposal drafts
+
+`POST /proposal-draft` is available to freelancers. Provide an open `projectId` and optional `timeline` and `pricing` strings (each up to 100 characters). The response contains `source: "template"`, an editable `draft` with introduction, understanding, approach, timeline, and pricing sections, and improvement `suggestions`. Generation uses the project description and freelancer profile locally; it does not call a paid or external AI API.
+
+The frontend edits and copies this draft but does not save it as a submitted proposal. Submit a proposal through the existing proposals endpoint after reviewing it.
+
+## Productivity data tables
+
+Startup migrations add `kanban_tasks.due_at` and create `productivity_reminders`, `productivity_time_entries`, `project_budgets`, `project_transactions`, and `project_reviews`. Migrations are additive; existing project/task data is retained.
+
+---
+
+# ◈ 43. FINAL INTEGRATION CHECKLIST
 
 Before connecting a frontend feature to the backend, verify the following:
 

@@ -339,6 +339,63 @@ CREATE TABLE IF NOT EXISTS profile_photos (
   content BLOB NOT NULL,
   updated_at TEXT DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS productivity_reminders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  project_id TEXT,
+  task_id TEXT,
+  title TEXT NOT NULL,
+  due_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS productivity_time_entries (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  project_id TEXT,
+  contract_id TEXT,
+  project_title TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  last_started_at TEXT NOT NULL,
+  accumulated_seconds INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'running',
+  stopped_at TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_productivity_one_open_timer
+  ON productivity_time_entries(user_id)
+  WHERE state IN ('running', 'paused');
+
+CREATE TABLE IF NOT EXISTS project_budgets (
+  project_id TEXT PRIMARY KEY,
+  amount REAL NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS project_transactions (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  amount REAL NOT NULL,
+  description TEXT NOT NULL,
+  recorded_by TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS project_reviews (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL UNIQUE,
+  client_id TEXT NOT NULL,
+  freelancer_id TEXT NOT NULL,
+  rating INTEGER NOT NULL,
+  feedback TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now'))
+);
 `);
 
 // Upgrade existing tables if database.sqlite came from an earlier version
@@ -373,6 +430,7 @@ ensureColumn('team_members', 'project_id', 'TEXT');
 ensureColumn('payments', 'client_id', 'TEXT');
 ensureColumn('payments', 'project_id', 'TEXT');
 ensureColumn('contracts', 'project_id', 'TEXT');
+ensureColumn('kanban_tasks', 'due_at', 'TEXT');
 
 // Scope legacy demo records to the demo workspaces instead of exposing them to
 // every newly registered account.

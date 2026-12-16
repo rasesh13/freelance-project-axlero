@@ -32,6 +32,7 @@ function getOpenApiSpec(port = 5000) {
       { name: 'Messages, Files & Escrow', description: 'Real-time collaboration threads, deliverables, team, and escrow payouts' },
       { name: 'Platform Catalog', description: 'Pricing plans, resources hub, bookmarks, and newsletter' },
       { name: 'Notifications', description: 'Real-time role-aware workspace notifications and read status controls' },
+      { name: 'Productivity Suite', description: 'Role-scoped deadlines, reminders, work sessions, project budgets, feedback, and proposal drafting' },
       { name: 'Audit & Compliance', description: 'Enterprise compliance audit logs and financial CSV exports' },
     ],
     paths: {
@@ -554,6 +555,55 @@ function getOpenApiSpec(port = 5000) {
           parameters: [{ name: 'format', in: 'query', schema: { type: 'string', default: 'csv' } }],
           responses: { 200: { description: 'Raw CSV file stream' } },
         },
+      },
+      '/api/productivity/workspace': {
+        get: {
+          tags: ['Productivity Suite'],
+          summary: 'Load productivity data for projects and contracts visible to the authenticated user',
+          security: [{ bearerAuth: [] }],
+          responses: { 200: { description: 'Workspace projects, tasks, contracts, feedback, budgets, opportunities, and active timer' }, 401: { description: 'Authentication required' } },
+        },
+      },
+      '/api/productivity/calendar': {
+        get: {
+          tags: ['Productivity Suite'],
+          summary: 'Fetch project, task, and reminder deadlines visible to the current user',
+          security: [{ bearerAuth: [] }],
+          responses: { 200: { description: 'Calendar deadline events' }, 401: { description: 'Authentication required' } },
+        },
+      },
+      '/api/productivity/reminders': {
+        get: { tags: ['Productivity Suite'], summary: 'List the current user’s reminders', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Reminder list' } } },
+        post: { tags: ['Productivity Suite'], summary: 'Create a personal reminder, optionally linked to an accessible project or task', security: [{ bearerAuth: [] }], responses: { 201: { description: 'Reminder created' }, 400: { description: 'Invalid reminder' } } },
+      },
+      '/api/productivity/reminders/{id}': {
+        patch: { tags: ['Productivity Suite'], summary: 'Complete, reopen, or dismiss an owned reminder', security: [{ bearerAuth: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Reminder updated' }, 404: { description: 'Reminder not found' } } },
+      },
+      '/api/productivity/tasks/{id}/deadline': {
+        patch: { tags: ['Productivity Suite'], summary: 'Set or clear a task deadline in the user’s workspace', security: [{ bearerAuth: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Task deadline updated' }, 404: { description: 'Task not found' } } },
+      },
+      '/api/productivity/time': {
+        get: { tags: ['Productivity Suite'], summary: 'Get private time entries and daily/weekly summaries (freelancers)', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Time entries, active timer, and summaries' }, 403: { description: 'Freelancer role required' } } },
+      },
+      '/api/productivity/time/start': {
+        post: { tags: ['Productivity Suite'], summary: 'Start a timer for an accessible freelancer project or contract', security: [{ bearerAuth: [] }], responses: { 201: { description: 'Timer started' }, 409: { description: 'A timer is already open' } } },
+      },
+      '/api/productivity/time/{id}/{action}': {
+        patch: { tags: ['Productivity Suite'], summary: 'Pause, resume, or stop an owned time entry', security: [{ bearerAuth: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'action', in: 'path', required: true, schema: { type: 'string', enum: ['pause', 'resume', 'stop'] } }], responses: { 200: { description: 'Timer updated' }, 409: { description: 'Invalid timer transition' } } },
+      },
+      '/api/productivity/budgets/{projectId}': {
+        get: { tags: ['Productivity Suite'], summary: 'Read an accessible project budget and transaction history', security: [{ bearerAuth: [] }], parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Budget summary' }, 404: { description: 'Project not found' } } },
+        put: { tags: ['Productivity Suite'], summary: 'Set or update a budget for a client-owned project', security: [{ bearerAuth: [] }], parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Budget updated' }, 403: { description: 'Client role required' } } },
+      },
+      '/api/productivity/budgets/{projectId}/transactions': {
+        post: { tags: ['Productivity Suite'], summary: 'Record a payment or expense against a client-owned project', security: [{ bearerAuth: [] }], parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }], responses: { 201: { description: 'Transaction recorded' }, 403: { description: 'Client role required' } } },
+      },
+      '/api/productivity/feedback': {
+        get: { tags: ['Productivity Suite'], summary: 'Read project reviews and verified freelancer feedback', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Review list' } } },
+        post: { tags: ['Productivity Suite'], summary: 'Review a freelancer after a completed project (clients)', security: [{ bearerAuth: [] }], responses: { 201: { description: 'Review created' }, 409: { description: 'Project has already been reviewed' } } },
+      },
+      '/api/productivity/proposal-draft': {
+        post: { tags: ['Productivity Suite'], summary: 'Generate an editable template-based proposal draft (freelancers)', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Structured draft and improvement suggestions' }, 403: { description: 'Freelancer role required' } } },
       },
     },
   };

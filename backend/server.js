@@ -10,6 +10,7 @@ const { db, logAuditEvent } = require('./db');
 const { renderDashboardHtml, renderDocsHtml } = require('./dashboard');
 const { getOpenApiSpec } = require('./openapi');
 const { avatarUrl, decodeProfilePhoto, generatedAvatarStyle, inferAvatarStyle, renderAvatarSvg } = require('./avatar');
+const { createProductivityRouter } = require('./productivity');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -161,6 +162,11 @@ function getDatabaseStats() {
     'newsletter_subscribers',
     'notifications',
     'disputes',
+    'productivity_reminders',
+    'productivity_time_entries',
+    'project_budgets',
+    'project_transactions',
+    'project_reviews',
   ];
   const counts = {};
   for (const t of tables) {
@@ -239,6 +245,25 @@ function formatUserRow(row) {
 }
 
 function formatTalentRow(r) {
+  const savedReviews = r.user_id
+    ? db.prepare(`
+        SELECT r.id, r.rating, r.feedback, r.created_at,
+               u.name AS client_name, u.avatar AS client_avatar,
+               u.workspace_name AS client_company
+        FROM project_reviews r
+        JOIN users u ON u.id = r.client_id
+        WHERE r.freelancer_id = ?
+        ORDER BY r.created_at DESC
+      `).all(r.user_id).map((review) => ({
+        id: review.id,
+        client: review.client_name,
+        company: review.client_company || '',
+        avatar: review.client_avatar || '',
+        rating: review.rating,
+        date: new Date(review.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        text: review.feedback,
+      }))
+    : [];
   return {
     id: r.id,
     userId: r.user_id,
@@ -263,7 +288,7 @@ function formatTalentRow(r) {
     badges: safeJsonParse(r.badges, []),
     portfolio: safeJsonParse(r.portfolio, []),
     workHistory: safeJsonParse(r.work_history, []),
-    reviews: safeJsonParse(r.reviews, []),
+    reviews: [...savedReviews, ...safeJsonParse(r.reviews, [])],
   };
 }
 
@@ -436,6 +461,8 @@ function resolveProjectForUser(userId, { projectId, projectTitle } = {}) {
   if (!project || !canAccessProject(userId, project.id)) return null;
   return project;
 }
+
+app.use('/api/productivity', createProductivityRouter({ db, authenticateToken, requireRole }));
 
 // ==========================================
 // 1. ROOT CONTROL CENTER, API DOCS & HEALTH
@@ -1316,9 +1343,19 @@ app.delete('/api/projects/:id', authenticateToken, (req, res) => {
       JOIN contracts c ON c.title = t.project_title AND c.freelancer_id = t.user_id
       WHERE c.project_id = ?
     `).get(projectId).count;
+    const productivityTimeEntries = db.prepare(
+      'SELECT COUNT(*) AS count FROM productivity_time_entries WHERE project_id = ?'
+    ).get(projectId).count;
+    const productivityTransactions = db.prepare(
+      'SELECT COUNT(*) AS count FROM project_transactions WHERE project_id = ?'
+    ).get(projectId).count;
+    const productivityReviews = db.prepare(
+      'SELECT COUNT(*) AS count FROM project_reviews WHERE project_id = ?'
+    ).get(projectId).count;
 
     // Financial history wale projects delete nahi hote
-    if (activeContracts > 0 || relatedPayments > 0 || relatedTimeLogs > 0) {
+    if (activeContracts > 0 || relatedPayments > 0 || relatedTimeLogs > 0 ||
+        productivityTimeEntries > 0 || productivityTransactions > 0 || productivityReviews > 0) {
       return res.status(409).json({
         error: 'Project has contractual or financial history and cannot be permanently deleted.',
         requiresArchive: true,
@@ -1326,6 +1363,9 @@ app.delete('/api/projects/:id', authenticateToken, (req, res) => {
           contracts: activeContracts,
           payments: relatedPayments,
           timeLogs: relatedTimeLogs,
+          productivityTimeEntries,
+          productivityTransactions,
+          productivityReviews,
         },
       });
     }
@@ -1334,6 +1374,11 @@ app.delete('/api/projects/:id', authenticateToken, (req, res) => {
     transactionStarted = true;
 
     // Ab sirf isi project ka data delete hoga
+    db.prepare(`
+      DELETE FROM productivity_reminders
+      WHERE project_id = ? OR task_id IN (SELECT id FROM kanban_tasks WHERE project_id = ?)
+    `).run(projectId, projectId);
+    db.prepare('DELETE FROM project_budgets WHERE project_id = ?').run(projectId);
     db.prepare('DELETE FROM kanban_tasks WHERE project_id = ?').run(projectId);
     db.prepare('DELETE FROM proposals WHERE project_id = ?').run(projectId);
     db.prepare('DELETE FROM files WHERE project_id = ?').run(projectId);

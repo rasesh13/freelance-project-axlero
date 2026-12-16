@@ -249,6 +249,16 @@ async function main() {
       throw new Error('REST API integration stage failed.');
     }
 
+    const productivityPassed = runStep(
+      'Productivity Suite API Integration',
+      'test-productivity-api.js',
+      testEnv
+    );
+
+    if (!productivityPassed) {
+      throw new Error('Productivity suite API integration failed.');
+    }
+
     // -------------------------------------------------------------------------
     // Stop Integration Server
     // -------------------------------------------------------------------------
@@ -290,7 +300,7 @@ async function main() {
     }
 
     console.log(
-      '\nAll four verification stages passed successfully.\n'
+      '\nAll five verification stages passed successfully.\n'
     );
 
   } catch (error) {
@@ -369,8 +379,9 @@ async function main() {
   console.log('---------------------------------------------------------------------');
   console.log('Stage 1: Database Relational Schema       PASSED');
   console.log('Stage 2: REST API Integration Suite       PASSED');
-  console.log('Stage 3: User Data Isolation Suite        PASSED');
-  console.log('Stage 4: Database Backup Verification    PASSED');
+  console.log('Stage 3: Productivity Suite API           PASSED');
+  console.log('Stage 4: User Data Isolation Suite        PASSED');
+  console.log('Stage 5: Database Backup Verification    PASSED');
   console.log('---------------------------------------------------------------------');
   console.log(`Total Test Duration: ${durationSec}s`);
   console.log('======================================================================\n');
