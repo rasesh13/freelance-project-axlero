@@ -413,7 +413,9 @@ export async function fetchMessages() {
 }
 
 export async function markMessageThreadRead(threadId) {
-  return await request(`/messages/${encodeURIComponent(threadId)}/read`, { method: 'PATCH' });
+  return await request(`/messages/${encodeURIComponent(threadId)}/read`, {
+    method: 'PATCH',
+  });
 }
 
 export async function sendMessage({ thread_id, text, project, recipientId, recipientName, recipientRole, recipientAvatar }) {
@@ -617,4 +619,89 @@ export async function exportFinancialsCsv() {
   document.body.removeChild(a);
   window.URL.revokeObjectURL(url);
   return { success: true };
+}
+// ==========================================
+// PRODUCTIVITY SUITE API
+// ==========================================
+export async function fetchProductivityWorkspace() {
+  return request('/productivity/workspace');
+}
+
+export async function fetchProductivityCalendar(filters = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value) params.set(key, value);
+  });
+  const query = params.toString();
+  return request(`/productivity/calendar${query ? `?${query}` : ''}`);
+}
+
+export async function fetchProductivityReminders() {
+  return request('/productivity/reminders');
+}
+
+export async function createProductivityReminder(reminder) {
+  return request('/productivity/reminders', {
+    method: 'POST',
+    body: JSON.stringify(reminder),
+  });
+}
+
+export async function updateProductivityReminder(id, status) {
+  return request(`/productivity/reminders/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function updateTaskDeadline(id, dueAt) {
+  return request(`/productivity/tasks/${encodeURIComponent(id)}/deadline`, {
+    method: 'PATCH',
+    body: JSON.stringify({ dueAt }),
+  });
+}
+
+export async function fetchProductivityTime() {
+  return request('/productivity/time');
+}
+
+export async function startProductivityTimer({ projectId, contractId }) {
+  return request('/productivity/time/start', {
+    method: 'POST',
+    body: JSON.stringify({ projectId, contractId }),
+  });
+}
+
+export async function updateProductivityTimer(id, action) {
+  return request(`/productivity/time/${encodeURIComponent(id)}/${encodeURIComponent(action)}`, {
+    method: 'PATCH',
+  });
+}
+
+export async function updateProjectBudget(projectId, amount) {
+  return request(`/productivity/budgets/${encodeURIComponent(projectId)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ amount }),
+  });
+}
+
+export async function addProjectTransaction(projectId, transaction) {
+  return request(`/productivity/budgets/${encodeURIComponent(projectId)}/transactions`, {
+    method: 'POST',
+    body: JSON.stringify(transaction),
+  });
+}
+
+export async function createProjectFeedback(review) {
+  return request('/productivity/feedback', {
+    method: 'POST',
+    body: JSON.stringify(review),
+  });
+}
+
+export async function generateProposalDraft(proposal) {
+  return request('/productivity/proposal-draft', {
+    method: 'POST',
+    body: JSON.stringify(proposal),
+  });
 }

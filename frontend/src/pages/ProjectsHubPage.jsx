@@ -38,6 +38,7 @@ import {
   ArrowUpRight,
   GripVertical,
   ShieldAlert,
+  Sparkles,
 } from "lucide-react";
 import {
   fetchProjects,
@@ -74,6 +75,7 @@ import {
 } from "../api/client";
 import { avatarSrc, avatarStyleFromUrl, avatarUrl } from "../utils/avatar";
 import SmartProjectInsights from "../components/SmartProjectInsights";
+import ProductivityCenter from "../components/ProductivityCenter";
 const FALLBACK_IMG =
   "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80";
 
@@ -134,6 +136,7 @@ function EmptyState({ icon: Icon, title, message }) {
 const CLIENT_NAV_IDS = [
   "projects",
   "insights",
+  "productivity",
   "kanban",
   "proposals",
   "messages",
@@ -146,6 +149,7 @@ const CLIENT_NAV_IDS = [
 const FREELANCER_NAV_IDS = [
   "contracts",
   "insights",
+  "productivity",
   "kanban",
   "my_proposals",
   "earnings",
@@ -1769,6 +1773,11 @@ export default function ProjectsHubPage({
                       icon: Activity,
                     },
                     {
+                      id: "productivity",
+                      label: "Productivity Suite",
+                      icon: Sparkles,
+                    },
+                    {
                       id: "kanban",
                       label: "Milestones Review",
                       icon: Activity,
@@ -1810,6 +1819,11 @@ export default function ProjectsHubPage({
                       id: "insights",
                       label: "Smart Insights",
                       icon: Activity,
+                    },
+                    {
+                      id: "productivity",
+                      label: "Productivity Suite",
+                      icon: Sparkles,
                     },
                     {
                       id: "kanban",
@@ -1907,6 +1921,10 @@ export default function ProjectsHubPage({
                 tasks={kanbanTasks}
                 userRole={userRole}
               />
+            )}
+
+            {activeSidebarNav === "productivity" && (
+              <ProductivityCenter userRole={userRole} />
             )}
 
             {/* VIEW 1: MY PROJECTS */}
