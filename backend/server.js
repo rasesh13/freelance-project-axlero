@@ -2576,53 +2576,115 @@ app.get('/api/payments', authenticateToken, (req, res) => {
   }
 });
 
-app.patch('/api/payments/:id/release', authenticateToken, (req, res) => {
+app.patch('/api/payments/:id/release', authenticateToken, requireRole('client'), (req, res) => {
   let transactionStarted = false;
+
   try {
     const { id } = req.params;
-    const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
+    const payment = db.prepare(
+      'SELECT * FROM payments WHERE id = ?'
+    ).get(id);
 
     if (!payment) {
       return res.status(404).json({ error: 'Payment record not found' });
     }
+
     if (payment.client_id !== req.user.id) {
-      return res.status(403).json({ error: 'Only the client who funded this payment can release it' });
+      return res.status(403).json({
+        error: 'Only the client who funded this payment can release it'
+      });
     }
+
     if (payment.status === 'Released') {
-      return res.status(400).json({ error: 'Escrow payment has already been released' });
+      return res.status(400).json({
+        error: 'Escrow payment has already been released'
+      });
     }
+
     if (payment.status === 'Disputed') {
-      return res.status(409).json({ error: 'This payment is frozen while an open dispute is reviewed' });
+      return res.status(409).json({
+        error: 'This payment is frozen while an open dispute is reviewed'
+      });
     }
-    if (payment.status !== 'In Escrow' && payment.status !== 'Pending Approval') {
-      return res.status(409).json({ error: 'This milestone has not been funded and cannot be released' });
+
+    // Only funded escrow payments can be released.
+    if (payment.status !== 'In Escrow') {
+      return res.status(409).json({
+        error: 'Only funded escrow payments can be released'
+      });
+    }
+
+    const amount = Number(
+      String(payment.amount).replace(/[^0-9.]/g, '')
+    );
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({
+        error: 'Payment amount is invalid'
+      });
+    }
+
+    if (!payment.recipient_id) {
+      return res.status(409).json({
+        error: 'Payment recipient is missing'
+      });
+    }
+
+    const recipient = db.prepare(
+      'SELECT id FROM users WHERE id = ?'
+    ).get(payment.recipient_id);
+
+    if (!recipient) {
+      return res.status(409).json({
+        error: 'Payment recipient does not exist'
+      });
     }
 
     db.exec('BEGIN IMMEDIATE');
     transactionStarted = true;
-    const released = db.prepare('UPDATE payments SET status = ? WHERE id = ? AND status = ?').run('Released', id, payment.status);
+
+    const released = db.prepare(`
+      UPDATE payments
+      SET status = 'Released'
+      WHERE id = ? AND status = 'In Escrow'
+    `).run(id);
+
     if (released.changes !== 1) {
       throw new Error('Payment status changed during release');
     }
 
-    if (payment.status === 'In Escrow') {
-      const escrowAmt = parseFloat(String(payment.amount).replace(/[^0-9.]/g, ''));
-      if (!isNaN(escrowAmt) && escrowAmt > 0) {
-        db.prepare('UPDATE users SET escrow_balance = MAX(0, escrow_balance - ?) WHERE id = ?').run(escrowAmt, payment.client_id);
-      }
+    // Deduct the released amount from the client's escrow.
+    const escrowUpdate = db.prepare(`
+      UPDATE users
+      SET escrow_balance = MAX(0, escrow_balance - ?)
+      WHERE id = ?
+    `).run(amount, payment.client_id);
+
+    if (escrowUpdate.changes !== 1) {
+      throw new Error('Could not update client escrow balance');
     }
 
-    if (payment.recipient_id) {
-      const recipientUser = db.prepare('SELECT id FROM users WHERE id = ?').get(payment.recipient_id);
-      const amtNumeric = parseFloat(String(payment.amount).replace(/[^0-9.]/g, ''));
-      if (recipientUser && !isNaN(amtNumeric) && amtNumeric > 0) {
-        db.prepare('UPDATE users SET wallet_balance = wallet_balance + ? WHERE id = ?').run(amtNumeric, payment.recipient_id);
-        db.prepare(`
-          INSERT INTO wallet_transactions (id, user_id, type, amount, method, status, note)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-        `).run(`wtx-${randomUUID()}`, payment.recipient_id, 'milestone_release', amtNumeric, 'escrow', 'Completed', payment.milestone);
-      }
-    }
+    // Credit the freelancer exactly once.
+    db.prepare(`
+      UPDATE users
+      SET wallet_balance = wallet_balance + ?
+      WHERE id = ?
+    `).run(amount, payment.recipient_id);
+
+    db.prepare(`
+      INSERT INTO wallet_transactions (
+        id, user_id, type, amount, method, status, note
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      `wtx-${randomUUID()}`,
+      payment.recipient_id,
+      'milestone_release',
+      amount,
+      'escrow',
+      'Completed',
+      payment.milestone
+    );
 
     createNotification({
       userId: payment.recipient_id,
@@ -2637,18 +2699,33 @@ app.patch('/api/payments/:id/release', authenticateToken, (req, res) => {
     db.exec('COMMIT');
     transactionStarted = false;
 
-    const updated = db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
+    const updated = db.prepare(
+      'SELECT * FROM payments WHERE id = ?'
+    ).get(id);
+
     res.json({
       success: true,
-      payment: { ...updated, escrowProtected: Boolean(updated.escrow_protected) },
-      message: `Escrow payment of ${payment.amount} released to ${payment.recipient}.`,
+      payment: {
+        ...updated,
+        escrowProtected: Boolean(updated.escrow_protected)
+      },
+      message: `Escrow payment of ${payment.amount} released to ${payment.recipient}.`
     });
+
   } catch (err) {
     if (transactionStarted) {
-      try { db.exec('ROLLBACK'); } catch (rollbackError) { console.error('Release rollback error:', rollbackError); }
+      try {
+        db.exec('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Release rollback error:', rollbackError);
+      }
     }
+
     console.error('Release payment error:', err);
-    res.status(500).json({ error: 'Failed to release escrow payment' });
+
+    res.status(500).json({
+      error: 'Failed to release escrow payment'
+    });
   }
 });
 
