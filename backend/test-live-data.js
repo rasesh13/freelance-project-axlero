@@ -108,7 +108,6 @@ async function waitForServer(child) {
   const interval = 200;
 
   for (let i = 0; i < maxAttempts; i += 1) {
-    // Stop waiting if the child process exits unexpectedly.
     if (child.exitCode !== null || child.signalCode !== null) {
       throw new Error(
         `Live-data server exited before becoming ready. ` +
@@ -191,7 +190,6 @@ async function stopServer(child) {
 
   console.log('Stopping isolated live-data server...');
 
-  // Give the process time to exit.
   const exitPromise = waitForChildExit(child, 5000);
 
   try {
@@ -202,7 +200,6 @@ async function stopServer(child) {
 
   let exited = await exitPromise;
 
-  // Force termination only if normal termination timed out.
   if (!exited) {
     console.warn(
       'Server did not stop in time. Attempting forced termination...'
@@ -236,7 +233,6 @@ async function stopServer(child) {
 function cleanup() {
   console.log('Cleaning up live-data test records...');
 
-  // Delete projects created by this test.
   for (const projectId of createdProjectIds) {
     db.prepare(`
       DELETE FROM disputes
@@ -276,7 +272,6 @@ function cleanup() {
     ).run(projectId);
   }
 
-  // Delete users created by this test.
   for (const userId of createdUserIds) {
     const threads = db.prepare(`
       SELECT id
@@ -379,21 +374,15 @@ async function main() {
     [serverPath],
     {
       cwd: __dirname,
-
       env: {
         ...process.env,
-
         NODE_ENV: 'test',
         PORT: String(port),
-
-        // Explicitly preserve the isolated database path.
         WORKVERSE_DB_PATH: process.env.WORKVERSE_DB_PATH,
-
         JWT_SECRET:
           process.env.JWT_SECRET ||
           'live-data-test-secret',
       },
-
       stdio: 'inherit',
     }
   );
@@ -510,11 +499,21 @@ async function main() {
   );
 
   const repeatedCheckout = await api('/billing/checkout', {
-    token: clientA.token, method: 'POST', expected: 200,
-    body: { planId: 'pro', billingCycle: 'yearly', paymentMethod: 'demo_card' },
+    token: clientA.token,
+    method: 'POST',
+    expected: 200,
+    body: {
+      planId: 'pro',
+      billingCycle: 'yearly',
+      paymentMethod: 'demo_card',
+    },
   });
-  assert(repeatedCheckout.alreadyActive && repeatedCheckout.receipt.id === demoCheckout.receipt.id,
-    'Repeating demo checkout created a second receipt');
+
+  assert(
+    repeatedCheckout.alreadyActive &&
+    repeatedCheckout.receipt.id === demoCheckout.receipt.id,
+    'Repeating demo checkout created a second receipt'
+  );
 
   const receiptsA = await api('/billing/receipts', {
     token: clientA.token,
@@ -525,16 +524,12 @@ async function main() {
   });
 
   assert(
-    receiptsA.some(
-      (item) => item.id === demoCheckout.receipt.id
-    ),
+    receiptsA.some((item) => item.id === demoCheckout.receipt.id),
     'Owner cannot see demo receipt'
   );
 
   assert(
-    !receiptsB.some(
-      (item) => item.id === demoCheckout.receipt.id
-    ),
+    !receiptsB.some((item) => item.id === demoCheckout.receipt.id),
     'Another user can see private demo receipt'
   );
 
@@ -778,39 +773,64 @@ async function main() {
     token: freelancer.token,
     method: 'POST',
     expected: 400,
-    body: { project_id: project.id, bid_amount: '$0', duration: '2 Weeks', pitch: 'Invalid bid' },
+    body: {
+      project_id: project.id,
+      bid_amount: '$0',
+      duration: '2 Weeks',
+      pitch: 'Invalid bid',
+    },
   });
+
   await api('/proposals', {
     token: freelancer.token,
     method: 'POST',
     expected: 400,
-    body: { project_id: project.id, bid_amount: '$100', duration: '2 Weeks', pitch: ' ' },
+    body: {
+      project_id: project.id,
+      bid_amount: '$100',
+      duration: '2 Weeks',
+      pitch: ' ',
+    },
   });
 
   await api('/team', {
     token: clientA.token,
     method: 'POST',
     expected: 400,
-    body: { projectId: project.id, email: 'invalid-address' },
+    body: {
+      projectId: project.id,
+      email: 'invalid-address',
+    },
   });
+
   await api('/team', {
     token: clientA.token,
     method: 'POST',
     expected: 201,
-    body: { projectId: project.id, email: freelancer.user.email },
+    body: {
+      projectId: project.id,
+      email: freelancer.user.email,
+    },
   });
+
   await api('/team', {
     token: clientA.token,
     method: 'POST',
     expected: 409,
-    body: { projectId: project.id, email: freelancer.user.email },
+    body: {
+      projectId: project.id,
+      email: freelancer.user.email,
+    },
   });
 
   await api('/bookmarks/toggle', {
     token: clientA.token,
     method: 'POST',
     expected: 404,
-    body: { itemType: 'project', itemId: 'missing-project' },
+    body: {
+      itemType: 'project',
+      itemId: 'missing-project',
+    },
   });
 
   const proposal = await api('/proposals', {
@@ -839,16 +859,12 @@ async function main() {
   });
 
   assert(
-    proposalsA.some(
-      (item) => item.id === proposal.proposal.id
-    ),
+    proposalsA.some((item) => item.id === proposal.proposal.id),
     'Project owner cannot see proposal'
   );
 
   assert(
-    !proposalsB.some(
-      (item) => item.id === proposal.proposal.id
-    ),
+    !proposalsB.some((item) => item.id === proposal.proposal.id),
     'Unrelated client can see proposal'
   );
 
@@ -856,10 +872,14 @@ async function main() {
     token: clientA.token,
     method: 'PATCH',
     expected: 400,
-    body: { status: 'Arbitrary Status' },
+    body: {
+      status: 'Arbitrary Status',
+    },
   });
+
   assert(
-    db.prepare('SELECT status FROM proposals WHERE id = ?').get(proposal.proposal.id).status === 'In Review',
+    db.prepare('SELECT status FROM proposals WHERE id = ?')
+      .get(proposal.proposal.id).status === 'In Review',
     'Invalid status changed the proposal'
   );
 
@@ -875,18 +895,42 @@ async function main() {
     token: freelancer.token,
   });
 
-  const acceptedContract = contracts.find((item) => item.title === project.title);
-  assert(acceptedContract, 'Accepted proposal did not create a live contract');
-  assert(acceptedContract.progress === 0, 'New contract should start at zero progress');
-  assert(acceptedContract.escrowLocked === '$0.00', 'Unfunded contract claimed held funds');
-  assert(acceptedContract.deadline === project.deadline, 'Contract deadline did not match the project');
+  const acceptedContract = contracts.find(
+    (item) => item.title === project.title
+  );
+
+  assert(
+    acceptedContract,
+    'Accepted proposal did not create a live contract'
+  );
+
+  assert(
+    acceptedContract.progress === 0,
+    'New contract should start at zero progress'
+  );
+
+  assert(
+    acceptedContract.escrowLocked === '$0.00',
+    'Unfunded contract claimed held funds'
+  );
+
+  assert(
+    acceptedContract.deadline === project.deadline,
+    'Contract deadline did not match the project'
+  );
+
   await api(`/proposals/${proposal.proposal.id}/status`, {
     token: clientA.token,
     method: 'PATCH',
-    body: { status: 'Accepted' },
+    body: {
+      status: 'Accepted',
+    },
   });
+
   assert(
-    db.prepare('SELECT COUNT(*) AS count FROM contracts WHERE project_id = ? AND freelancer_id = ?').get(project.id, freelancer.user.id).count === 1,
+    db.prepare(
+      'SELECT COUNT(*) AS count FROM contracts WHERE project_id = ? AND freelancer_id = ?'
+    ).get(project.id, freelancer.user.id).count === 1,
     'Accepting the same proposal twice created duplicate contracts'
   );
 
@@ -900,20 +944,39 @@ async function main() {
     token: clientA.token,
     method: 'POST',
     expected: 400,
-    body: { title: 'Invalid budget', freelancerId: freelancer.user.id, budget: 0 },
+    body: {
+      title: 'Invalid budget',
+      freelancerId: freelancer.user.id,
+      budget: 0,
+    },
   });
+
   const smallOffer = await api('/contracts', {
     token: clientA.token,
     method: 'POST',
     expected: 201,
-    body: { title: `Precision ${stamp}`, freelancerId: freelancer.user.id, budget: 0.29 },
+    body: {
+      title: `Precision ${stamp}`,
+      freelancerId: freelancer.user.id,
+      budget: 0.29,
+    },
   });
-  assert(smallOffer.contract.rate === '$0.29', 'Valid cent amounts must remain precise');
+
+  assert(
+    smallOffer.contract.rate === '$0.29',
+    'Valid cent amounts must remain precise'
+  );
+
   await api('/contracts', {
     token: clientB.token,
     method: 'POST',
     expected: 404,
-    body: { title: 'Foreign project', freelancerId: freelancer.user.id, budget: 100, projectId: project.id },
+    body: {
+      title: 'Foreign project',
+      freelancerId: freelancer.user.id,
+      budget: 100,
+      projectId: project.id,
+    },
   });
 
   const offer = await api('/contracts', {
@@ -954,6 +1017,17 @@ async function main() {
 
   const paymentId = `release-${stamp}`;
 
+  // Add simulated funds through the real demo-deposit API.
+  await api('/wallet/demo-deposit', {
+    token: clientA.token,
+    method: 'POST',
+    expected: 201,
+    body: {
+      amount: 25,
+    },
+  });
+
+  // Create a payment that is genuinely awaiting funding.
   db.prepare(`
     INSERT INTO payments (
       id,
@@ -976,23 +1050,75 @@ async function main() {
     freelancer.user.name,
     freelancer.user.id,
     '$25.00',
-    'Pending Approval',
+    'Pending Funding',
     'Today',
     0,
     clientA.user.id,
     project.id
   );
 
+  const walletBeforeFunding = await api('/wallet', {
+    token: clientA.token,
+  });
+
+  // An unrelated client must not be able to fund the payment.
+  await api(`/payments/${paymentId}/fund`, {
+    token: clientB.token,
+    method: 'PATCH',
+    expected: 403,
+  });
+
+  // Fund through the actual escrow-funding endpoint.
+  const fundingResult = await api(`/payments/${paymentId}/fund`, {
+    token: clientA.token,
+    method: 'PATCH',
+  });
+
+  // The API returns escrowProtected as a Boolean, not escrow_protected.
+  assert(
+    fundingResult.payment.status === 'In Escrow' &&
+    fundingResult.payment.escrowProtected === true,
+    'Payment was not moved into protected escrow'
+  );
+
+  // Verify that the protected escrow state was persisted in SQLite.
+  const fundedPayment = db.prepare(`
+    SELECT status, escrow_protected
+    FROM payments
+    WHERE id = ?
+  `).get(paymentId);
+
+  assert(
+    fundedPayment &&
+    fundedPayment.status === 'In Escrow' &&
+    Number(fundedPayment.escrow_protected) === 1,
+    'Database did not persist the protected escrow status'
+  );
+
+  const walletAfterFunding = await api('/wallet', {
+    token: clientA.token,
+  });
+
+  assert(
+    Math.abs(
+      Number(walletAfterFunding.walletBalance) -
+      (Number(walletBeforeFunding.walletBalance) - 25)
+    ) < 0.001,
+    'Funding did not deduct exactly $25 from the client wallet'
+  );
+
   const walletBeforeRelease = await api('/wallet', {
     token: freelancer.token,
   });
 
+  // Another client must not release this payment.
   await api(`/payments/${paymentId}/release`, {
     token: clientB.token,
     method: 'PATCH',
     expected: 403,
   });
 
+  // The payment owner can release the funded escrow.
   await api(`/payments/${paymentId}/release`, {
     token: clientA.token,
     method: 'PATCH',
@@ -1003,17 +1129,20 @@ async function main() {
   });
 
   assert(
-    walletAfterRelease.walletBalance ===
-      walletBeforeRelease.walletBalance + 25,
-    'Demo release did not credit the recorded wallet balance'
+    Math.abs(
+      Number(walletAfterRelease.walletBalance) -
+      (Number(walletBeforeRelease.walletBalance) + 25)
+    ) < 0.001,
+    'Escrow release did not credit the freelancer wallet'
   );
 
   assert(
     walletAfterRelease.transactions.length ===
       walletBeforeRelease.transactions.length + 1,
-    'Demo release did not create exactly one ledger entry'
+    'Escrow release did not create exactly one ledger entry'
   );
 
+  // A second release must not credit the wallet again.
   await api(`/payments/${paymentId}/release`, {
     token: clientA.token,
     method: 'PATCH',
@@ -1025,8 +1154,9 @@ async function main() {
   });
 
   assert(
-    walletAfterRetry.walletBalance === walletAfterRelease.walletBalance,
-    'Repeated demo release credited the wallet twice'
+    Number(walletAfterRetry.walletBalance) ===
+      Number(walletAfterRelease.walletBalance),
+    'Repeated escrow release credited the wallet twice'
   );
 
   // ------------------------------------------------
@@ -1039,7 +1169,10 @@ async function main() {
     token: clientA.token,
     method: 'POST',
     expected: 400,
-    body: { recipientId: freelancer.user.id, text: 42 },
+    body: {
+      recipientId: freelancer.user.id,
+      text: 42,
+    },
   });
 
   const message = await api('/messages', {
@@ -1057,39 +1190,86 @@ async function main() {
     token: clientA.token,
     method: 'POST',
     expected: 201,
-    body: { thread_id: message.threadId, project: 'Forged project', text: 'Follow up' },
+    body: {
+      thread_id: message.threadId,
+      project: 'Forged project',
+      text: 'Follow up',
+    },
   });
-  assert(followup.message.project === project.title, 'Message changed its conversation project');
+
+  assert(
+    followup.message.project === project.title,
+    'Message changed its conversation project'
+  );
 
   const freelancerThreads = await api('/messages', {
     token: freelancer.token,
   });
-  const senderThreads = await api('/messages', { token: clientA.token });
-  assert(senderThreads.find((thread) => thread.id === message.threadId).unread === 0, 'Sender saw their own messages as unread');
-  assert(freelancerThreads.find((thread) => thread.id === message.threadId).unread === 2, 'Recipient unread count did not include both messages');
-  await api(`/messages/${message.threadId}/read`, { token: clientB.token, method: 'PATCH', expected: 403 });
-  await api(`/messages/${message.threadId}/read`, { token: freelancer.token, method: 'PATCH' });
-  const readThreads = await api('/messages', { token: freelancer.token });
-  assert(readThreads.find((thread) => thread.id === message.threadId).unread === 0, 'Marking a conversation read did not clear unread count');
-  await api('/messages', { token: freelancer.token, method: 'POST', expected: 201, body: { thread_id: message.threadId, text: 'Reply after reading' } });
-  const repliedThreads = await api('/messages', { token: clientA.token });
-  assert(repliedThreads.find((thread) => thread.id === message.threadId).unread === 1, 'Reply was not unread for the other participant');
+
+  const senderThreads = await api('/messages', {
+    token: clientA.token,
+  });
+
+  assert(
+    senderThreads.find((thread) => thread.id === message.threadId).unread === 0,
+    'Sender saw their own messages as unread'
+  );
+
+  assert(
+    freelancerThreads.find((thread) => thread.id === message.threadId).unread === 2,
+    'Recipient unread count did not include both messages'
+  );
+
+  await api(`/messages/${message.threadId}/read`, {
+    token: clientB.token,
+    method: 'PATCH',
+    expected: 403,
+  });
+
+  await api(`/messages/${message.threadId}/read`, {
+    token: freelancer.token,
+    method: 'PATCH',
+  });
+
+  const readThreads = await api('/messages', {
+    token: freelancer.token,
+  });
+
+  assert(
+    readThreads.find((thread) => thread.id === message.threadId).unread === 0,
+    'Marking a conversation read did not clear unread count'
+  );
+
+  await api('/messages', {
+    token: freelancer.token,
+    method: 'POST',
+    expected: 201,
+    body: {
+      thread_id: message.threadId,
+      text: 'Reply after reading',
+    },
+  });
+
+  const repliedThreads = await api('/messages', {
+    token: clientA.token,
+  });
+
+  assert(
+    repliedThreads.find((thread) => thread.id === message.threadId).unread === 1,
+    'Reply was not unread for the other participant'
+  );
 
   const unrelatedThreads = await api('/messages', {
     token: clientB.token,
   });
 
   assert(
-    freelancerThreads.some(
-      (thread) => thread.id === message.threadId
-    ),
+    freelancerThreads.some((thread) => thread.id === message.threadId),
     'Recipient cannot see live message'
   );
 
   assert(
-    !unrelatedThreads.some(
-      (thread) => thread.id === message.threadId
-    ),
+    !unrelatedThreads.some((thread) => thread.id === message.threadId),
     'Unrelated user can see private message'
   );
 
@@ -1103,7 +1283,11 @@ async function main() {
     token: clientA.token,
     method: 'POST',
     expected: 400,
-    body: { name: 'invalid.txt', projectId: project.id, contentBase64: 'not base64!' },
+    body: {
+      name: 'invalid.txt',
+      projectId: project.id,
+      contentBase64: 'not base64!',
+    },
   });
 
   const upload = await api('/files', {
@@ -1121,7 +1305,11 @@ async function main() {
       project: project.title,
     },
   });
-  assert(upload.file.size === '0.02 KB', 'Uploaded file size was not derived from bytes');
+
+  assert(
+    upload.file.size === '0.02 KB',
+    'Uploaded file size was not derived from bytes'
+  );
 
   const filesA = await api('/files', {
     token: clientA.token,
@@ -1152,7 +1340,6 @@ main()
   .catch((error) => {
     console.error('\nLive-data test failed:');
     console.error(error.stack || error);
-
     process.exitCode = 1;
   })
   .finally(async () => {
@@ -1165,7 +1352,6 @@ main()
     } catch (error) {
       console.error('\nLive-data cleanup failed:');
       console.error(error.stack || error);
-
       process.exitCode = 1;
     } finally {
       // Release the parent process database connection.
