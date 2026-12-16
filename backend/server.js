@@ -2370,6 +2370,9 @@ app.post('/api/files', authenticateToken, (req, res) => {
     if (!contentBase64 || typeof contentBase64 !== 'string') {
       return res.status(400).json({ error: 'Choose a real file to upload' });
     }
+    if (contentBase64.length > Math.ceil(10 * 1024 * 1024 / 3) * 4) {
+      return res.status(413).json({ error: 'File exceeds the 10 MB local upload limit' });
+    }
     if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)) return res.status(400).json({ error: 'File content is not valid base64' });
     const fileBytes = Buffer.from(contentBase64, 'base64');
     if (!fileBytes.length) return res.status(400).json({ error: 'Choose a nonempty file to upload' });
