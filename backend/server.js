@@ -2844,6 +2844,10 @@ app.post('/api/billing/checkout', authenticateToken, (req, res) => {
     const monthlyUsd = billingCycle === 'yearly' ? plan.price_usd_yearly : plan.price_usd_monthly;
     const amountCents = monthlyUsd * (billingCycle === 'yearly' ? 12 : 1) * 100;
     if (!Number.isSafeInteger(amountCents) || amountCents <= 0) return res.status(500).json({ error: 'Plan price is unavailable' });
+    if (req.user.subscription_plan === planId && req.user.billing_cycle === billingCycle && req.user.subscription_status === 'demo_active') {
+      const existingReceipt = db.prepare('SELECT id, plan_id AS planId, billing_cycle AS billingCycle, amount_cents AS amountCents, currency, status, created_at AS createdAt FROM demo_payments WHERE user_id = ? AND plan_id = ? AND billing_cycle = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(req.user.id, planId, billingCycle);
+      if (existingReceipt) return res.json({ success: true, simulation: true, alreadyActive: true, receipt: existingReceipt, message: `${plan.name} demo plan is already active.` });
+    }
     const receipt = { id: `demo-${randomUUID()}`, userId: req.user.id, planId, billingCycle, amountCents, currency: 'USD', status: 'simulated' };
     db.exec('BEGIN IMMEDIATE');
     try {
