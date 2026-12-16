@@ -701,6 +701,13 @@ async function runApiTestSuite() {
     assert.strictEqual(oversizedNotes.status, 400);
   });
 
+  await test('POST /api/disputes rejects malformed contract references', async () => {
+    for (const reference of [{ contractId: { id: 'bad' } }, { contractTitle: { title: 'bad' } }]) {
+      const res = await request('/api/disputes', { method: 'POST', body: JSON.stringify({ reason: 'Scope issue', ...reference }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
   await test('GET /api/messages returns team conversation threads', async () => {
     const res = await request('/api/messages');
     assert.strictEqual(res.status, 200);
