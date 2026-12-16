@@ -496,6 +496,12 @@ async function runApiTestSuite() {
     assert.strictEqual(res.status, 400);
   });
 
+  await test('POST /api/files rejects oversized content before decoding', async () => {
+    const contentBase64 = 'A'.repeat(Math.ceil(10 * 1024 * 1024 / 3) * 4 + 4);
+    const res = await request('/api/files', { method: 'POST', body: JSON.stringify({ name: 'too-large.bin', projectId: createdProjectId, contentBase64 }) });
+    assert.strictEqual(res.status, 413);
+  });
+
   await test('POST /api/files stores new deliverable metadata', async () => {
     const filePayload = {
       name: 'E2E_Test_Audit_Report.pdf',
