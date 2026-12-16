@@ -2612,8 +2612,8 @@ app.post('/api/wallet/demo-deposit', authenticateToken, (req, res) => {
     return res.status(503).json({ error: 'Deposits are not configured. No balance change was made.' });
   }
   try {
-    const amount = Number(req.body?.amount);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 10000 || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) {
+    const amount = req.body?.amount;
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0.01 || amount > 10000 || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) {
       return res.status(400).json({ error: 'Deposit must be between 0.01 and 10,000 with at most two decimals' });
     }
     db.exec('BEGIN IMMEDIATE');
