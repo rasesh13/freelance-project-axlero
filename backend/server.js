@@ -2722,6 +2722,10 @@ app.post('/api/disputes', authenticateToken, (req, res) => {
     const { contractId, contractTitle, reason, notes = '' } = req.body || {};
     if (typeof reason !== 'string' || !reason.trim() || reason.trim().length > 500) return res.status(400).json({ error: 'Dispute reason must be 1 to 500 characters' });
     if (typeof notes !== 'string' || notes.length > 5000) return res.status(400).json({ error: 'Dispute notes must be under 5,000 characters' });
+    if ((contractId !== undefined && (typeof contractId !== 'string' || contractId.length > 100)) ||
+        (contractTitle !== undefined && (typeof contractTitle !== 'string' || contractTitle.length > 160))) {
+      return res.status(400).json({ error: 'Choose a valid contract for the dispute' });
+    }
     const contract = contractId
       ? db.prepare('SELECT * FROM contracts WHERE id = ?').get(contractId)
       : db.prepare('SELECT * FROM contracts WHERE title = ? AND (client_id = ? OR freelancer_id = ?) ORDER BY created_at DESC LIMIT 1').get(contractTitle || '', req.user.id, req.user.id);
