@@ -509,6 +509,13 @@ async function main() {
     'Demo total must come from the server plan price'
   );
 
+  const repeatedCheckout = await api('/billing/checkout', {
+    token: clientA.token, method: 'POST', expected: 200,
+    body: { planId: 'pro', billingCycle: 'yearly', paymentMethod: 'demo_card' },
+  });
+  assert(repeatedCheckout.alreadyActive && repeatedCheckout.receipt.id === demoCheckout.receipt.id,
+    'Repeating demo checkout created a second receipt');
+
   const receiptsA = await api('/billing/receipts', {
     token: clientA.token,
   });
