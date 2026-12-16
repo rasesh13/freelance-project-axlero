@@ -412,6 +412,12 @@ export async function fetchMessages() {
   return await request('/messages');
 }
 
+export async function markMessageThreadRead(threadId) {
+  return await request(`/messages/${encodeURIComponent(threadId)}/read`, {
+    method: 'PATCH',
+  });
+}
+
 export async function sendMessage({ thread_id, text, project, recipientId, recipientName, recipientRole, recipientAvatar }) {
   return await request('/messages', {
     method: 'POST',
