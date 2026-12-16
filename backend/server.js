@@ -2805,7 +2805,7 @@ app.get('/api/pricing', (req, res) => {
 app.post('/api/subscriptions', authenticateToken, (req, res) => {
   try {
     const { planId, billingCycle = 'monthly' } = req.body || {};
-    if (!planId || !['monthly', 'yearly'].includes(billingCycle)) return res.status(400).json({ error: 'A valid plan and billing cycle are required' });
+    if (typeof planId !== 'string' || !planId.trim() || planId.length > 50 || !['monthly', 'yearly'].includes(billingCycle)) return res.status(400).json({ error: 'A valid plan and billing cycle are required' });
 
     const plan = db.prepare('SELECT * FROM pricing_plans WHERE id = ?').get(planId);
     if (!plan) return res.status(404).json({ error: 'Selected plan does not exist' });
