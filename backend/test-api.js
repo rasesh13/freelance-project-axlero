@@ -606,6 +606,11 @@ async function runApiTestSuite() {
     }
   });
 
+  await test('POST /api/subscriptions rejects malformed plan IDs', async () => {
+    const res = await request('/api/subscriptions', { method: 'POST', body: JSON.stringify({ planId: { id: 'free' } }) });
+    assert.strictEqual(res.status, 400);
+  });
+
   // -------------------------------------------------------------------------
   // 7. CONTRACTS, PROPOSALS & MESSAGES
   // -------------------------------------------------------------------------
