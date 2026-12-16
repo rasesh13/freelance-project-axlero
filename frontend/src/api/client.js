@@ -620,7 +620,6 @@ export async function exportFinancialsCsv() {
   window.URL.revokeObjectURL(url);
   return { success: true };
 }
-
 // ==========================================
 // PRODUCTIVITY SUITE API
 // ==========================================

@@ -152,6 +152,42 @@ async function runApiTestSuite() {
     assert.strictEqual(res.data.user.id, currentTestUser.id);
   });
 
+  await test('PATCH /api/auth/profile rejects oversized public text', async () => {
+    for (const field of ['title', 'location', 'about']) {
+      const limit = field === 'about' ? 5001 : 121;
+      const res = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ [field]: 'x'.repeat(limit) }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
+  await test('PATCH /api/auth/profile rejects malformed skills', async () => {
+    for (const skills of [{ node: true }, ['Node.js', { name: 'SQLite' }], Array(31).fill('Node.js')]) {
+      const res = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ skills }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
+  await test('PATCH /api/auth/profile rejects ambiguous availability', async () => {
+    for (const available of ['false', 0, null]) {
+      const res = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ available }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
+  await test('PUT /api/settings rejects nonboolean switches', async () => {
+    for (const body of [{ autoEscrowRelease: 'false' }, { twoFactorAuth: 1 }]) {
+      const res = await request('/api/settings', { method: 'PUT', body: JSON.stringify(body) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
+  await test('PUT /api/settings rejects unsupported digest schedules', async () => {
+    const rejected = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ emailDigest: 'Hourly' }) });
+    assert.strictEqual(rejected.status, 400);
+    const accepted = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ emailDigest: 'Weekly' }) });
+    assert.strictEqual(accepted.status, 200);
+  });
+
   await test('POST /api/auth/login authenticates client workspace owner', async () => {
     const res = await request('/api/auth/login', {
       method: 'POST',
@@ -209,6 +245,7 @@ async function runApiTestSuite() {
       budgetType: 'Fixed Price',
       duration: '3 Weeks',
       deadline: '2026-12-15',
+      milestones: [{ name: 'Design', percent: 40 }, { name: 'Delivery', percent: 60 }],
     };
     const res = await request('/api/projects', {
       method: 'POST',
@@ -218,6 +255,7 @@ async function runApiTestSuite() {
     assert(res.data.project && res.data.project.id);
     assert.strictEqual(res.data.project.title, newProj.title);
     assert.strictEqual(res.data.project.progress, 0);
+    assert.deepStrictEqual(res.data.project.milestones, newProj.milestones);
     assert.strictEqual(res.data.project.clientRating, 0);
     createdProjectId = res.data.project.id;
   });
@@ -229,7 +267,16 @@ async function runApiTestSuite() {
       { title: 'Bad budget', budget: 'free' },
       { title: 'Negative budget', budget: '-$500' },
       { title: 'Bad deadline', budget: '$500', deadline: 'not-a-date' },
+      { title: 'Impossible deadline', budget: '$500', deadline: '2027-02-30' },
       { title: 'Bad skills', budget: '$500', skills: 'React' },
+      { title: 'x'.repeat(161), budget: '$500' },
+      { title: 'Bad description', budget: '$500', description: { html: 'bad' } },
+      { title: 'Bad duration', budget: '$500', duration: 'x'.repeat(101) },
+      { title: 'Bad skill item', budget: '$500', skills: [{ name: 'React' }] },
+      { title: 'Too many skills', budget: '$500', skills: Array(31).fill('React') },
+      { title: 'Bad team member', budget: '$500', team: [{ avatar: '/api/avatar' }] },
+      { title: 'Too many team members', budget: '$500', team: Array(21).fill({ name: 'Member' }) },
+      { title: 'Bad milestones', budget: '$500', milestones: [{ name: 'Design', percent: 90 }] },
     ]) {
       const res = await request('/api/projects', { method: 'POST', body: JSON.stringify(payload) });
       assert.strictEqual(res.status, 400, `Rejected ${JSON.stringify(payload)}`);
@@ -256,6 +303,18 @@ async function runApiTestSuite() {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.data.id, createdProjectId);
     assert.strictEqual(res.data.title, 'E2E Automated Sprint Initiative');
+  });
+
+  await test('POST /api/contracts rejects malformed references', async () => {
+    for (const refs of [{ freelancerId: { id: currentTestUser.id } }, { freelancerId: currentTestUser.id, projectId: { id: createdProjectId } }]) {
+      const res = await request('/api/contracts', { method: 'POST', body: JSON.stringify({ title: 'Contract', budget: 100, ...refs }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
+  await test('POST /api/contracts rejects impossible deadlines', async () => {
+    const res = await request('/api/contracts', { method: 'POST', body: JSON.stringify({ title: 'Contract', freelancerId: currentTestUser.id, budget: 100, deadline: '2027-02-30' }) });
+    assert.strictEqual(res.status, 400);
   });
 
     // -------------------------------------------------------------------------
@@ -307,6 +366,11 @@ async function runApiTestSuite() {
     assert.strictEqual(res.status, 400);
   });
 
+  await test('PATCH /api/projects/:id rejects impossible calendar dates', async () => {
+    const res = await request(`/api/projects/${createdProjectId}`, { method: 'PATCH', body: JSON.stringify({ deadline: '2027-02-30' }) });
+    assert.strictEqual(res.status, 400);
+  });
+
   await test('PATCH /api/projects/:id updates project with valid data', async () => {
     const payload = {
       status: 'In Review',
@@ -326,6 +390,16 @@ async function runApiTestSuite() {
     assert.strictEqual(res.data.project.progress, payload.progress);
     assert.strictEqual(res.data.project.deadline, payload.deadline);
     assert.strictEqual(res.data.project.budget, payload.budget);
+  });
+
+  await test('PATCH /api/projects/:id revises only valid milestone plans', async () => {
+    const path = `/api/projects/${createdProjectId}`;
+    const rejected = await request(path, { method: 'PATCH', body: JSON.stringify({ milestones: [{ name: 'Delivery', percent: 80 }] }) });
+    assert.strictEqual(rejected.status, 400);
+    const milestones = [{ name: 'Build', percent: 75 }, { name: 'Review', percent: 25 }];
+    const updated = await request(path, { method: 'PATCH', body: JSON.stringify({ milestones }) });
+    assert.strictEqual(updated.status, 200);
+    assert.deepStrictEqual((await request(path)).data.milestones, milestones);
   });
 
   // -------------------------------------------------------------------------
@@ -376,6 +450,12 @@ async function runApiTestSuite() {
       body: JSON.stringify({ title: 'Invalid checklist', projectId: createdProjectId, subtasks: { done: 1 } }),
     });
     assert.strictEqual(badChecklist.status, 400);
+
+    const badAssignee = await request('/api/kanban', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Invalid assignee', projectId: createdProjectId, assigneeName: { name: 'Wrong' } }),
+    });
+    assert.strictEqual(badAssignee.status, 400);
   });
 
   await test('PATCH /api/kanban/:id/column transitions card to review column', async () => {
@@ -407,6 +487,19 @@ async function runApiTestSuite() {
       });
       assert.strictEqual(res.status, 400, `Expected invalid name ${JSON.stringify(name)} to be rejected`);
     }
+  });
+
+  await test('POST /api/files rejects malformed project references', async () => {
+    const res = await request('/api/files', {
+      method: 'POST', body: JSON.stringify({ name: 'report.pdf', projectId: { id: createdProjectId }, contentBase64: 'dGVzdA==' }),
+    });
+    assert.strictEqual(res.status, 400);
+  });
+
+  await test('POST /api/files rejects oversized content before decoding', async () => {
+    const contentBase64 = 'A'.repeat(Math.ceil(10 * 1024 * 1024 / 3) * 4 + 4);
+    const res = await request('/api/files', { method: 'POST', body: JSON.stringify({ name: 'too-large.bin', projectId: createdProjectId, contentBase64 }) });
+    assert.strictEqual(res.status, 413);
   });
 
   await test('POST /api/files stores new deliverable metadata', async () => {
@@ -506,6 +599,18 @@ async function runApiTestSuite() {
     assert(Array.isArray(res.data));
   });
 
+  await test('POST /api/wallet/demo-deposit rejects coerced amounts', async () => {
+    for (const amount of ['1', true, 0.001]) {
+      const res = await request('/api/wallet/demo-deposit', { method: 'POST', body: JSON.stringify({ amount }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
+  await test('POST /api/subscriptions rejects malformed plan IDs', async () => {
+    const res = await request('/api/subscriptions', { method: 'POST', body: JSON.stringify({ planId: { id: 'free' } }) });
+    assert.strictEqual(res.status, 400);
+  });
+
   // -------------------------------------------------------------------------
   // 7. CONTRACTS, PROPOSALS & MESSAGES
   // -------------------------------------------------------------------------
@@ -541,7 +646,7 @@ async function runApiTestSuite() {
         assert.strictEqual(invalidTypeRes.status, 400, `Rejected invalid progress: ${JSON.stringify(invalidProgress)}`);
       }
 
-      for (const invalidPatch of [{}, { unknown: 'ignored' }, { currentMilestone: {} }, { deadline: 'not-a-date' }]) {
+      for (const invalidPatch of [{}, { unknown: 'ignored' }, { currentMilestone: {} }, { deadline: 'not-a-date' }, { deadline: '2027-02-30' }]) {
         const invalidPatchRes = await request(`/api/contracts/${contract.id}`, {
           method: 'PATCH',
           body: JSON.stringify(invalidPatch),
@@ -573,6 +678,18 @@ async function runApiTestSuite() {
     assert(Array.isArray(res.data));
   });
 
+  await test('POST /api/proposals rejects malformed project IDs', async () => {
+    const res = await request('/api/proposals', { method: 'POST', body: JSON.stringify({ project_id: { id: createdProjectId }, duration: '2 weeks', pitch: 'Ready to help', bid_amount: 100 }) });
+    assert.strictEqual(res.status, 400);
+  });
+
+  await test('POST /api/proposals rejects invalid cover letters', async () => {
+    for (const cover_letter of [{ text: 'Invalid' }, 'x'.repeat(5001)]) {
+      const res = await request('/api/proposals', { method: 'POST', body: JSON.stringify({ project_id: createdProjectId, duration: '2 weeks', pitch: 'Ready to help', bid_amount: 100, cover_letter }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
   await test('POST /api/disputes rejects malformed or oversized explanations', async () => {
     const invalidReason = await request('/api/disputes', {
       method: 'POST', body: JSON.stringify({ reason: { text: 'not a reason' } }),
@@ -582,6 +699,13 @@ async function runApiTestSuite() {
       method: 'POST', body: JSON.stringify({ reason: 'Scope issue', notes: 'x'.repeat(5001) }),
     });
     assert.strictEqual(oversizedNotes.status, 400);
+  });
+
+  await test('POST /api/disputes rejects malformed contract references', async () => {
+    for (const reference of [{ contractId: { id: 'bad' } }, { contractTitle: { title: 'bad' } }]) {
+      const res = await request('/api/disputes', { method: 'POST', body: JSON.stringify({ reason: 'Scope issue', ...reference }) });
+      assert.strictEqual(res.status, 400);
+    }
   });
 
   await test('GET /api/messages returns team conversation threads', async () => {

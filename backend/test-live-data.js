@@ -509,6 +509,13 @@ async function main() {
     'Demo total must come from the server plan price'
   );
 
+  const repeatedCheckout = await api('/billing/checkout', {
+    token: clientA.token, method: 'POST', expected: 200,
+    body: { planId: 'pro', billingCycle: 'yearly', paymentMethod: 'demo_card' },
+  });
+  assert(repeatedCheckout.alreadyActive && repeatedCheckout.receipt.id === demoCheckout.receipt.id,
+    'Repeating demo checkout created a second receipt');
+
   const receiptsA = await api('/billing/receipts', {
     token: clientA.token,
   });
@@ -1057,6 +1064,16 @@ async function main() {
   const freelancerThreads = await api('/messages', {
     token: freelancer.token,
   });
+  const senderThreads = await api('/messages', { token: clientA.token });
+  assert(senderThreads.find((thread) => thread.id === message.threadId).unread === 0, 'Sender saw their own messages as unread');
+  assert(freelancerThreads.find((thread) => thread.id === message.threadId).unread === 2, 'Recipient unread count did not include both messages');
+  await api(`/messages/${message.threadId}/read`, { token: clientB.token, method: 'PATCH', expected: 403 });
+  await api(`/messages/${message.threadId}/read`, { token: freelancer.token, method: 'PATCH' });
+  const readThreads = await api('/messages', { token: freelancer.token });
+  assert(readThreads.find((thread) => thread.id === message.threadId).unread === 0, 'Marking a conversation read did not clear unread count');
+  await api('/messages', { token: freelancer.token, method: 'POST', expected: 201, body: { thread_id: message.threadId, text: 'Reply after reading' } });
+  const repliedThreads = await api('/messages', { token: clientA.token });
+  assert(repliedThreads.find((thread) => thread.id === message.threadId).unread === 1, 'Reply was not unread for the other participant');
 
   const unrelatedThreads = await api('/messages', {
     token: clientB.token,

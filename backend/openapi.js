@@ -369,6 +369,15 @@ function getOpenApiSpec(port = 5000) {
           responses: { 201: { description: 'Message sent' } },
         },
       },
+      '/api/messages/{id}/read': {
+        patch: {
+          tags: ['Messages, Files & Escrow'],
+          summary: 'Mark a conversation read for the current participant',
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { 200: { description: 'Conversation marked read' }, 403: { description: 'Not a conversation participant' } },
+        },
+      },
       '/api/files': {
         get: { tags: ['Messages, Files & Escrow'], summary: 'List accessible uploaded deliverable files', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Files array' } } },
         post: {

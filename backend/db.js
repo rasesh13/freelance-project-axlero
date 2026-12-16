@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS projects (
   client_rating REAL DEFAULT 0,
   thumbnail TEXT,
   team TEXT DEFAULT '[]',
+  milestones TEXT DEFAULT '[]',
   team_extra INTEGER DEFAULT 0,
   type TEXT DEFAULT 'dev',
   created_at TEXT DEFAULT (datetime('now'))
@@ -166,6 +167,8 @@ CREATE TABLE IF NOT EXISTS message_threads (
   user_online INTEGER DEFAULT 1,
   project TEXT DEFAULT 'General Collaboration',
   unread INTEGER DEFAULT 0,
+  owner_last_read_rowid INTEGER DEFAULT 0,
+  participant_last_read_rowid INTEGER DEFAULT 0,
   updated_at TEXT DEFAULT (datetime('now'))
 );
 
@@ -413,11 +416,14 @@ ensureColumn('projects', 'budget_max', 'INTEGER DEFAULT 0');
 ensureColumn('projects', 'featured', 'INTEGER DEFAULT 0');
 ensureColumn('projects', 'team_extra', 'INTEGER DEFAULT 0');
 ensureColumn('projects', 'type', "TEXT DEFAULT 'dev'");
+ensureColumn('projects', 'milestones', "TEXT DEFAULT '[]'");
 
 // User/workspace ownership added in v1.6. These columns intentionally use
 // additive migrations so existing local databases keep working.
 ensureColumn('message_threads', 'owner_id', 'TEXT');
 ensureColumn('message_threads', 'participant_id', 'TEXT');
+ensureColumn('message_threads', 'owner_last_read_rowid', 'INTEGER DEFAULT 0');
+ensureColumn('message_threads', 'participant_last_read_rowid', 'INTEGER DEFAULT 0');
 ensureColumn('messages', 'sender_id', 'TEXT');
 ensureColumn('files', 'user_id', 'TEXT');
 ensureColumn('files', 'project_id', 'TEXT');

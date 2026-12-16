@@ -314,10 +314,28 @@ function formatProjectRow(r) {
     clientRating: r.client_rating,
     thumbnail: r.thumbnail,
     team: safeJsonParse(r.team, []),
+    milestones: safeJsonParse(r.milestones, []),
     teamExtra: r.team_extra || 0,
     type: r.type || 'dev',
     createdAt: r.created_at,
   };
+}
+
+function normalizeProjectMilestones(value) {
+  if (!Array.isArray(value) || value.length > 10) return null;
+  if (value.length === 0) return [];
+  if (value.some((item) => !item || typeof item !== 'object' || Array.isArray(item) ||
+      typeof item.name !== 'string' || !item.name.trim() || item.name.trim().length > 100 ||
+      !Number.isInteger(item.percent) || item.percent < 1 || item.percent > 100)) return null;
+  if (value.reduce((sum, item) => sum + item.percent, 0) !== 100) return null;
+  return value.map((item) => ({ name: item.name.trim(), percent: item.percent }));
+}
+
+function isValidCalendarDeadline(value) {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  const date = new Date(value.trim());
+  if (Number.isNaN(date.getTime())) return false;
+  return !/^\d{4}-\d{2}-\d{2}$/.test(value.trim()) || date.toISOString().slice(0, 10) === value.trim();
 }
 
 function formatContractRow(r) {
@@ -749,9 +767,9 @@ app.patch('/api/auth/profile', authenticateToken, (req, res) => {
     if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 100)) {
       return res.status(400).json({ error: 'Name must be 1 to 100 characters' });
     }
-    for (const [label, value] of [['Title', title], ['Location', location], ['About', about]]) {
-      if (value !== undefined && typeof value !== 'string') {
-        return res.status(400).json({ error: `${label} must be text` });
+    for (const [label, value, max] of [['Title', title, 120], ['Location', location, 120], ['About', about, 5000]]) {
+      if (value !== undefined && (typeof value !== 'string' || value.length > max)) {
+        return res.status(400).json({ error: `${label} must be text up to ${max} characters` });
       }
     }
     if (avatar !== undefined && (typeof avatar !== 'string' || !/^(https:\/\/|\/api\/avatar)/.test(avatar.trim()))) {
@@ -763,6 +781,13 @@ app.patch('/api/auth/profile', authenticateToken, (req, res) => {
     }
     if (avatarStyle !== undefined && !['masculine', 'feminine', 'neutral'].includes(avatarStyle)) {
       return res.status(400).json({ error: 'Choose a valid avatar appearance' });
+    }
+    if (skills !== undefined && (!Array.isArray(skills) || skills.length > 30 || skills.some((skill) => typeof skill !== 'string' || !skill.trim() || skill.trim().length > 50))) {
+      return res.status(400).json({ error: 'Skills must contain up to 30 names of 1 to 50 characters' });
+    }
+    const cleanSkills = skills?.map((skill) => skill.trim()).filter((skill, index, all) => all.findIndex((candidate) => candidate.toLowerCase() === skill.toLowerCase()) === index);
+    if (available !== undefined && typeof available !== 'boolean') {
+      return res.status(400).json({ error: 'Availability must be true or false' });
     }
     const nextName = name === undefined ? req.user.name : String(name).trim();
     const selectedStyle = avatarStyle || generatedAvatarStyle(avatar) || generatedAvatarStyle(req.user.avatar);
@@ -801,7 +826,7 @@ app.patch('/api/auth/profile', authenticateToken, (req, res) => {
         safeRate,
         location === undefined ? null : String(location).trim(),
         about === undefined ? null : String(about).trim(),
-        skills === undefined ? null : JSON.stringify(Array.isArray(skills) ? skills.map(String).map((s) => s.trim()).filter(Boolean) : []),
+        cleanSkills === undefined ? null : JSON.stringify(cleanSkills),
         available === undefined ? null : (available ? 1 : 0),
         req.user.id
       );
@@ -864,6 +889,12 @@ app.put('/api/settings', authenticateToken, (req, res) => {
       if (value !== undefined && value !== null && (typeof value !== 'string' || value.length > max)) {
         return res.status(400).json({ error: `${label} must be text up to ${max} characters` });
       }
+    }
+    if ([autoEscrowRelease, twoFactorAuth].some((value) => value !== undefined && typeof value !== 'boolean')) {
+      return res.status(400).json({ error: 'Security and release settings must be true or false' });
+    }
+    if (emailDigest !== undefined && !['Daily', 'Weekly', 'Never'].includes(emailDigest)) {
+      return res.status(400).json({ error: 'Email digest must be Daily, Weekly, or Never' });
     }
     const cleanText = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
     if (cleanText(billingEmail) && !EMAIL_PATTERN.test(cleanText(billingEmail))) {
@@ -1070,15 +1101,30 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       deadline = null,
       skills = [],
       team = [],
+      milestones = [],
     } = req.body || {};
 
-    if (typeof title !== 'string' || !title.trim()) {
-      return res.status(400).json({ error: 'Project title is required' });
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 160) {
+      return res.status(400).json({ error: 'Project title must be 1 to 160 characters' });
     }
-    if (typeof category !== 'string' || !category.trim() || !Array.isArray(skills) || !Array.isArray(team)) {
+    if (typeof category !== 'string' || !category.trim() || category.length > 100 || !Array.isArray(skills) || !Array.isArray(team)) {
       return res.status(400).json({ error: 'Project category, skills, or team is invalid' });
     }
-    if (deadline !== null && (typeof deadline !== 'string' || !deadline.trim() || Number.isNaN(Date.parse(deadline)))) {
+    if (typeof description !== 'string' || description.length > 5000 || typeof budgetType !== 'string' || budgetType.length > 50 || typeof duration !== 'string' || duration.length > 100) {
+      return res.status(400).json({ error: 'Project description, budget type, or duration is invalid' });
+    }
+    if (skills.length > 30 || skills.some((skill) => typeof skill !== 'string' || !skill.trim() || skill.trim().length > 50)) {
+      return res.status(400).json({ error: 'Project skills must contain up to 30 names of 1 to 50 characters' });
+    }
+    const cleanSkills = skills.map((skill) => skill.trim()).filter((skill, index, all) => all.findIndex((candidate) => candidate.toLowerCase() === skill.toLowerCase()) === index);
+    if (team.length > 20 || team.some((member) => !member || typeof member !== 'object' || Array.isArray(member) ||
+        typeof member.name !== 'string' || !member.name.trim() || member.name.trim().length > 100 ||
+        (member.avatar !== undefined && (typeof member.avatar !== 'string' || member.avatar.length > 2048)))) {
+      return res.status(400).json({ error: 'Project team must contain up to 20 named members' });
+    }
+    const cleanMilestones = normalizeProjectMilestones(milestones);
+    if (cleanMilestones === null) return res.status(400).json({ error: 'Milestone phases must total 100 percent' });
+    if (deadline !== null && !isValidCalendarDeadline(deadline)) {
       return res.status(400).json({ error: 'Please provide a valid deadline' });
     }
     const budgetString = typeof budget === 'string' || typeof budget === 'number' ? String(budget).trim() : '';
@@ -1096,7 +1142,7 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
     const thumbnail = 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=600&q=80';
     const teamMembers =
       team.length > 0
-        ? team
+        ? team.map((member) => ({ name: member.name.trim(), avatar: member.avatar || '' }))
         : [
             {
               name: req.user ? req.user.name : 'You',
@@ -1110,8 +1156,8 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       INSERT INTO projects (
         id, title, category, description, budget, budget_min, budget_max, budget_type,
         duration, skills, featured, status, progress, deadline, client_id, client_name,
-        client_rating, thumbnail, team, team_extra, type
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        client_rating, thumbnail, team, milestones, team_extra, type
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       title.trim(),
@@ -1122,7 +1168,7 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       numericBudget,
       budgetType,
       duration,
-      JSON.stringify(skills),
+      JSON.stringify(cleanSkills),
       0,
       'In Progress',
       0,
@@ -1132,6 +1178,7 @@ app.post('/api/projects', authenticateToken, requireRole('client'), (req, res) =
       0,
       thumbnail,
       JSON.stringify(teamMembers),
+      JSON.stringify(cleanMilestones),
       0,
       category.includes('Design') ? 'design' : category.includes('AI') ? 'ai' : 'dev'
     );
@@ -1171,15 +1218,19 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
       });
     }
 
-    const { status, progress, deadline, budget } = req.body || {};
+    const { status, progress, deadline, budget, milestones } = req.body || {};
 
     const hasField = (field) =>
       Object.prototype.hasOwnProperty.call(req.body || {}, field);
 
-    if (!['status', 'progress', 'deadline', 'budget'].some(hasField)) {
+    if (!['status', 'progress', 'deadline', 'budget', 'milestones'].some(hasField)) {
       return res.status(400).json({
         error: 'At least one valid project field must be provided'
       });
+    }
+    const cleanMilestones = hasField('milestones') ? normalizeProjectMilestones(milestones) : null;
+    if (hasField('milestones') && cleanMilestones === null) {
+      return res.status(400).json({ error: 'Milestone phases must total 100 percent' });
     }
 
     // Validate project status
@@ -1218,9 +1269,7 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
     // Validate deadline
     if (hasField('deadline')) {
       if (
-        typeof deadline !== 'string' ||
-        !deadline.trim() ||
-        Number.isNaN(Date.parse(deadline))
+        !isValidCalendarDeadline(deadline)
       ) {
         return res.status(400).json({
           error: 'Please provide a valid deadline'
@@ -1281,7 +1330,8 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
           deadline = ?,
           budget = ?,
           budget_min = ?,
-          budget_max = ?
+          budget_max = ?,
+          milestones = ?
       WHERE id = ?
     `).run(
       hasField('status') ? status : existing.status,
@@ -1290,6 +1340,7 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
       hasField('budget') ? validatedBudget : existing.budget,
       hasField('budget') ? validatedNumeric : existing.budget_min,
       hasField('budget') ? validatedNumeric : existing.budget_max,
+      hasField('milestones') ? JSON.stringify(cleanMilestones) : existing.milestones,
       req.params.id
     );
 
@@ -1467,6 +1518,10 @@ app.post('/api/kanban', authenticateToken, (req, res) => {
     if (typeof subtasks !== 'string' || subtasks.length > 100) {
       return res.status(400).json({ error: 'Task checklist summary is invalid' });
     }
+    if ([[project, 160], [projectId, 100], [assigneeName, 100], [assigneeRole, 100], [assignee, 2048]]
+      .some(([value, max]) => value !== undefined && (typeof value !== 'string' || value.length > max))) {
+      return res.status(400).json({ error: 'Task project or assignee details are invalid' });
+    }
 
     const targetProject = resolveProjectForUser(req.user.id, { projectId, projectTitle: project });
     if (!targetProject) {
@@ -1597,6 +1652,10 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
     if (typeof title !== 'string' || !title.trim() || title.trim().length > 160) {
       return res.status(400).json({ error: 'Contract milestone title must be 1 to 160 characters' });
     }
+    if (typeof freelancerId !== 'string' || !freelancerId.trim() || freelancerId.length > 100 ||
+        (projectId !== null && (typeof projectId !== 'string' || projectId.length > 100))) {
+      return res.status(400).json({ error: 'Choose valid freelancer and project references' });
+    }
 
     const freelancerUser = db.prepare(`
       SELECT u.* FROM users u
@@ -1611,7 +1670,7 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
     const linkedProject = projectId ? db.prepare('SELECT * FROM projects WHERE id = ? AND client_id = ?').get(projectId, req.user.id) : null;
     if (projectId && !linkedProject) return res.status(404).json({ error: 'Project not found in your workspace' });
 
-    if (deadline !== null && (typeof deadline !== 'string' || !deadline.trim() || Number.isNaN(Date.parse(deadline)))) return res.status(400).json({ error: 'Enter a valid contract deadline' });
+    if (deadline !== null && !isValidCalendarDeadline(deadline)) return res.status(400).json({ error: 'Enter a valid contract deadline' });
     if (!['Fixed Price', 'Hourly'].includes(type)) return res.status(400).json({ error: 'Choose Fixed Price or Hourly billing' });
     const numericBudget = Number(budget);
     const budgetCents = Math.round(numericBudget * 100);
@@ -1762,7 +1821,7 @@ app.patch('/api/contracts/:id', authenticateToken, (req, res) => {
     }
     if (deadline !== undefined && (
       typeof deadline !== 'string' || deadline.length > 100 ||
-      (deadline.trim() && Number.isNaN(Date.parse(deadline)))
+      (deadline.trim() && !isValidCalendarDeadline(deadline))
     )) {
       return res.status(400).json({ error: 'Please provide a valid contract deadline' });
     }
@@ -1822,7 +1881,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
       cover_letter = '',
     } = req.body || {};
 
-    if (!project_id) return res.status(400).json({ error: 'Project ID is required' });
+    if (typeof project_id !== 'string' || !project_id.trim() || project_id.length > 100) return res.status(400).json({ error: 'Valid project ID is required' });
     const projRow = db.prepare('SELECT * FROM projects WHERE id = ?').get(project_id);
     if (!projRow) return res.status(404).json({ error: 'Project not found' });
     if (projRow.client_id === req.user.id) return res.status(400).json({ error: 'You cannot bid on your own project' });
@@ -1831,6 +1890,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
     if (duplicate) return res.status(409).json({ error: 'You already submitted a proposal for this project' });
 
     if (typeof duration !== 'string' || !duration.trim() || duration.length > 80 || typeof pitch !== 'string' || !pitch.trim() || pitch.length > 5000) return res.status(400).json({ error: 'Provide a duration and proposal pitch' });
+    if (cover_letter !== null && (typeof cover_letter !== 'string' || cover_letter.length > 5000)) return res.status(400).json({ error: 'Cover letter must be text under 5,000 characters' });
     const bidText = typeof bid_amount === 'string' || typeof bid_amount === 'number' ? String(bid_amount).trim() : '';
     if (!/^\$?\s*\d+(,\d{3})*(\.\d{1,2})?$/.test(bidText)) return res.status(400).json({ error: 'Enter a valid proposal bid' });
     const bidValue = Number(bidText.replace(/[$,\s]/g, ''));
@@ -1864,7 +1924,7 @@ app.post('/api/proposals', authenticateToken, requireRole('freelancer'), (req, r
       pitch,
       projRow.client_name,
       proposalClientAvatar,
-      cover_letter || pitch
+      cover_letter?.trim() || pitch.trim()
     );
 
     const proposal = formatProposalRow(db.prepare('SELECT * FROM proposals WHERE id = ?').get(id));
@@ -2132,7 +2192,7 @@ app.get('/api/messages', authenticateToken, (req, res) => {
     `).all(req.user.id, req.user.id);
 
     const allMessages = db.prepare(`
-      SELECT m.* FROM messages m
+      SELECT m.*, m.rowid AS message_rowid FROM messages m
       JOIN message_threads t ON t.id = m.thread_id
       WHERE t.participant_id IS NOT NULL
         AND (t.owner_id = ? OR t.participant_id = ?)
@@ -2154,6 +2214,8 @@ app.get('/api/messages', authenticateToken, (req, res) => {
       const last = msgs[msgs.length - 1];
       const otherUserId = tm.owner_id === req.user.id ? tm.participant_id : tm.owner_id;
       const otherUser = otherUserId ? db.prepare('SELECT * FROM users WHERE id = ?').get(otherUserId) : null;
+      const readThrough = tm.owner_id === req.user.id ? tm.owner_last_read_rowid : tm.participant_last_read_rowid;
+      const unread = msgs.filter((message) => message.sender_id && message.sender_id !== req.user.id && message.message_rowid > (readThrough || 0)).length;
       return {
         id: tm.id,
         user: {
@@ -2166,8 +2228,8 @@ app.get('/api/messages', authenticateToken, (req, res) => {
         project: tm.project,
         lastMessage: last ? last.text : 'Conversation started',
         time: last ? last.time : 'Today',
-        unread: tm.unread || 0,
-        messages: msgs.map((message) => ({
+        unread,
+        messages: msgs.map(({ message_rowid, ...message }) => ({
           ...message,
           sender: message.sender_id ? (message.sender_id === req.user.id ? 'you' : 'them') : message.sender,
         })),
@@ -2178,6 +2240,23 @@ app.get('/api/messages', authenticateToken, (req, res) => {
   } catch (err) {
     console.error('Fetch messages error:', err);
     res.status(500).json({ error: 'Failed to fetch messages' });
+  }
+});
+
+app.patch('/api/messages/:id/read', authenticateToken, (req, res) => {
+  try {
+    const thread = db.prepare('SELECT owner_id, participant_id FROM message_threads WHERE id = ?').get(req.params.id);
+    if (!thread) return res.status(404).json({ error: 'Conversation not found' });
+    if (thread.owner_id !== req.user.id && thread.participant_id !== req.user.id) {
+      return res.status(403).json({ error: 'You do not have access to this conversation' });
+    }
+    const lastMessage = db.prepare('SELECT COALESCE(MAX(rowid), 0) AS rowid FROM messages WHERE thread_id = ?').get(req.params.id);
+    const column = thread.owner_id === req.user.id ? 'owner_last_read_rowid' : 'participant_last_read_rowid';
+    db.prepare(`UPDATE message_threads SET ${column} = ? WHERE id = ?`).run(lastMessage.rowid, req.params.id);
+    res.json({ success: true, unread: 0 });
+  } catch (err) {
+    console.error('Mark conversation read error:', err);
+    res.status(500).json({ error: 'Failed to mark conversation as read' });
   }
 });
 
@@ -2329,8 +2408,15 @@ app.post('/api/files', authenticateToken, (req, res) => {
     if (/[\\/\x00-\x1f\x7f]/.test(name)) {
       return res.status(400).json({ error: 'File name cannot contain a path or control characters' });
     }
+    if (typeof project !== 'string' || project.length > 160 ||
+        (projectId !== undefined && (typeof projectId !== 'string' || projectId.length > 100))) {
+      return res.status(400).json({ error: 'Choose a valid project for the file' });
+    }
     if (!contentBase64 || typeof contentBase64 !== 'string') {
       return res.status(400).json({ error: 'Choose a real file to upload' });
+    }
+    if (contentBase64.length > Math.ceil(10 * 1024 * 1024 / 3) * 4) {
+      return res.status(413).json({ error: 'File exceeds the 10 MB local upload limit' });
     }
     if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)) return res.status(400).json({ error: 'File content is not valid base64' });
     const fileBytes = Buffer.from(contentBase64, 'base64');
@@ -2571,8 +2657,8 @@ app.post('/api/wallet/demo-deposit', authenticateToken, (req, res) => {
     return res.status(503).json({ error: 'Deposits are not configured. No balance change was made.' });
   }
   try {
-    const amount = Number(req.body?.amount);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 10000 || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) {
+    const amount = req.body?.amount;
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0.01 || amount > 10000 || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) {
       return res.status(400).json({ error: 'Deposit must be between 0.01 and 10,000 with at most two decimals' });
     }
     db.exec('BEGIN IMMEDIATE');
@@ -2681,6 +2767,10 @@ app.post('/api/disputes', authenticateToken, (req, res) => {
     const { contractId, contractTitle, reason, notes = '' } = req.body || {};
     if (typeof reason !== 'string' || !reason.trim() || reason.trim().length > 500) return res.status(400).json({ error: 'Dispute reason must be 1 to 500 characters' });
     if (typeof notes !== 'string' || notes.length > 5000) return res.status(400).json({ error: 'Dispute notes must be under 5,000 characters' });
+    if ((contractId !== undefined && (typeof contractId !== 'string' || contractId.length > 100)) ||
+        (contractTitle !== undefined && (typeof contractTitle !== 'string' || contractTitle.length > 160))) {
+      return res.status(400).json({ error: 'Choose a valid contract for the dispute' });
+    }
     const contract = contractId
       ? db.prepare('SELECT * FROM contracts WHERE id = ?').get(contractId)
       : db.prepare('SELECT * FROM contracts WHERE title = ? AND (client_id = ? OR freelancer_id = ?) ORDER BY created_at DESC LIMIT 1').get(contractTitle || '', req.user.id, req.user.id);
@@ -2764,7 +2854,7 @@ app.get('/api/pricing', (req, res) => {
 app.post('/api/subscriptions', authenticateToken, (req, res) => {
   try {
     const { planId, billingCycle = 'monthly' } = req.body || {};
-    if (!planId || !['monthly', 'yearly'].includes(billingCycle)) return res.status(400).json({ error: 'A valid plan and billing cycle are required' });
+    if (typeof planId !== 'string' || !planId.trim() || planId.length > 50 || !['monthly', 'yearly'].includes(billingCycle)) return res.status(400).json({ error: 'A valid plan and billing cycle are required' });
 
     const plan = db.prepare('SELECT * FROM pricing_plans WHERE id = ?').get(planId);
     if (!plan) return res.status(404).json({ error: 'Selected plan does not exist' });
@@ -2799,6 +2889,10 @@ app.post('/api/billing/checkout', authenticateToken, (req, res) => {
     const monthlyUsd = billingCycle === 'yearly' ? plan.price_usd_yearly : plan.price_usd_monthly;
     const amountCents = monthlyUsd * (billingCycle === 'yearly' ? 12 : 1) * 100;
     if (!Number.isSafeInteger(amountCents) || amountCents <= 0) return res.status(500).json({ error: 'Plan price is unavailable' });
+    if (req.user.subscription_plan === planId && req.user.billing_cycle === billingCycle && req.user.subscription_status === 'demo_active') {
+      const existingReceipt = db.prepare('SELECT id, plan_id AS planId, billing_cycle AS billingCycle, amount_cents AS amountCents, currency, status, created_at AS createdAt FROM demo_payments WHERE user_id = ? AND plan_id = ? AND billing_cycle = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(req.user.id, planId, billingCycle);
+      if (existingReceipt) return res.json({ success: true, simulation: true, alreadyActive: true, receipt: existingReceipt, message: `${plan.name} demo plan is already active.` });
+    }
     const receipt = { id: `demo-${randomUUID()}`, userId: req.user.id, planId, billingCycle, amountCents, currency: 'USD', status: 'simulated' };
     db.exec('BEGIN IMMEDIATE');
     try {

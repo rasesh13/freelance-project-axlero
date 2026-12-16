@@ -154,10 +154,16 @@ function runDatabaseTestSuite() {
 
   test('Projects table schema has budget, status, progress, deadline', () => {
     const cols = db.prepare('PRAGMA table_info(projects)').all().map((c) => c.name);
-    const required = ['id', 'title', 'category', 'budget', 'status', 'progress', 'deadline', 'skills'];
+    const required = ['id', 'title', 'category', 'budget', 'status', 'progress', 'deadline', 'skills', 'milestones'];
     for (const r of required) {
       assert(cols.includes(r), `projects table missing column: ${r}`);
     }
+  });
+
+  test('Message threads track independent read positions', () => {
+    const columns = db.prepare('PRAGMA table_info(message_threads)').all().map((column) => column.name);
+    assert(columns.includes('owner_last_read_rowid'));
+    assert(columns.includes('participant_last_read_rowid'));
   });
 
   test('Kanban Tasks table schema has column, priority, estimate, subtasks', () => {
