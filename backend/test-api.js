@@ -599,6 +599,13 @@ async function runApiTestSuite() {
     assert(Array.isArray(res.data));
   });
 
+  await test('POST /api/wallet/demo-deposit rejects coerced amounts', async () => {
+    for (const amount of ['1', true, 0.001]) {
+      const res = await request('/api/wallet/demo-deposit', { method: 'POST', body: JSON.stringify({ amount }) });
+      assert.strictEqual(res.status, 400);
+    }
+  });
+
   // -------------------------------------------------------------------------
   // 7. CONTRACTS, PROPOSALS & MESSAGES
   // -------------------------------------------------------------------------
