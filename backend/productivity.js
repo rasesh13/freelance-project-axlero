@@ -189,7 +189,7 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
       `).all(req.user.id);
 
       let events = [
-        ...projects.filter((project) => project.deadline && !/^Completed\\b/i.test(project.deadline))
+        ...projects.filter((project) => project.deadline && project.status !== 'Completed')
           .map((project) => ({ id: `project-${project.id}`, type: 'project', title: project.title, projectId: project.id, dueAt: project.deadline, status: project.status })),
         ...tasks.map((task) => ({ id: `task-${task.id}`, type: 'task', title: task.title, projectId: task.project_id, projectTitle: task.project, dueAt: task.due_at, status: task.status })),
         ...reminders.map((reminder) => ({ id: `reminder-${reminder.id}`, type: 'reminder', reminderId: reminder.id, title: reminder.title, projectId: reminder.project_id, dueAt: reminder.due_at, status: reminder.status })),
