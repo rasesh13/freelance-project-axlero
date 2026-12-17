@@ -105,6 +105,10 @@ async function run() {
     method: 'POST',
     body: JSON.stringify({ title: 'Bad date', dueAt: 'not-a-date', projectId }),
   })).status, 400, 'Invalid reminder dates are rejected');
+  assert.equal((await request('/api/productivity/reminders', clientToken, {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Impossible date', dueAt: '2027-02-30T12:00:00Z', projectId }),
+  })).status, 400, 'Impossible reminder dates are rejected');
   const completedReminder = await request(`/api/productivity/reminders/${reminder.data.reminder.id}`, clientToken, {
     method: 'PATCH',
     body: JSON.stringify({ status: 'completed' }),
