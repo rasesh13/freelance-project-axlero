@@ -51,6 +51,15 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
     return accumulated + (Number.isFinite(started) ? Math.max(0, Math.floor((now - started) / 1000)) : 0);
   }
 
+  function isValidDueAt(value) {
+    if (typeof value !== 'string' || !value.trim() || Number.isNaN(Date.parse(value))) return false;
+    const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T|$)/.exec(value.trim());
+    if (!match) return true;
+    const calendarDate = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    return calendarDate.getUTCFullYear() === Number(match[1]) &&
+      calendarDate.getUTCMonth() + 1 === Number(match[2]) && calendarDate.getUTCDate() === Number(match[3]);
+  }
+
   function formatTimer(entry) {
     if (!entry) return null;
     return {
@@ -237,7 +246,7 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
       if (typeof title !== 'string' || !title.trim() || title.trim().length > 180) {
         return res.status(400).json({ error: 'Reminder title must be 1 to 180 characters' });
       }
-      if (typeof dueAt !== 'string' || !dueAt.trim() || Number.isNaN(Date.parse(dueAt))) {
+      if (!isValidDueAt(dueAt)) {
         return res.status(400).json({ error: 'Enter a valid reminder date and time' });
       }
       if (projectId !== null && (typeof projectId !== 'string' || projectId.length > 100)) {
