@@ -7,6 +7,8 @@
  */
 
 const assert = require('node:assert');
+const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
 
 const BASE_URL = process.env.TEST_API_URL || 'http://localhost:5000';
 
@@ -17,6 +19,13 @@ let currentTestUser = null;
 let createdProjectId = null;
 let createdKanbanTaskId = null;
 let createdFileId = null;
+let milestoneContractId = null;
+let milestoneSubmissionId = null;
+let milestoneFileId = null;
+let milestoneSubmissionIds = [];
+let milestoneSecondContractId = null;
+let unrelatedTestUserId = null;
+let secondMilestoneClientId = null;
 
 const results = {
   total: 0,
@@ -24,6 +33,47 @@ const results = {
   failed: 0,
   failures: [],
 };
+
+function cleanupMilestoneTestRecords() {
+  const testDbPath = process.env.WORKVERSE_DB_PATH
+    ? path.resolve(process.env.WORKVERSE_DB_PATH)
+    : path.resolve(__dirname, 'database.sqlite');
+  let cleanupDb;
+  try {
+    cleanupDb = new DatabaseSync(testDbPath);
+    cleanupDb.exec('PRAGMA foreign_keys = ON');
+    cleanupDb.exec('BEGIN IMMEDIATE');
+
+    const ids = [...new Set(milestoneSubmissionIds.filter((id) => typeof id === 'string'))];
+    for (const submissionId of ids) {
+      cleanupDb.prepare('DELETE FROM milestone_reviews WHERE submission_id = ?').run(submissionId);
+      cleanupDb.prepare('DELETE FROM milestone_submission_files WHERE submission_id = ?').run(submissionId);
+      cleanupDb.prepare('DELETE FROM milestone_submissions WHERE id = ?').run(submissionId);
+    }
+
+    if (milestoneFileId) {
+      cleanupDb.prepare('DELETE FROM milestone_submission_files WHERE file_id = ?').run(milestoneFileId);
+      cleanupDb.prepare('DELETE FROM files WHERE id = ?').run(milestoneFileId);
+    }
+    if (milestoneSecondContractId) {
+      cleanupDb.prepare('DELETE FROM contracts WHERE id = ?').run(milestoneSecondContractId);
+    }
+    for (const userId of [secondMilestoneClientId, unrelatedTestUserId]) {
+      if (!userId) continue;
+      cleanupDb.prepare("DELETE FROM notifications WHERE user_id = ?").run(userId);
+      cleanupDb.prepare("DELETE FROM audit_logs WHERE user_id = ?").run(userId);
+      cleanupDb.prepare("DELETE FROM users WHERE id = ?").run(userId);
+    }
+    cleanupDb.exec('COMMIT');
+  } catch (err) {
+    if (cleanupDb) {
+      try { cleanupDb.exec('ROLLBACK'); } catch {}
+    }
+    console.error('Milestone test cleanup failed:', err);
+  } finally {
+    if (cleanupDb) cleanupDb.close();
+  }
+}
 
 async function test(name, fn) {
   results.total++;
@@ -672,7 +722,211 @@ async function runApiTestSuite() {
     }
   });
 
+  await test('Milestone submission workflow supports freelancer submit and client review', async () => {
+    authToken = freelancerToken;
+    const contractsRes = await request('/api/contracts');
+    assert.strictEqual(contractsRes.status, 200);
+    const contract = contractsRes.data.find((item) => item.freelancer_id === 'usr-freelancer-1');
+    assert(contract, 'Seed freelancer contract is required');
+    milestoneContractId = contract.id;
+
+    const invalidFileRes = await request(`/api/contracts/${contract.id}/milestones/current/submissions`, {
+      method: 'POST',
+      body: JSON.stringify({ description: 'Testing invalid file validation.', fileIds: ['f-not-found'] }),
+    });
+    assert.strictEqual(invalidFileRes.status, 400);
+
+    const projectId = contract.project_id || 'proj-1';
+    const uploadRes = await request('/api/files', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'milestone-deliverable.txt',
+        projectId,
+        project: contract.title,
+        mimeType: 'text/plain',
+        contentBase64: Buffer.from('milestone deliverable').toString('base64'),
+      }),
+    });
+    assert.strictEqual(uploadRes.status, 201);
+    milestoneFileId = uploadRes.data.file.id;
+
+    const submitResponses = await Promise.all([1, 2].map(() => request(`/api/contracts/${contract.id}/milestones/current/submissions`, {
+      method: 'POST',
+      body: JSON.stringify({
+        description: 'Implemented the milestone deliverable and added verification notes.',
+        fileIds: [milestoneFileId],
+      }),
+    })));
+    const successfulSubmits = submitResponses.filter((item) => item.status === 201);
+    assert.strictEqual(successfulSubmits.length, 1);
+    const submitRes = successfulSubmits[0];
+    assert(submitResponses.every((item) => [201, 409].includes(item.status)));
+    assert.strictEqual(submitRes.data.submission.version, 1);
+    assert.strictEqual(submitRes.data.submission.status, 'Submitted');
+    milestoneSubmissionId = submitRes.data.submission.id;
+    milestoneSubmissionIds.push(milestoneSubmissionId);
+
+    const duplicateRes = await request(`/api/contracts/${contract.id}/milestones/current/submissions`, {
+      method: 'POST',
+      body: JSON.stringify({ description: 'Duplicate submission attempt.' }),
+    });
+    assert.strictEqual(duplicateRes.status, 409);
+
+    authToken = clientToken;
+    const historyRes = await request(`/api/contracts/${contract.id}/milestones/current/submissions`);
+    assert.strictEqual(historyRes.status, 200);
+    assert(historyRes.data.submissions.some((item) => item.id === milestoneSubmissionId));
+
+    const missingCommentRes = await request(`/api/milestone-submissions/${milestoneSubmissionId}/reviews`, {
+      method: 'POST',
+      body: JSON.stringify({ decision: 'Revision Requested', comment: '' }),
+    });
+    assert.strictEqual(missingCommentRes.status, 400);
+
+    const revisionRes = await request(`/api/milestone-submissions/${milestoneSubmissionId}/reviews`, {
+      method: 'POST',
+      body: JSON.stringify({ decision: 'Revision Requested', comment: 'Please add final test evidence and verify edge cases.' }),
+    });
+    assert.strictEqual(revisionRes.status, 200);
+    assert.strictEqual(revisionRes.data.submission.status, 'Revision Requested');
+  });
+
+  await test('Freelancer can resubmit a revision and client approval closes review', async () => {
+    assert(milestoneContractId && milestoneSubmissionId);
+    authToken = freelancerToken;
+    const resubmitRes = await request(`/api/contracts/${milestoneContractId}/milestones/current/submissions`, {
+      method: 'POST',
+      body: JSON.stringify({ description: 'Added the requested test evidence and addressed the review notes.', fileIds: milestoneFileId ? [milestoneFileId] : [] }),
+    });
+    assert.strictEqual(resubmitRes.status, 201);
+    assert.strictEqual(resubmitRes.data.submission.version, 2);
+    milestoneSubmissionIds.push(resubmitRes.data.submission.id);
+
+    const historyRes = await request(`/api/contracts/${milestoneContractId}/milestones/current/submissions`);
+    assert.strictEqual(historyRes.status, 200);
+    assert(historyRes.data.submissions.length >= 2);
+    assert(historyRes.data.submissions.some((item) => item.status === 'Revision Requested'));
+
+    authToken = clientToken;
+    const reviewResponses = await Promise.all([
+      request(`/api/milestone-submissions/${resubmitRes.data.submission.id}/reviews`, {
+        method: 'POST',
+        body: JSON.stringify({ decision: 'Approved', comment: 'Looks complete.' }),
+      }),
+      request(`/api/milestone-submissions/${resubmitRes.data.submission.id}/reviews`, {
+        method: 'POST',
+        body: JSON.stringify({ decision: 'Revision Requested', comment: 'Conflicting duplicate review.' }),
+      }),
+    ]);
+    const approveRes = reviewResponses.find((item) => item.status === 200);
+    assert(approveRes);
+    assert.strictEqual(approveRes.status, 200);
+    assert.strictEqual(approveRes.data.submission.status, 'Approved');
+    assert(reviewResponses.every((item) => [200, 409].includes(item.status)));
+    assert.strictEqual(reviewResponses.filter((item) => item.status === 409).length, 1);
+
+    const repeatReviewRes = await request(`/api/milestone-submissions/${resubmitRes.data.submission.id}/reviews`, {
+      method: 'POST',
+      body: JSON.stringify({ decision: 'Revision Requested', comment: 'This should be rejected.' }),
+    });
+    assert.strictEqual(repeatReviewRes.status, 409);
+  });
+
+  await test('Milestone roles and invalid file references are enforced', async () => {
+    authToken = clientToken;
+    const submitAsClientRes = await request(`/api/contracts/${milestoneContractId}/milestones/current/submissions`, {
+      method: 'POST',
+      body: JSON.stringify({ description: 'Client role cannot submit.' }),
+    });
+    assert.strictEqual(submitAsClientRes.status, 403);
+
+    authToken = clientToken;
+    const unauthorizedDetailRes = await request('/api/milestone-submissions/fake-submission-id');
+    assert([403, 404].includes(unauthorizedDetailRes.status));
+
+    if (milestoneFileId) {
+      authToken = freelancerToken;
+      const freelancerDownload = await request(`/api/files/${milestoneFileId}/download`);
+      assert.strictEqual(freelancerDownload.status, 200);
+
+      authToken = clientToken;
+      const clientDownload = await request(`/api/files/${milestoneFileId}/download`);
+      assert.strictEqual(clientDownload.status, 200);
+
+      const secondClientRegister = await request('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: 'Milestone Review Second Client',
+          email: 'milestone-second-client@example.com',
+          password: 'password123',
+          role: 'client',
+        }),
+      });
+      assert([200, 201].includes(secondClientRegister.status), `Second contract client registration failed: ${JSON.stringify(secondClientRegister.data)}`);
+      const secondClientToken = secondClientRegister.data?.token;
+      const secondClientId = secondClientRegister.data?.user?.id;
+      assert(typeof secondClientToken === 'string' && secondClientToken.length > 0, 'Second contract client did not produce a valid token');
+      assert(typeof secondClientId === 'string' && secondClientId.length > 0, 'Second contract client ID missing');
+      secondMilestoneClientId = secondClientId;
+
+      const suffix = `${process.pid}-${Date.now()}`;
+      milestoneSecondContractId = `cnt-milestone-test-${suffix}`;
+      const secondSubmissionId = `msub-milestone-test-${suffix}`;
+      milestoneSubmissionIds.push(secondSubmissionId);
+      const testDbPath = process.env.WORKVERSE_DB_PATH
+        ? path.resolve(process.env.WORKVERSE_DB_PATH)
+        : path.resolve(__dirname, 'database.sqlite');
+      const directDb = new DatabaseSync(testDbPath);
+      try {
+        directDb.exec('PRAGMA foreign_keys = ON');
+        directDb.exec('BEGIN IMMEDIATE');
+        directDb.prepare(`
+          INSERT INTO contracts (id, title, client_name, freelancer_id, client_id, status)
+          VALUES (?, ?, ?, ?, ?, 'In Progress')
+        `).run(milestoneSecondContractId, 'Second Milestone Contract', 'Milestone Review Second Client', 'usr-freelancer-1', secondClientId);
+        directDb.prepare(`
+          INSERT INTO milestone_submissions
+            (id, contract_id, milestone_id, milestone_name, submitted_by, description, version, status)
+          VALUES (?, ?, ?, ?, ?, ?, 1, 'Submitted')
+        `).run(secondSubmissionId, milestoneSecondContractId, 'ms-second-test', 'Second Test Milestone', 'usr-freelancer-1', 'Second contract attachment regression.');
+        directDb.prepare(`
+          INSERT OR IGNORE INTO milestone_submission_files (submission_id, file_id)
+          VALUES (?, ?)
+        `).run(secondSubmissionId, milestoneFileId);
+        directDb.exec('COMMIT');
+      } catch (directErr) {
+        try { directDb.exec('ROLLBACK'); } catch {}
+        throw directErr;
+      } finally {
+        directDb.close();
+      }
+
+      authToken = secondClientToken;
+      const secondClientDownload = await request(`/api/files/${milestoneFileId}/download`);
+      assert.strictEqual(secondClientDownload.status, 200);
+
+      const unrelatedRegister = await request('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: 'Milestone Review Unrelated',
+          email: 'milestone-unrelated@example.com',
+          password: 'password123',
+          role: 'client',
+        }),
+      });
+      assert([200, 201].includes(unrelatedRegister.status), `Unrelated test account registration failed: ${JSON.stringify(unrelatedRegister.data)}`);
+      let unrelatedToken = unrelatedRegister.data?.token;
+      assert(typeof unrelatedToken === 'string' && unrelatedToken.length > 0, 'Unrelated test account did not produce a valid token');
+      unrelatedTestUserId = unrelatedRegister.data?.user?.id || null;
+      assert(typeof unrelatedTestUserId === 'string' && unrelatedTestUserId.length > 0, 'Unrelated test account ID missing');
+      authToken = unrelatedToken;
+      const unrelatedDownload = await request(`/api/files/${milestoneFileId}/download`);
+      assert.strictEqual(unrelatedDownload.status, 403);
+    }
+  });
+
   await test('GET /api/proposals returns submitted client/contractor proposals', async () => {
+    authToken = freelancerToken;
     const res = await request('/api/proposals');
     assert.strictEqual(res.status, 200);
     assert(Array.isArray(res.data));
@@ -905,14 +1159,23 @@ async function runApiTestSuite() {
       console.error(`  ${idx + 1}. ${f.name}`);
       console.error(`     Error: ${f.error.message}\n`);
     });
-    process.exit(1);
+    return 1;
   } else {
     console.log('🎉 ALL INTEGRATION API TESTS PASSED SUCCESSFULLY!\n');
-    process.exit(0);
+    return 0;
   }
 }
 
-runApiTestSuite().catch((err) => {
-  console.error('Fatal Test Suite Runner Error:', err);
-  process.exit(1);
-});
+async function runWithMilestoneCleanup() {
+  let exitCode = 1;
+  try {
+    exitCode = await runApiTestSuite();
+  } catch (err) {
+    console.error('Fatal Test Suite Runner Error:', err);
+  } finally {
+    cleanupMilestoneTestRecords();
+  }
+  process.exit(exitCode);
+}
+
+runWithMilestoneCleanup();

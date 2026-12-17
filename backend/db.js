@@ -325,6 +325,40 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   timestamp TEXT DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS milestone_submissions (
+  id TEXT PRIMARY KEY,
+  contract_id TEXT NOT NULL,
+  milestone_id TEXT NOT NULL,
+  milestone_name TEXT NOT NULL,
+  submitted_by TEXT NOT NULL,
+  description TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Submitted',
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (contract_id) REFERENCES contracts(id) ON DELETE CASCADE,
+  FOREIGN KEY (submitted_by) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS milestone_submission_files (
+  submission_id TEXT NOT NULL,
+  file_id TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (submission_id, file_id),
+  FOREIGN KEY (submission_id) REFERENCES milestone_submissions(id) ON DELETE CASCADE,
+  FOREIGN KEY (file_id) REFERENCES files(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS milestone_reviews (
+  id TEXT PRIMARY KEY,
+  submission_id TEXT NOT NULL,
+  reviewer_id TEXT NOT NULL,
+  decision TEXT NOT NULL,
+  comment TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (submission_id) REFERENCES milestone_submissions(id) ON DELETE CASCADE,
+  FOREIGN KEY (reviewer_id) REFERENCES users(id)
+);
+
 CREATE TABLE IF NOT EXISTS disputes (
   id TEXT PRIMARY KEY,
   contract_id TEXT,
@@ -497,6 +531,51 @@ db.exec(`
   END;
 `);
 
+function migrateMilestoneSubmissionVersions(database) {
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    database.exec('DROP INDEX IF EXISTS idx_milestone_submissions_unique_version');
+    database.exec('DROP INDEX IF EXISTS idx_milestone_reviews_unique_submission');
+
+    const groups = database.prepare(`
+      SELECT DISTINCT contract_id, milestone_id
+      FROM milestone_submissions
+    `).all();
+
+    for (const group of groups) {
+      const submissions = database.prepare(`
+        SELECT rowid AS row_id
+        FROM milestone_submissions
+        WHERE contract_id = ? AND milestone_id = ?
+        ORDER BY created_at ASC, rowid ASC
+      `).all(group.contract_id, group.milestone_id);
+
+      submissions.forEach((submission, index) => {
+        database.prepare('UPDATE milestone_submissions SET version = ? WHERE rowid = ?')
+          .run(-(submission.row_id + 1000000), submission.row_id);
+      });
+
+      submissions.forEach((submission, index) => {
+        database.prepare('UPDATE milestone_submissions SET version = ? WHERE rowid = ?')
+          .run(index + 1, submission.row_id);
+      });
+    }
+
+    database.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_milestone_submissions_unique_version
+      ON milestone_submissions(contract_id, milestone_id, version)
+    `);
+    database.exec('COMMIT');
+  } catch (err) {
+    try { database.exec('ROLLBACK'); } catch (rollbackError) {
+      console.error('Milestone submission migration rollback error:', rollbackError);
+    }
+    throw err;
+  }
+}
+
+migrateMilestoneSubmissionVersions(db);
+
 // High-Performance Query & Foreign Key Indexes
 db.exec(`
   CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status);
@@ -521,6 +600,10 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs(action);
   CREATE INDEX IF NOT EXISTS idx_audit_logs_user ON audit_logs(user_id);
   CREATE INDEX IF NOT EXISTS idx_disputes_users ON disputes(opened_by, against_user_id);
+  CREATE INDEX IF NOT EXISTS idx_milestone_submissions_contract ON milestone_submissions(contract_id);
+  CREATE INDEX IF NOT EXISTS idx_milestone_submissions_lookup ON milestone_submissions(contract_id, milestone_id, version);
+  CREATE INDEX IF NOT EXISTS idx_milestone_submission_files_submission ON milestone_submission_files(submission_id);
+  CREATE INDEX IF NOT EXISTS idx_milestone_reviews_submission ON milestone_reviews(submission_id);
 `);
 
 // ==========================================
@@ -1287,4 +1370,5 @@ module.exports = {
   db,
   seedDatabase,
   logAuditEvent,
+  migrateMilestoneSubmissionVersions,
 };

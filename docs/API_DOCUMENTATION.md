@@ -1591,6 +1591,51 @@ Retrieves single contract details along with linked project summary information.
 
 Updates contract milestone progress percentage (`0`–`100`), delivery status (`In Progress`, `In Review`, `Completed`, `Paused`, `Cancelled`), or current milestone notes. Requires JWT authentication and participant authorization. Automatically records an audit trail event.
 
+## 20.1.1 Milestone Delivery & Review
+
+The delivery workflow uses the contract's existing `current_milestone` representation. A milestone ID may be the stable generated ID returned by the backend, the exact milestone name, or `current` for the active contract milestone.
+
+### `POST /api/contracts/:contractId/milestones/:milestoneId/submissions`
+
+Allows only the freelancer assigned to the contract to submit a milestone. The JSON body requires a non-empty `description` (maximum 5000 characters) and may include `fileIds` from the existing project file repository:
+
+```json
+{
+  "description": "Completed the responsive dashboard and API integration.",
+  "fileIds": ["f-demo-1"]
+}
+```
+
+The endpoint rejects duplicate submissions awaiting review, already approved milestones, invalid files, and files outside the contract project. It creates a versioned submission, then attempts to record an audit event and send a client notification after the submission is committed.
+
+### `GET /api/contracts/:contractId/milestones/:milestoneId/submissions`
+
+Returns the active milestone metadata and complete submission history for the contract's client or assigned freelancer. Submissions include version, description, status, timestamps, attachments, and review details.
+
+### `GET /api/milestone-submissions/:submissionId`
+
+Returns one submission to an authorized contract participant. Attachments are returned without embedded file content; use the existing file download endpoint.
+
+### `POST /api/milestone-submissions/:submissionId/reviews`
+
+Allows only the contract owner to approve or request revisions. Decisions are restricted to `Approved` or `Revision Requested`.
+
+```json
+{
+  "decision": "Revision Requested",
+  "comment": "Please add final API error states and test evidence."
+}
+```
+
+Revision comments are mandatory and meaningful. Approved and already reviewed submissions cannot be reviewed again. Approval records review state only and does not release escrow.
+
+Status transitions are:
+
+- Freelancer submission: `Submitted`
+- Client approval: `Approved`
+- Client revision request: `Revision Requested`
+- Freelancer resubmission after revision: new version with `Submitted`
+
 ## 20.2 Proposals
 
 ### `GET /api/proposals`
