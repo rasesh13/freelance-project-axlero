@@ -202,7 +202,11 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
         events = events.filter((event) => event.projectId === projectId);
       }
       if (from) events = events.filter((event) => Date.parse(event.dueAt) >= Date.parse(from));
-      if (to) events = events.filter((event) => Date.parse(event.dueAt) <= Date.parse(to));
+      if (to) {
+        const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(to);
+        const end = Date.parse(to) + (dateOnly ? 24 * 60 * 60 * 1000 : 0);
+        events = events.filter((event) => dateOnly ? Date.parse(event.dueAt) < end : Date.parse(event.dueAt) <= end);
+      }
       events.sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt));
       res.json({ events });
     } catch (err) {
