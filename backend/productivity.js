@@ -308,7 +308,7 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
         : task.user_id !== req.user.id)) {
         return res.status(404).json({ error: 'Task not found in your workspace' });
       }
-      if (dueAt !== null && (typeof dueAt !== 'string' || !dueAt.trim() || Number.isNaN(Date.parse(dueAt)))) {
+      if (dueAt !== null && !isValidDueAt(dueAt)) {
         return res.status(400).json({ error: 'Enter a valid task deadline or null to clear it' });
       }
       const normalized = dueAt === null ? null : new Date(dueAt).toISOString();
