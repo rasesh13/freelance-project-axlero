@@ -166,6 +166,9 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
       if ((from && Number.isNaN(Date.parse(from))) || (to && Number.isNaN(Date.parse(to)))) {
         return res.status(400).json({ error: 'Enter valid calendar date filters' });
       }
+      if (from && to && Date.parse(from) > Date.parse(to)) {
+        return res.status(400).json({ error: 'Calendar start must be on or before the end date' });
+      }
       const projects = db.prepare(`
         SELECT DISTINCT p.id, p.title, p.deadline, p.status
         FROM projects p
