@@ -83,6 +83,8 @@ async function run() {
   const calendar = await request(`/api/productivity/calendar?projectId=${projectId}`, clientToken);
   assert.equal(calendar.status, 200);
   assert(calendar.data.events.some((event) => event.type === 'task' && event.id === `task-${taskId}`));
+  const reversedCalendar = await request('/api/productivity/calendar?from=2027-01-16&to=2027-01-15', clientToken);
+  assert.equal(reversedCalendar.status, 400);
 
   const reminder = await request('/api/productivity/reminders', clientToken, {
     method: 'POST',
