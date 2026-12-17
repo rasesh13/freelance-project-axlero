@@ -75,6 +75,12 @@ async function run() {
   });
   assert.equal(taskResponse.status, 201, JSON.stringify(taskResponse.data));
   const taskId = taskResponse.data.task.id;
+  for (const body of [{}, { dueAt: '2027-02-30T12:00:00Z' }]) {
+    const invalidDeadline = await request(`/api/productivity/tasks/${taskId}/deadline`, clientToken, {
+      method: 'PATCH', body: JSON.stringify(body),
+    });
+    assert.equal(invalidDeadline.status, 400);
+  }
   const taskDeadline = await request(`/api/productivity/tasks/${taskId}/deadline`, clientToken, {
     method: 'PATCH',
     body: JSON.stringify({ dueAt: '2027-01-10T12:00:00.000Z' }),
