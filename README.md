@@ -1,19 +1,52 @@
-# Workverse
+<div align="center">
+
+# WORKVERSE
 
 ### Freelance Marketplace & Project Management Platform
 
-\<p align="center">
-&#x20; \<strong>Connecting Talent. Empowering Collaboration. Simplifying Work.\</strong>
-\</p>
+**Connecting Talent. Empowering Collaboration. Simplifying Work.**
 
-\<p align="center">
-&#x20; A full-stack platform that brings freelance project discovery, collaboration,
-&#x20; task management, contracts, and payment workflows together in one workspace.
-\</p>
+A full-stack platform that brings freelance project discovery, collaboration, task management, contracts, and payment workflows together in one workspace.
+
+<br/>
+
+<img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React" />
+<img src="https://img.shields.io/badge/Vite-Frontend-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
+<img src="https://img.shields.io/badge/Node.js-Backend-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js" />
+<img src="https://img.shields.io/badge/Express-5-000000?style=for-the-badge&logo=express&logoColor=white" alt="Express" />
+<img src="https://img.shields.io/badge/SQLite-Database-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite" />
+
+<br/><br/>
+
+<img src="https://img.shields.io/badge/Authentication-JWT-orange?style=flat-square" alt="JWT" />
+<img src="https://img.shields.io/badge/Testing-Automated-success?style=flat-square" alt="Testing" />
+<img src="https://img.shields.io/badge/License-ISC-blue?style=flat-square" alt="License" />
+
+</div>
 
 ---
 
-## Overview
+## 📌 Table of Contents
+
+- [Overview](#-overview)
+- [Key Features](#-key-features)
+- [Technology Stack](#-technology-stack)
+- [System Architecture](#-system-architecture)
+- [Project Structure](#-project-structure)
+- [Getting Started](#-getting-started)
+- [API Documentation](#-api-documentation)
+- [Testing & Quality Assurance](#-testing--quality-assurance)
+- [Database Backup](#-database-backup--management)
+- [Docker Support](#-docker-support)
+- [Security](#-security)
+- [Scope & Limitations](#-scope--limitations)
+- [Continuous Integration](#-continuous-integration)
+- [Contributing](#-contributing)
+- [License](#-license)
+
+---
+
+## 🚀 Overview
 
 **Workverse** is a full-stack freelance marketplace and project management platform designed to streamline collaboration between clients and freelancers.
 
@@ -23,10 +56,11 @@ Freelancers can explore opportunities, submit proposals, manage assigned project
 
 By combining marketplace functionality with project management and collaboration tools, Workverse aims to simplify the freelance work lifecycle.
 
-## Key Features
+---
 
-### Authentication & User Management
+## ✨ Key Features
 
+### 🔐 Authentication & User Management
 - User registration and login.
 - Role-based access for Clients and Freelancers.
 - JWT-based authentication.
@@ -34,72 +68,62 @@ By combining marketplace functionality with project management and collaboration
 - Profile and avatar management.
 - Workspace settings.
 
-### Talent Discovery
-
+### 👥 Talent Discovery
 - Browse freelancer profiles.
 - Search and filter talent by category.
 - Explore professional skills and availability.
 - View freelancer information.
 
-### Project Marketplace
-
+### 📁 Project Marketplace
 - Browse and search project listings.
 - Filter projects by status.
 - Create and manage project listings.
 - View detailed project information.
 - Authorization-based project operations.
 
-### Proposal Management
-
+### 📝 Proposal Management
 - Submit proposals for available projects.
 - Review proposals as a client.
 - Manage proposal statuses.
 - Track application progress.
 
-### Contracts & Project Management
-
+### 📑 Contracts & Project Management
 - Create and view contracts.
 - Update contract information.
 - Manage project-related workflows.
 - Organize project collaboration.
 
-### Kanban Task Management
-
+### 📋 Kanban Task Management
 - Create and delete tasks.
 - Organize tasks into workflow columns.
 - Update task statuses.
 - Track project progress visually.
 
-### Time Tracking
-
+### ⏱️ Time Tracking
 - Record work sessions.
 - Maintain time-tracking history.
 - Retrieve previously logged sessions.
 
-### Wallet & Payments
-
+### 💳 Wallet & Payments
 - View wallet information.
 - Submit withdrawal requests.
 - Retrieve payment records.
 - Manage escrow-related workflows.
 - Access billing receipts.
 
-### Communication & Collaboration
-
+### 💬 Communication & Collaboration
 - Send and retrieve messages.
 - Manage workspace team information.
 - Maintain file records.
 - Access file download routes.
 
-### Notifications
-
+### 🔔 Notifications
 - Retrieve notifications.
 - Mark individual notifications as read.
 - Mark all notifications as read.
 - Delete notifications.
 
-### Additional Platform Features
-
+### ⚙️ Additional Platform Features
 - Unified search.
 - Resource directory.
 - Bookmark management.
@@ -111,31 +135,31 @@ By combining marketplace functionality with project management and collaboration
 
 ---
 
-## Technology Stack
+## 🛠️ Technology Stack
 
 ### Frontend
 
-| Technology     | Purpose                              |
-| -------------- | ------------------------------------ |
-| React 19       | Component-based user interface       |
-| Vite           | Development server and build tooling |
-| JavaScript     | Application logic                    |
-| Tailwind CSS 4 | Responsive styling                   |
-| GSAP           | UI animations                        |
-| Lucide React   | Icon library                         |
-| Three.js       | 3D visual elements                   |
+| Technology | Purpose |
+|---|---|
+| React 19 | Component-based user interface |
+| Vite | Development server and build tooling |
+| JavaScript | Application logic |
+| Tailwind CSS 4 | Responsive styling |
+| GSAP | UI animations |
+| Lucide React | Icon library |
+| Three.js | 3D visual elements |
 
 ### Backend
 
-| Technology     | Purpose                         |
-| -------------- | ------------------------------- |
-| Node.js        | JavaScript runtime              |
-| Express.js 5   | REST API framework              |
-| SQLite         | Relational database             |
-| bcryptjs       | Password hashing                |
-| JSON Web Token | Authentication                  |
-| CORS           | Cross-origin configuration      |
-| dotenv         | Environment variable management |
+| Technology | Purpose |
+|---|---|
+| Node.js | JavaScript runtime |
+| Express.js 5 | REST API framework |
+| SQLite | Relational database |
+| bcryptjs | Password hashing |
+| JSON Web Token | Authentication |
+| CORS | Cross-origin configuration |
+| dotenv | Environment variable management |
 
 ### Development & Quality Assurance
 
@@ -149,41 +173,44 @@ By combining marketplace functionality with project management and collaboration
 
 ---
 
-## System Architecture
+## 🏗️ System Architecture
 
 Workverse follows a client-server architecture in which the React frontend communicates with the Express backend through REST APIs.
 
 ```text
-                    USER
-                      |
-                      |
-               React Frontend
-                  (Vite)
-                      |
-                      |
-                REST API Calls
-                      |
-                      |
-               Express Backend
-                      |
-              JWT Authentication
-                      |
-              Authorization Layer
-                      |
-                      |
-                 SQLite DB
-                      |
-         +------------+------------+
-         |            |            |
-       Users       Projects      Payments
-         |            |            |
-      Profiles    Contracts     Wallets
-                      |
-                Collaboration
-                      |
-         +------------+------------+
-         |            |            |
-      Messages      Files     Notifications
+                       USER
+                         |
+                         v
+                  React Frontend
+                      (Vite)
+                         |
+                         v
+                   REST API Calls
+                         |
+                         v
+                  Express Backend
+                         |
+                         v
+                JWT Authentication
+                         |
+                         v
+                Authorization Layer
+                         |
+                         v
+                     SQLite DB
+                         |
+              +----------+----------+
+              |          |          |
+            Users     Projects   Payments
+              |          |          |
+           Profiles  Contracts   Wallets
+                         |
+                         v
+                   Collaboration
+                         |
+              +----------+----------+
+              |          |          |
+           Messages    Files   Notifications
 ```
 
 ### Request Lifecycle
@@ -214,7 +241,7 @@ The database location can be configured using `WORKVERSE_DB_PATH`.
 
 ---
 
-## Project Structure
+## 📂 Project Structure
 
 ```text
 freelance-project-axlero/
@@ -271,7 +298,7 @@ freelance-project-axlero/
 
 ---
 
-## Getting Started
+## ⚡ Getting Started
 
 Follow these instructions to run Workverse locally.
 
@@ -279,7 +306,7 @@ Follow these instructions to run Workverse locally.
 
 Make sure the following tools are installed:
 
-- Node.js compatible with the project dependencies.
+- Node.js compatible with project dependencies.
 - npm.
 - Git.
 - Visual Studio Code or another code editor.
@@ -296,11 +323,7 @@ git --version
 
 ```bash
 git clone https://github.com/rasesh13/freelance-project-axlero.git
-```
 
-Navigate into the project:
-
-```bash
 cd freelance-project-axlero
 ```
 
@@ -326,7 +349,7 @@ cd ../frontend
 npm install
 ```
 
-Return to the root directory:
+Return to the project root:
 
 ```bash
 cd ..
@@ -342,15 +365,15 @@ Navigate to the backend directory:
 cd backend
 ```
 
-Create the environment file using the example configuration.
+Create the environment file.
 
-On Windows PowerShell:
+**Windows PowerShell:**
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Configure the required variables:
+Configure the required variables in `backend/.env`:
 
 ```env
 PORT=5000
@@ -360,15 +383,15 @@ CORS_ORIGIN=http://localhost:5173
 WORKVERSE_DB_PATH=database.sqlite
 ```
 
-| Variable          | Description              | Default            |
-| ----------------- | ------------------------ | ------------------ |
-| PORT              | Backend server port      | 5000               |
-| NODE_ENV          | Application environment  | development        |
-| JWT_SECRET        | JWT signing secret       | Configure securely |
-| CORS_ORIGIN       | Allowed frontend origin  | localhost:5173     |
-| WORKVERSE_DB_PATH | SQLite database location | database.sqlite    |
+| Variable | Description | Default |
+|---|---|---|
+| PORT | Backend server port | 5000 |
+| NODE_ENV | Application environment | development |
+| JWT_SECRET | JWT signing secret | Configure securely |
+| CORS_ORIGIN | Allowed frontend origin | localhost:5173 |
+| WORKVERSE_DB_PATH | SQLite database location | database.sqlite |
 
-**Security:** Use a strong, unique JWT secret. Never commit your actual `.env` file.
+> **Security:** Use a strong, unique JWT secret. Never commit your actual `.env` file.
 
 #### Frontend Configuration
 
@@ -392,13 +415,13 @@ For local development, the backend address is:
 http://localhost:5000
 ```
 
-### 4. Start the Application
-
 Return to the project root:
 
 ```bash
 cd ..
 ```
+
+### 4. Start the Application
 
 Start the frontend and backend:
 
@@ -406,17 +429,15 @@ Start the frontend and backend:
 npm run dev
 ```
 
-The root development script is configured to start the application services.
-
 ### Application Endpoints
 
-| Service               | Local URL                                                                |
-| --------------------- | ------------------------------------------------------------------------ |
-| Frontend              | [http://localhost:5173](http://localhost:5173)                           |
-| Backend               | [http://localhost:5000](http://localhost:5000)                           |
-| API Documentation     | [http://localhost:5000/docs](http://localhost:5000/docs)                 |
-| OpenAPI Specification | [http://localhost:5000/openapi.json](http://localhost:5000/openapi.json) |
-| API Health Check      | [http://localhost:5000/api/health](http://localhost:5000/api/health)     |
+| Service | Local URL |
+|---|---|
+| Frontend | http://localhost:5173 |
+| Backend | http://localhost:5000 |
+| API Documentation | http://localhost:5000/docs |
+| OpenAPI Specification | http://localhost:5000/openapi.json |
+| API Health Check | http://localhost:5000/api/health |
 
 ### Run Services Separately
 
@@ -434,8 +455,6 @@ npm run dev:frontend
 
 ### 5. Initialize Demo Data
 
-The backend includes database seeding utilities.
-
 Seed demo data:
 
 ```bash
@@ -448,11 +467,11 @@ Create a fresh demo database:
 npm run db:seed:fresh
 ```
 
-> **Warning:** Fresh database seeding may replace existing demo data. Back up important information before running this operation.
+> **Warning:** Fresh database seeding may replace existing demo data. Back up important data before running this operation.
 
 ---
 
-## API Documentation
+## 📡 API Documentation
 
 Workverse exposes RESTful APIs through Express.js.
 
@@ -474,28 +493,28 @@ Authorization: Bearer YOUR_JWT_TOKEN
 
 ### API Modules
 
-| Module         | Main Endpoints                                          |
-| -------------- | ------------------------------------------------------- |
+| Module | Main Endpoints |
+|---|---|
 | Authentication | `/api/auth/register`, `/api/auth/login`, `/api/auth/me` |
-| User Settings  | `/api/settings`                                         |
-| Talents        | `/api/talents`                                          |
-| Projects       | `/api/projects`                                         |
-| Proposals      | `/api/proposals`                                        |
-| Contracts      | `/api/contracts`                                        |
-| Kanban         | `/api/kanban`                                           |
-| Time Tracking  | `/api/time`                                             |
-| Wallet         | `/api/wallet`                                           |
-| Payments       | `/api/payments`                                         |
-| Messages       | `/api/messages`                                         |
-| Files          | `/api/files`                                            |
-| Team           | `/api/team`                                             |
-| Disputes       | `/api/disputes`                                         |
-| Billing        | `/api/billing`                                          |
-| Notifications  | `/api/notifications`                                    |
-| Bookmarks      | `/api/bookmarks`                                        |
-| Search         | `/api/search`                                           |
-| Resources      | `/api/resources`                                        |
-| Audit Logs     | `/api/audit-logs`                                       |
+| User Settings | `/api/settings` |
+| Talents | `/api/talents` |
+| Projects | `/api/projects` |
+| Proposals | `/api/proposals` |
+| Contracts | `/api/contracts` |
+| Kanban | `/api/kanban` |
+| Time Tracking | `/api/time` |
+| Wallet | `/api/wallet` |
+| Payments | `/api/payments` |
+| Messages | `/api/messages` |
+| Files | `/api/files` |
+| Team | `/api/team` |
+| Disputes | `/api/disputes` |
+| Billing | `/api/billing` |
+| Notifications | `/api/notifications` |
+| Bookmarks | `/api/bookmarks` |
+| Search | `/api/search` |
+| Resources | `/api/resources` |
+| Audit Logs | `/api/audit-logs` |
 
 ### Documentation Resources
 
@@ -526,8 +545,6 @@ const data = await response.json();
 console.log(data);
 ```
 
-The response contains authentication information, including the JWT token and user details.
-
 ### Example: Accessing a Protected Endpoint
 
 ```javascript
@@ -549,7 +566,7 @@ console.log(data.user);
 
 ---
 
-## Testing & Quality Assurance
+## 🧪 Testing & Quality Assurance
 
 Workverse includes automated backend tests and frontend validation scripts.
 
@@ -565,15 +582,15 @@ This runs the configured backend test runner and frontend API client tests.
 
 ### Individual Test Commands
 
-| Command               | Description                   |
-| --------------------- | ----------------------------- |
-| `npm run test:api`    | Backend API integration tests |
-| `npm run test:db`     | Database integrity tests      |
-| `npm run test:health` | Backend health verification   |
-| `npm run test:live`   | Live data and workflow tests  |
-| `npm run test:client` | Frontend API client tests     |
-| `npm run lint`        | Frontend ESLint validation    |
-| `npm run build`       | Frontend production build     |
+| Command | Description |
+|---|---|
+| `npm run test:api` | Backend API integration tests |
+| `npm run test:db` | Database integrity tests |
+| `npm run test:health` | Backend health verification |
+| `npm run test:live` | Live data and workflow tests |
+| `npm run test:client` | Frontend API client tests |
+| `npm run lint` | Frontend ESLint validation |
+| `npm run build` | Frontend production build |
 
 ### Additional Validation
 
@@ -585,19 +602,23 @@ npm run lint
 npm run build
 ```
 
-The complete test suite previously passed all five backend verification stages:
+### Latest Reported Backend Verification
 
-- Database Integrity & Schema Audit: 17/17 passed.
-- REST API Integration Suite: 73/73 passed.
-- Productivity API Integration: Passed.
-- Live User Ownership & Data Isolation: Passed.
-- Isolated Database Backup Verification: Passed.
+The reported backend test run passed all five verification stages:
 
-**Note:** Test results describe the reported verification run. Run the latest checks again after making further code changes.
+| Verification Stage | Result |
+|---|---|
+| Database Integrity & Schema Audit | 17/17 Passed |
+| REST API Integration Suite | 73/73 Passed |
+| Productivity API Integration | Passed |
+| Live User Ownership & Data Isolation | Passed |
+| Isolated Database Backup Verification | Passed |
+
+> **Note:** These results describe a previously reported verification run. Run the latest checks again after making further code changes.
 
 ---
 
-## Database Backup & Management
+## 💾 Database Backup & Management
 
 Workverse includes utilities for database backup and management.
 
@@ -630,7 +651,7 @@ Always preserve a backup before performing operations that may replace or reset 
 
 ---
 
-## Docker Support
+## 🐳 Docker Support
 
 The repository includes Docker configuration.
 
@@ -662,18 +683,18 @@ Review the Docker configuration and environment variables before deploying.
 
 ---
 
-## Security Considerations
+## 🔒 Security
 
 Workverse incorporates several security-related mechanisms.
 
-| Security Area             | Implementation                                    |
-| ------------------------- | ------------------------------------------------- |
-| Authentication            | JWT-based authentication                          |
-| Password Storage          | bcryptjs password hashing                         |
-| Authorization             | Role and ownership checks on protected operations |
-| Database Queries          | Prepared SQL statements                           |
-| Authentication Protection | Rate limiting                                     |
-| Cross-Origin Requests     | Configurable CORS                                 |
+| Security Area | Implementation |
+|---|---|
+| Authentication | JWT-based authentication |
+| Password Storage | bcryptjs password hashing |
+| Authorization | Role and ownership checks on protected operations |
+| Database Queries | Prepared SQL statements |
+| Authentication Protection | Rate limiting |
+| Cross-Origin Requests | Configurable CORS |
 
 ### Production Recommendations
 
@@ -691,7 +712,7 @@ Before deploying Workverse in a production environment:
 
 ---
 
-## Scope & Limitations
+## ⚠️ Scope & Limitations
 
 The following points describe important implementation boundaries:
 
@@ -705,48 +726,48 @@ The following points describe important implementation boundaries:
 
 ---
 
-## Frontend & Backend Integration
+## 🔗 Frontend & Backend Integration
 
 The frontend and backend communicate through HTTP requests and JSON responses.
 
 ### Important Integration Files
 
-| File                         | Responsibility                      |
-| ---------------------------- | ----------------------------------- |
-| `frontend/src/api/client.js` | Frontend API communication          |
-| `backend/server.js`          | Backend routes and request handling |
-| `backend/openapi.js`         | OpenAPI specification               |
+| File | Responsibility |
+|---|---|
+| `frontend/src/api/client.js` | Frontend API communication |
+| `backend/server.js` | Backend routes and request handling |
+| `backend/openapi.js` | OpenAPI specification |
 
 ### Integration Flow
 
 ```text
 React Components
        |
-       |
+       v
 Frontend API Client
        |
-       |
+       v
 HTTP Requests
        |
-       |
+       v
 Express.js Routes
        |
-       |
+       v
 Authentication & Authorization
        |
-       |
+       v
 SQLite Database Operations
        |
-       |
+       v
 JSON Responses
        |
-       |
+       v
 React UI Updates
 ```
 
 ---
 
-## Continuous Integration
+## ⚙️ Continuous Integration
 
 Workverse includes a GitHub Actions workflow:
 
@@ -760,7 +781,7 @@ Refer to the workflow file for the exact jobs, dependency installation steps, an
 
 ---
 
-## Contributing
+## 🤝 Contributing
 
 Contributions, bug reports, and improvements are welcome.
 
@@ -786,25 +807,31 @@ Keep the API documentation and OpenAPI specification updated whenever endpoint b
 
 ---
 
-## License
+## 📄 License
 
 This project is licensed under the **ISC License**, as specified in the root `package.json`.
 
 ---
 
-## Project Information
+## 📊 Project Information
 
-| Attribute      | Details                                    |
-| -------------- | ------------------------------------------ |
-| Project Name   | Workverse                                  |
-| Project Type   | Full-Stack Web Application                 |
-| Domain         | Freelance Marketplace & Project Management |
-| Frontend       | React 19 + Vite                            |
-| Backend        | Node.js + Express.js 5                     |
-| Database       | SQLite                                     |
-| Authentication | JWT                                        |
-| License        | ISC                                        |
+| Attribute | Details |
+|---|---|
+| Project Name | Workverse |
+| Project Type | Full-Stack Web Application |
+| Domain | Freelance Marketplace & Project Management |
+| Frontend | React 19 + Vite |
+| Backend | Node.js + Express.js 5 |
+| Database | SQLite |
+| Authentication | JWT |
+| License | ISC |
 
 ---
 
-\<p align="center">   \<strong>WORKVERSE\</strong>   \<br/>   Connecting Talent. Empowering Collaboration. Simplifying Work. \</p>
+<div align="center">
+
+### WORKVERSE
+
+**Connecting Talent. Empowering Collaboration. Simplifying Work.**
+
+</div>
