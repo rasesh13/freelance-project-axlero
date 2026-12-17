@@ -292,6 +292,54 @@ function getOpenApiSpec(port = 5000) {
           responses: { 200: { description: 'Updated contract object' }, 400: { description: 'Invalid progress or status' } },
         },
       },
+      '/api/contracts/{contractId}/milestones/{milestoneId}/submissions': {
+        post: {
+          tags: ['Contracts & Proposals'],
+          summary: 'Submit or resubmit a contract milestone',
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: 'contractId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'milestoneId', in: 'path', required: true, schema: { type: 'string', description: 'Stable milestone ID, milestone name, or "current"' } },
+          ],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { example: { description: 'Completed the responsive dashboard and API integration.', fileIds: ['f-demo-1'] } } },
+          },
+          responses: { 201: { description: 'Submission created' }, 400: { description: 'Invalid description, milestone, or file reference' }, 403: { description: 'Unauthorized freelancer or file access' }, 409: { description: 'Duplicate awaiting review or approved milestone' } },
+        },
+        get: {
+          tags: ['Contracts & Proposals'],
+          summary: 'View milestone submission history',
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: 'contractId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'milestoneId', in: 'path', required: true, schema: { type: 'string', description: 'Stable milestone ID, milestone name, or "current"' } },
+          ],
+          responses: { 200: { description: 'Milestone metadata and submission versions' }, 403: { description: 'Unauthorized contract participant' } },
+        },
+      },
+      '/api/milestone-submissions/{submissionId}': {
+        get: {
+          tags: ['Contracts & Proposals'],
+          summary: 'View authorized milestone submission details',
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: 'submissionId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { 200: { description: 'Submission, attachments, and review history' }, 403: { description: 'Unauthorized contract participant' }, 404: { description: 'Submission not found' } },
+        },
+      },
+      '/api/milestone-submissions/{submissionId}/reviews': {
+        post: {
+          tags: ['Contracts & Proposals'],
+          summary: 'Approve or request revision for a submitted milestone',
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: 'submissionId', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { example: { decision: 'Revision Requested', comment: 'Please add final API error states and update the test evidence.' } } },
+          },
+          responses: { 200: { description: 'Review recorded and submission status updated' }, 400: { description: 'Invalid decision or missing revision comment' }, 403: { description: 'Only the contract owner may review' }, 409: { description: 'Submission already reviewed' } },
+        },
+      },
       '/api/proposals': {
         get: { tags: ['Contracts & Proposals'], summary: 'List submitted project proposals/bids', responses: { 200: { description: 'Proposals array' } } },
         post: {

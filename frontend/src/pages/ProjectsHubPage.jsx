@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   Layers,
   Activity,
@@ -72,6 +72,9 @@ import {
   getAuthToken,
   exportFinancialsCsv,
   updateContract,
+  submitMilestoneSubmission,
+  fetchMilestoneSubmissions,
+  reviewMilestoneSubmission,
 } from "../api/client";
 import { avatarSrc, avatarStyleFromUrl, avatarUrl } from "../utils/avatar";
 import SmartProjectInsights from "../components/SmartProjectInsights";
@@ -399,6 +402,51 @@ export default function ProjectsHubPage({
   // Contract Milestones Modal State
   const [selectedContractModal, setSelectedContractModal] = useState(null);
   const [isUpdatingContract, setIsUpdatingContract] = useState(false);
+  const [milestoneSubmissions, setMilestoneSubmissions] = useState([]);
+  const [milestoneDescription, setMilestoneDescription] = useState("");
+  const [milestoneFileIds, setMilestoneFileIds] = useState([]);
+  const [milestoneReviewComment, setMilestoneReviewComment] = useState("");
+  const [isMilestoneLoading, setIsMilestoneLoading] = useState(false);
+  const [isMilestoneSubmitting, setIsMilestoneSubmitting] = useState(false);
+
+  const resetMilestoneModalState = useCallback((loading = false) => {
+    setMilestoneDescription("");
+    setMilestoneFileIds([]);
+    setMilestoneReviewComment("");
+    setMilestoneSubmissions([]);
+    setIsMilestoneLoading(loading);
+  }, []);
+
+  const openContractModal = useCallback((contract) => {
+    resetMilestoneModalState(true);
+    setSelectedContractModal(contract);
+  }, [resetMilestoneModalState]);
+
+  const closeContractModal = useCallback(() => {
+    resetMilestoneModalState();
+    setSelectedContractModal(null);
+  }, [resetMilestoneModalState]);
+
+  useEffect(() => {
+    if (!selectedContractModal?.id) return;
+    let cancelled = false;
+    // Keep the history view in a loading state for every contract change.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsMilestoneLoading(true);
+    fetchMilestoneSubmissions(selectedContractModal.id, "current")
+      .then((data) => {
+        if (!cancelled) setMilestoneSubmissions(data.submissions || []);
+      })
+      .catch((err) => {
+        if (!cancelled) triggerToast("Milestone History Unavailable", err.message || "Could not load submissions", "error");
+      })
+      .finally(() => {
+        if (!cancelled) setIsMilestoneLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedContractModal?.id]);
 
   const handleUpdateContractProgress = async (
     contractId,
@@ -655,11 +703,11 @@ export default function ProjectsHubPage({
       setIsDisputeModalOpen(false);
       setReleaseConfirmPayment(null);
       setActiveInvoicePayment(null);
-      setSelectedContractModal(null);
+      closeContractModal();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [closeContractModal]);
 
   const formatTimer = (sec) => {
     const hrs = Math.floor(sec / 3600);
@@ -716,6 +764,58 @@ export default function ProjectsHubPage({
         "Could not persist task move. Reverted.",
         "error",
       );
+    }
+  };
+
+  const refreshMilestoneSubmissions = async () => {
+    if (!selectedContractModal?.id) return;
+    const data = await fetchMilestoneSubmissions(selectedContractModal.id, "current");
+    setMilestoneSubmissions(data.submissions || []);
+  };
+
+  const handleSubmitMilestone = async () => {
+    if (!selectedContractModal?.id) return;
+    if (!milestoneDescription.trim()) {
+      triggerToast("Description Required", "Describe the work included in this submission.", "error");
+      return;
+    }
+    try {
+      setIsMilestoneSubmitting(true);
+      await submitMilestoneSubmission(selectedContractModal.id, "current", {
+        description: milestoneDescription,
+        fileIds: milestoneFileIds,
+      });
+      setMilestoneDescription("");
+      setMilestoneFileIds([]);
+      await refreshMilestoneSubmissions();
+      triggerToast("Milestone Submitted", "Your deliverable is awaiting client review.");
+    } catch (err) {
+      triggerToast("Submission Failed", err.message || "Could not submit milestone", "error");
+    } finally {
+      setIsMilestoneSubmitting(false);
+    }
+  };
+
+  const handleReviewMilestone = async (submissionId, decision) => {
+    if (decision === "Revision Requested" && milestoneReviewComment.trim().length < 3) {
+      triggerToast("Revision Comment Required", "Explain what must change before resubmission.", "error");
+      return;
+    }
+    if (decision === "Approved" && !window.confirm("Approve this milestone submission?")) return;
+    try {
+      setIsMilestoneSubmitting(true);
+      await reviewMilestoneSubmission(submissionId, {
+        decision,
+        comment: milestoneReviewComment,
+      });
+      setMilestoneReviewComment("");
+      await refreshMilestoneSubmissions();
+      triggerToast(decision === "Approved" ? "Milestone Approved" : "Revision Requested",
+        decision === "Approved" ? "The submission was approved. Escrow remains unchanged." : "Revision instructions were sent to the freelancer.");
+    } catch (err) {
+      triggerToast("Review Failed", err.message || "Could not review submission", "error");
+    } finally {
+      setIsMilestoneSubmitting(false);
     }
   };
 
@@ -1483,6 +1583,20 @@ export default function ProjectsHubPage({
     donutTotal > 0 ? (freelancerBalance / donutTotal) * donutCircumference : 0;
   const escrowArc =
     donutTotal > 0 ? (escrowBalance / donutTotal) * donutCircumference : 0;
+  const milestoneProjectTitle = String(
+    selectedContractModal?.projectDetails?.title || selectedContractModal?.title || "",
+  ).trim();
+  const milestoneProjectId =
+    selectedContractModal?.project_id ||
+    projectList.find(
+      (project) =>
+        project.title?.trim().toLowerCase() === milestoneProjectTitle.toLowerCase(),
+    )?.id;
+  const milestoneProjectFiles = filesList.filter((file) => (
+    milestoneProjectId
+      ? String(file.project_id || "") === String(milestoneProjectId)
+      : String(file.project || "").trim().toLowerCase() === milestoneProjectTitle.toLowerCase()
+  ));
 
   return (
     <div className="w-full min-h-screen bg-[#FFF9F5] text-[#171717] pb-24 relative overflow-x-clip">
@@ -2268,7 +2382,7 @@ export default function ProjectsHubPage({
 
                           <div className="flex items-center gap-2">
                             <button
-                              onClick={() => setSelectedContractModal(contract)}
+                              onClick={() => openContractModal(contract)}
                               className="px-3 py-2 rounded-xl bg-white border border-[#EAE2DC] hover:border-[#F36B21] text-[#171717] hover:text-[#F36B21] text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
                               title="View Milestones & Details"
                             >
@@ -5792,7 +5906,7 @@ placeholder="e.g. Jan 31, 2027"
           role="dialog"
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
-          onClick={() => setSelectedContractModal(null)}
+          onClick={closeContractModal}
         >
           <div
             className="relative w-full max-w-xl bg-white rounded-3xl border border-[#EAE2DC] shadow-2xl p-6 sm:p-7 space-y-6 max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-150"
@@ -5820,7 +5934,7 @@ placeholder="e.g. Jan 31, 2027"
                 </p>
               </div>
               <button
-                onClick={() => setSelectedContractModal(null)}
+                onClick={closeContractModal}
                 aria-label="Close contract modal"
                 className="w-8 h-8 rounded-full border border-[#EAE2DC] hover:border-[#F36B21] flex items-center justify-center text-[#777777] hover:text-[#171717] transition-colors cursor-pointer"
               >
@@ -5882,6 +5996,125 @@ placeholder="e.g. Jan 31, 2027"
                   {selectedContractModal.milestonesCount || "1 of 3 approved"}
                 </strong>
               </div>
+            </div>
+
+            <div className="space-y-4 border-t border-[#F3ECE7] pt-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-bold text-[#171717]">Milestone Delivery & Review</h4>
+                <span className="text-[11px] text-[#777777]">{milestoneSubmissions.length} submission(s)</span>
+              </div>
+
+              {isMilestoneLoading ? (
+                <div className="rounded-2xl border border-[#EAE2DC] p-4 text-xs text-[#777777]">Loading submission history...</div>
+              ) : (
+                <>
+                  {userRole === "freelancer" && (
+                    <div className="rounded-2xl border border-[#EAE2DC] p-4 space-y-3">
+                      <label className="block text-xs font-bold text-[#171717]" htmlFor="milestone-description">Work description</label>
+                      <textarea
+                        id="milestone-description"
+                        value={milestoneDescription}
+                        onChange={(e) => setMilestoneDescription(e.target.value)}
+                        maxLength={5000}
+                        rows={4}
+                        placeholder="Describe completed work, key results, and instructions..."
+                        className="w-full rounded-xl border border-[#E3DDD8] px-3 py-2.5 text-xs outline-none focus:border-[#F36B21]"
+                      />
+                      <div>
+                        <div className="text-[11px] font-bold text-[#555555] mb-2">Attach project files</div>
+                        <div className="max-h-28 overflow-y-auto space-y-1">
+                          {milestoneProjectFiles.length === 0 ? (
+                            <p className="text-[11px] text-[#888888]">No files available for this contract project.</p>
+                          ) : milestoneProjectFiles.map((file) => (
+                            <label key={file.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[#FFF9F5] text-xs">
+                              <input
+                                type="checkbox"
+                                checked={milestoneFileIds.includes(file.id)}
+                                onChange={(e) => setMilestoneFileIds((ids) => e.target.checked ? [...ids, file.id] : ids.filter((id) => id !== file.id))}
+                                className="accent-[#F36B21]"
+                              />
+                              <Paperclip className="w-3 h-3 text-[#F36B21]" />
+                              <span className="truncate">{file.name}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isMilestoneSubmitting}
+                        onClick={handleSubmitMilestone}
+                        className="w-full rounded-xl bg-[#F36B21] hover:bg-[#D95616] disabled:opacity-50 px-4 py-2.5 text-xs font-bold text-white"
+                      >
+                        {isMilestoneSubmitting ? "Submitting..." : "Submit Milestone"}
+                      </button>
+                    </div>
+                  )}
+
+                  {userRole === "client" && milestoneSubmissions[0]?.status === "Submitted" && (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-3">
+                      <div className="text-xs font-bold text-amber-900">Version {milestoneSubmissions[0].version} awaiting review</div>
+                      <p className="text-xs whitespace-pre-wrap text-[#555555]">{milestoneSubmissions[0].description}</p>
+                      {milestoneSubmissions[0].attachments?.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {milestoneSubmissions[0].attachments.map((file) => (
+                            <button
+                              key={file.id}
+                              type="button"
+                              onClick={() => handleDownloadStoredFile(file)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E3DDD8] bg-white px-2.5 py-1.5 text-[11px] font-semibold"
+                            >
+                              <Download className="w-3 h-3" /> {file.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <textarea
+                        value={milestoneReviewComment}
+                        onChange={(e) => setMilestoneReviewComment(e.target.value)}
+                        maxLength={5000}
+                        rows={3}
+                        placeholder="Revision instructions (required when requesting changes)"
+                        className="w-full rounded-xl border border-amber-200 px-3 py-2 text-xs outline-none"
+                      />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button type="button" disabled={isMilestoneSubmitting} onClick={() => handleReviewMilestone(milestoneSubmissions[0].id, "Approved")} className="rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-3 py-2.5 text-xs font-bold text-white">Approve</button>
+                        <button type="button" disabled={isMilestoneSubmitting} onClick={() => handleReviewMilestone(milestoneSubmissions[0].id, "Revision Requested")} className="rounded-xl border border-amber-300 bg-white hover:bg-amber-100 disabled:opacity-50 px-3 py-2.5 text-xs font-bold text-amber-900">Request Revision</button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    {milestoneSubmissions.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-[#DDD3CC] p-4 text-center text-xs text-[#888888]">No submissions for this milestone yet.</div>
+                    ) : milestoneSubmissions.map((submission) => (
+                      <div key={submission.id} className="rounded-2xl border border-[#EAE2DC] p-3.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#171717]">Version {submission.version}</span>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${submission.status === "Approved" ? "bg-emerald-100 text-emerald-700" : submission.status === "Revision Requested" ? "bg-amber-100 text-amber-800" : "bg-[#FFF3EC] text-[#C45418]"}`}>{submission.status}</span>
+                        </div>
+                        <p className="text-[11px] text-[#666666] whitespace-pre-wrap">{submission.description}</p>
+                        <p className="text-[10px] text-[#999999]">Submitted {new Date(submission.created_at).toLocaleString()}</p>
+                        {submission.attachments?.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {submission.attachments.map((file) => (
+                              <button key={file.id} type="button" onClick={() => handleDownloadStoredFile(file)} className="inline-flex items-center gap-1 rounded-lg border border-[#EAE2DC] px-2 py-1 text-[10px] text-[#555555]">
+                                <Download className="w-3 h-3" /> {file.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {submission.review && (
+                          <div className="rounded-xl bg-[#F8F5F2] p-2.5 text-[11px] text-[#555555]">
+                            <strong>{submission.review.decision}</strong>
+                            {submission.review.comment ? ` — ${submission.review.comment}` : ""}
+                            <div className="mt-1 text-[10px] text-[#999999]">{submission.review.reviewer_name} · {new Date(submission.review.created_at).toLocaleString()}</div>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Progress Percentage & Status Updater */}
@@ -5963,7 +6196,7 @@ placeholder="e.g. Jan 31, 2027"
 
               <button
                 type="button"
-                onClick={() => setSelectedContractModal(null)}
+                onClick={closeContractModal}
                 className="px-4 py-2 rounded-xl bg-[#171717] text-white text-xs font-semibold hover:bg-[#333333] transition-colors cursor-pointer"
               >
                 Done

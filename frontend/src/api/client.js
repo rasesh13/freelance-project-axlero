@@ -362,6 +362,28 @@ export async function updateContract(id, updates) {
   });
 }
 
+export async function submitMilestoneSubmission(contractId, milestoneId, { description, fileIds = [] }) {
+  return await request(`/contracts/${encodeURIComponent(contractId)}/milestones/${encodeURIComponent(milestoneId)}/submissions`, {
+    method: 'POST',
+    body: JSON.stringify({ description, fileIds }),
+  });
+}
+
+export async function fetchMilestoneSubmissions(contractId, milestoneId) {
+  return await request(`/contracts/${encodeURIComponent(contractId)}/milestones/${encodeURIComponent(milestoneId)}/submissions`);
+}
+
+export async function fetchMilestoneSubmission(submissionId) {
+  return await request(`/milestone-submissions/${encodeURIComponent(submissionId)}`);
+}
+
+export async function reviewMilestoneSubmission(submissionId, { decision, comment = '' }) {
+  return await request(`/milestone-submissions/${encodeURIComponent(submissionId)}/reviews`, {
+    method: 'POST',
+    body: JSON.stringify({ decision, comment }),
+  });
+}
+
 export async function fetchProposals() {
   return await request('/proposals');
 }

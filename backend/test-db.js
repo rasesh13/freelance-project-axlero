@@ -9,6 +9,7 @@
 const assert = require('node:assert');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { db: migrationDb, migrateMilestoneSubmissionVersions } = require('./db');
 
 const dbPath = process.env.WORKVERSE_DB_PATH
   ? path.resolve(process.env.WORKVERSE_DB_PATH)
@@ -36,6 +37,9 @@ const EXPECTED_TABLES = [
   'notifications',
   'audit_logs',
   'disputes',
+  'milestone_submissions',
+  'milestone_submission_files',
+  'milestone_reviews',
 ];
 
 const results = {
@@ -234,6 +238,76 @@ function runDatabaseTestSuite() {
     const payments = db.prepare('SELECT id, status FROM payments').all();
     for (const p of payments) {
       assert(validStatuses.has(p.status), `Payment ${p.id} has unrecognized status '${p.status}'`);
+    }
+  });
+
+  test('Milestone migration preserves duplicate submissions and review history', () => {
+    const suffix = `${process.pid}-${Date.now()}`;
+    const contractId = `cnt-migration-test-${suffix}`;
+    const milestoneId = `ms-migration-test-${suffix}`;
+    const submissionIds = [
+      `msub-migration-a-${suffix}`,
+      `msub-migration-b-${suffix}`,
+      `msub-migration-c-${suffix}`,
+    ];
+
+    try {
+      migrationDb.exec('BEGIN IMMEDIATE');
+      migrationDb.exec('DROP INDEX IF EXISTS idx_milestone_submissions_unique_version');
+      migrationDb.prepare(`
+        INSERT INTO contracts (id, title, client_name, freelancer_id, client_id, status)
+        VALUES (?, ?, ?, ?, ?, 'In Progress')
+      `).run(contractId, 'Milestone Migration Test', 'Migration Client', 'usr-freelancer-1', 'usr-client-1');
+      const insertSubmission = migrationDb.prepare(`
+        INSERT INTO milestone_submissions
+          (id, contract_id, milestone_id, milestone_name, submitted_by, description, version, status)
+        VALUES (?, ?, ?, 'Migration Milestone', 'usr-freelancer-1', ?, 1, 'Submitted')
+      `);
+      submissionIds.forEach((submissionId, index) => {
+        insertSubmission.run(submissionId, contractId, milestoneId, `Migration submission ${index + 1}`);
+      });
+      const insertReview = migrationDb.prepare(`
+        INSERT INTO milestone_reviews (id, submission_id, reviewer_id, decision, comment)
+        VALUES (?, ?, 'usr-client-1', 'Revision Requested', ?)
+      `);
+      insertReview.run(`mrev-migration-a-${suffix}`, submissionIds[0], 'Migration review one');
+      insertReview.run(`mrev-migration-b-${suffix}`, submissionIds[0], 'Migration review two');
+      migrationDb.exec('COMMIT');
+
+      migrateMilestoneSubmissionVersions(migrationDb);
+
+      const versions = migrationDb.prepare(`
+        SELECT version
+        FROM milestone_submissions
+        WHERE contract_id = ? AND milestone_id = ?
+        ORDER BY created_at ASC, rowid ASC
+      `).all(contractId, milestoneId).map((row) => row.version);
+      assert.deepStrictEqual(versions, [1, 2, 3]);
+
+      const reviewCount = migrationDb.prepare(`
+        SELECT COUNT(*) AS count FROM milestone_reviews WHERE submission_id = ?
+      `).get(submissionIds[0]).count;
+      assert.strictEqual(reviewCount, 2, 'Duplicate review history must be preserved');
+
+      const reviewUniqueIndex = migrationDb.prepare(`
+        SELECT name FROM sqlite_master
+        WHERE type = 'index' AND name = 'idx_milestone_reviews_unique_submission'
+      `).get();
+      assert.strictEqual(reviewUniqueIndex, undefined, 'Duplicate review unique index must not be recreated');
+    } finally {
+      try {
+        migrationDb.exec('BEGIN IMMEDIATE');
+        for (const submissionId of submissionIds) {
+          migrationDb.prepare('DELETE FROM milestone_reviews WHERE submission_id = ?').run(submissionId);
+          migrationDb.prepare('DELETE FROM milestone_submission_files WHERE submission_id = ?').run(submissionId);
+          migrationDb.prepare('DELETE FROM milestone_submissions WHERE id = ?').run(submissionId);
+        }
+        migrationDb.prepare('DELETE FROM contracts WHERE id = ?').run(contractId);
+        migrationDb.exec('COMMIT');
+      } catch (cleanupErr) {
+        try { migrationDb.exec('ROLLBACK'); } catch {}
+        throw cleanupErr;
+      }
     }
   });
 
