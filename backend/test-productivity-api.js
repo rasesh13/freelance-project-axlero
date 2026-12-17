@@ -135,6 +135,10 @@ async function run() {
     method: 'PATCH',
     body: JSON.stringify({ status: 'Completed', progress: 100 }),
   })).status, 200);
+  const completedCalendar = await request(`/api/productivity/calendar?projectId=${projectId}`, clientToken);
+  assert.equal(completedCalendar.status, 200);
+  assert(!completedCalendar.data.events.some((event) => event.type === 'project' && event.projectId === projectId),
+    'Completed project deadline still appears on the calendar');
   const review = await request('/api/productivity/feedback', clientToken, {
     method: 'POST',
     body: JSON.stringify({ projectId, rating: 5, feedback: 'Clear communication and excellent delivery.' }),
