@@ -1970,6 +1970,9 @@ app.post('/api/milestone-submissions/:submissionId/reviews', authenticateToken, 
     if (contract.client_id !== req.user.id) {
       return res.status(403).json({ error: 'Only the contract owner can review this submission' });
     }
+    if (!['In Progress', 'In Review'].includes(contract.status)) {
+      return res.status(409).json({ error: 'Milestones can only be reviewed on active contracts' });
+    }
     const decision = typeof req.body?.decision === 'string' ? req.body.decision.trim() : '';
     if (!['Approved', 'Revision Requested'].includes(decision)) {
       return res.status(400).json({ error: 'Decision must be Approved or Revision Requested' });
