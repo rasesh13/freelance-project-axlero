@@ -730,6 +730,17 @@ async function runApiTestSuite() {
     assert(contract, 'Seed freelancer contract is required');
     milestoneContractId = contract.id;
 
+    assert.strictEqual((await request(`/api/contracts/${contract.id}`, {
+      method: 'PATCH', body: JSON.stringify({ status: 'Paused' }),
+    })).status, 200);
+    const pausedSubmit = await request(`/api/contracts/${contract.id}/milestones/current/submissions`, {
+      method: 'POST', body: JSON.stringify({ description: 'Should not submit while paused.' }),
+    });
+    assert.strictEqual(pausedSubmit.status, 409);
+    assert.strictEqual((await request(`/api/contracts/${contract.id}`, {
+      method: 'PATCH', body: JSON.stringify({ status: 'In Progress' }),
+    })).status, 200);
+
     const invalidFileRes = await request(`/api/contracts/${contract.id}/milestones/current/submissions`, {
       method: 'POST',
       body: JSON.stringify({ description: 'Testing invalid file validation.', fileIds: ['f-not-found'] }),
