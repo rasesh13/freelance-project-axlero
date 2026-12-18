@@ -741,6 +741,13 @@ async function runApiTestSuite() {
       method: 'PATCH', body: JSON.stringify({ status: 'In Progress' }),
     })).status, 200);
 
+    for (const fileIds of ['f-1', [42], ['']]) {
+      const malformedFiles = await request(`/api/contracts/${contract.id}/milestones/current/submissions`, {
+        method: 'POST', body: JSON.stringify({ description: 'Invalid attachment list.', fileIds }),
+      });
+      assert.strictEqual(malformedFiles.status, 400);
+    }
+
     const invalidFileRes = await request(`/api/contracts/${contract.id}/milestones/current/submissions`, {
       method: 'POST',
       body: JSON.stringify({ description: 'Testing invalid file validation.', fileIds: ['f-not-found'] }),
