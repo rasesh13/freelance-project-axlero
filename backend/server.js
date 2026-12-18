@@ -1841,10 +1841,12 @@ app.post('/api/contracts/:contractId/milestones/:milestoneId/submissions', authe
       return res.status(400).json({ error: 'Work description is required (max 5000 characters)' });
     }
 
-    const fileIds = Array.isArray(req.body?.fileIds)
-      ? [...new Set(req.body.fileIds.filter((id) => typeof id === 'string' && id.trim()).map((id) => id.trim()))]
-      : [];
-    if (fileIds.length > 20) return res.status(400).json({ error: 'A submission can include at most 20 files' });
+    const suppliedFileIds = req.body?.fileIds;
+    if (suppliedFileIds !== undefined && (!Array.isArray(suppliedFileIds) || suppliedFileIds.length > 20 ||
+        suppliedFileIds.some((id) => typeof id !== 'string' || !id.trim()))) {
+      return res.status(400).json({ error: 'A submission can include up to 20 valid file IDs' });
+    }
+    const fileIds = [...new Set((suppliedFileIds || []).map((id) => id.trim()))];
 
     const linkedProject = contract.project_id
       ? db.prepare('SELECT * FROM projects WHERE id = ?').get(contract.project_id)
