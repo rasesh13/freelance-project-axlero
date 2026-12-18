@@ -1829,6 +1829,9 @@ app.post('/api/contracts/:contractId/milestones/:milestoneId/submissions', authe
     if (contract.freelancer_id !== req.user.id) {
       return res.status(403).json({ error: 'Only the assigned freelancer can submit this milestone' });
     }
+    if (!['In Progress', 'In Review'].includes(contract.status)) {
+      return res.status(409).json({ error: 'Milestones can only be submitted on active contracts' });
+    }
 
     const milestone = resolveContractMilestone(contract, req.params.milestoneId);
     if (!milestone) return res.status(400).json({ error: 'Invalid or unknown contract milestone reference' });
