@@ -1977,6 +1977,9 @@ app.post('/api/milestone-submissions/:submissionId/reviews', authenticateToken, 
     if (!['Approved', 'Revision Requested'].includes(decision)) {
       return res.status(400).json({ error: 'Decision must be Approved or Revision Requested' });
     }
+    if (req.body?.comment !== undefined && typeof req.body.comment !== 'string') {
+      return res.status(400).json({ error: 'Review comment must be text' });
+    }
     const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim() : '';
     if (decision === 'Revision Requested' && (comment.length < 3 || comment.length > 5000)) {
       return res.status(400).json({ error: 'A meaningful revision comment is required (3 to 5000 characters)' });
