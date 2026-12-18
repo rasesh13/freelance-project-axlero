@@ -741,7 +741,7 @@ async function runApiTestSuite() {
       method: 'PATCH', body: JSON.stringify({ status: 'In Progress' }),
     })).status, 200);
 
-    for (const fileIds of ['f-1', [42], ['']]) {
+    for (const fileIds of ['f-1', [42], [''], ['x'.repeat(101)]]) {
       const malformedFiles = await request(`/api/contracts/${contract.id}/milestones/current/submissions`, {
         method: 'POST', body: JSON.stringify({ description: 'Invalid attachment list.', fileIds }),
       });
