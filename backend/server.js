@@ -1843,7 +1843,7 @@ app.post('/api/contracts/:contractId/milestones/:milestoneId/submissions', authe
 
     const suppliedFileIds = req.body?.fileIds;
     if (suppliedFileIds !== undefined && (!Array.isArray(suppliedFileIds) || suppliedFileIds.length > 20 ||
-        suppliedFileIds.some((id) => typeof id !== 'string' || !id.trim()))) {
+        suppliedFileIds.some((id) => typeof id !== 'string' || !id.trim() || id.trim().length > 100))) {
       return res.status(400).json({ error: 'A submission can include up to 20 valid file IDs' });
     }
     const fileIds = [...new Set((suppliedFileIds || []).map((id) => id.trim()))];
