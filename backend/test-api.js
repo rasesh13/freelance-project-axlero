@@ -795,6 +795,17 @@ async function runApiTestSuite() {
     assert.strictEqual(historyRes.status, 200);
     assert(historyRes.data.submissions.some((item) => item.id === milestoneSubmissionId));
 
+    assert.strictEqual((await request(`/api/contracts/${contract.id}`, {
+      method: 'PATCH', body: JSON.stringify({ status: 'Paused' }),
+    })).status, 200);
+    const pausedReview = await request(`/api/milestone-submissions/${milestoneSubmissionId}/reviews`, {
+      method: 'POST', body: JSON.stringify({ decision: 'Approved', comment: 'Not while paused.' }),
+    });
+    assert.strictEqual(pausedReview.status, 409);
+    assert.strictEqual((await request(`/api/contracts/${contract.id}`, {
+      method: 'PATCH', body: JSON.stringify({ status: 'In Progress' }),
+    })).status, 200);
+
     const missingCommentRes = await request(`/api/milestone-submissions/${milestoneSubmissionId}/reviews`, {
       method: 'POST',
       body: JSON.stringify({ decision: 'Revision Requested', comment: '' }),
