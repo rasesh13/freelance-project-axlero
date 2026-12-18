@@ -811,6 +811,10 @@ async function runApiTestSuite() {
       body: JSON.stringify({ decision: 'Revision Requested', comment: '' }),
     });
     assert.strictEqual(missingCommentRes.status, 400);
+    const malformedCommentRes = await request(`/api/milestone-submissions/${milestoneSubmissionId}/reviews`, {
+      method: 'POST', body: JSON.stringify({ decision: 'Approved', comment: { text: 'invalid' } }),
+    });
+    assert.strictEqual(malformedCommentRes.status, 400);
 
     const revisionRes = await request(`/api/milestone-submissions/${milestoneSubmissionId}/reviews`, {
       method: 'POST',
