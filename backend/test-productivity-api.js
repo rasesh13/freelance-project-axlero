@@ -203,6 +203,14 @@ async function run() {
   assert.equal(duplicateTimer.status, 409, 'Only one timer may be open for a user');
   const pausedTimer = await request(`/api/productivity/time/${timer.data.timer.id}/pause`, freelancerToken, { method: 'PATCH' });
   assert.equal(pausedTimer.status, 200);
+  assert.equal((await request(`/api/contracts/${contractId}`, clientToken, {
+    method: 'PATCH', body: JSON.stringify({ status: 'Paused' }),
+  })).status, 200);
+  assert.equal((await request(`/api/productivity/time/${timer.data.timer.id}/resume`, freelancerToken, { method: 'PATCH' })).status,
+    409, 'Paused contracts cannot resume time tracking');
+  assert.equal((await request(`/api/contracts/${contractId}`, clientToken, {
+    method: 'PATCH', body: JSON.stringify({ status: 'In Progress' }),
+  })).status, 200);
   const resumedTimer = await request(`/api/productivity/time/${timer.data.timer.id}/resume`, freelancerToken, { method: 'PATCH' });
   assert.equal(resumedTimer.status, 200);
   const stoppedTimer = await request(`/api/productivity/time/${timer.data.timer.id}/stop`, freelancerToken, { method: 'PATCH' });
