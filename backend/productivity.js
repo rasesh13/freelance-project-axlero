@@ -175,7 +175,8 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
       if ((from && !isValidDueAt(from)) || (to && !isValidDueAt(to))) {
         return res.status(400).json({ error: 'Enter valid calendar date filters' });
       }
-      if (from && to && Date.parse(from) > Date.parse(to)) {
+      const toIsDay = typeof to === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(to);
+      if (from && to && Date.parse(from) >= Date.parse(to) + (toIsDay ? 24 * 60 * 60 * 1000 : 1)) {
         return res.status(400).json({ error: 'Calendar start must be on or before the end date' });
       }
       const projects = db.prepare(`
