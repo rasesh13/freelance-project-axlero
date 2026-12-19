@@ -91,6 +91,8 @@ async function run() {
   assert(calendar.data.events.some((event) => event.type === 'task' && event.id === `task-${taskId}`));
   const reversedCalendar = await request('/api/productivity/calendar?from=2027-01-16&to=2027-01-15', clientToken);
   assert.equal(reversedCalendar.status, 400);
+  const impossibleCalendar = await request('/api/productivity/calendar?from=2027-02-30', clientToken);
+  assert.equal(impossibleCalendar.status, 400, 'Impossible calendar dates must be rejected');
   const endDayCalendar = await request(`/api/productivity/calendar?projectId=${projectId}&to=2027-01-10`, clientToken);
   assert(endDayCalendar.data.events.some((event) => event.id === `task-${taskId}`),
     'Date-only end filter should include tasks later on that day');
