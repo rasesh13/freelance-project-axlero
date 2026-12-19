@@ -172,7 +172,7 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
       if ([projectId, from, to].some((value) => value !== undefined && (typeof value !== 'string' || value.length > 100))) {
         return res.status(400).json({ error: 'Calendar filters must be text values' });
       }
-      if ((from && Number.isNaN(Date.parse(from))) || (to && Number.isNaN(Date.parse(to)))) {
+      if ((from && !isValidDueAt(from)) || (to && !isValidDueAt(to))) {
         return res.status(400).json({ error: 'Enter valid calendar date filters' });
       }
       if (from && to && Date.parse(from) > Date.parse(to)) {
