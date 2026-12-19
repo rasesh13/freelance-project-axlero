@@ -381,6 +381,9 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
           SELECT * FROM contracts WHERE id = ? AND freelancer_id = ?
         `).get(contractId, req.user.id);
         if (!contract) return res.status(404).json({ error: 'Contract not found in your workspace' });
+        if (!['In Progress', 'In Review'].includes(contract.status)) {
+          return res.status(409).json({ error: 'Time can only be tracked on an active contract' });
+        }
         if (projectId && contract.project_id && contract.project_id !== projectId) {
           return res.status(400).json({ error: 'The selected contract does not belong to this project' });
         }
