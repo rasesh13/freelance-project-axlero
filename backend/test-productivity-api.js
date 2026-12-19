@@ -104,6 +104,15 @@ async function run() {
     body: JSON.stringify({ title: 'Follow up with freelancer', dueAt: '2027-01-11T12:00:00.000Z', projectId }),
   });
   assert.equal(reminder.status, 201);
+  const personalTask = await request('/api/kanban', clientToken, {
+    method: 'POST', body: JSON.stringify({ title: 'Personal follow-up' }),
+  });
+  assert.equal(personalTask.status, 201);
+  const mismatchedReminder = await request('/api/productivity/reminders', clientToken, {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Invalid project link', dueAt: '2027-01-11T12:00:00Z', projectId, taskId: personalTask.data.task.id }),
+  });
+  assert.equal(mismatchedReminder.status, 400, 'Personal task reminders cannot claim a project');
   const otherUserReminder = await request(`/api/productivity/reminders/${reminder.data.reminder.id}`, freelancerToken, {
     method: 'PATCH',
     body: JSON.stringify({ status: 'completed' }),
