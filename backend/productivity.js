@@ -425,6 +425,12 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
           (action === 'stop' && !['running', 'paused'].includes(entry.state))) {
         return res.status(409).json({ error: `Cannot ${action} a ${entry.state} timer` });
       }
+      if (action === 'resume' && entry.contract_id) {
+        const contract = db.prepare('SELECT status FROM contracts WHERE id = ?').get(entry.contract_id);
+        if (!contract || !['In Progress', 'In Review'].includes(contract.status)) {
+          return res.status(409).json({ error: 'Time can only be tracked on an active contract' });
+        }
+      }
       const now = new Date();
       let accumulated = Number(entry.accumulated_seconds) || 0;
       let state = entry.state;
