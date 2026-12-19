@@ -262,7 +262,7 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
           : task.user_id !== req.user.id)) {
           return res.status(404).json({ error: 'Task not found in your workspace' });
         }
-        if (projectId && task.project_id && projectId !== task.project_id) {
+        if (projectId && projectId !== task.project_id) {
           return res.status(400).json({ error: 'Reminder project must match the selected task' });
         }
         linkedProjectId = linkedProjectId || task.project_id;
