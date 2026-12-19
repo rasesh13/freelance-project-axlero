@@ -182,6 +182,15 @@ async function run() {
   const reviewedTalent = talentDirectory.data.find((entry) => entry.userId === freelancer.user.id);
   assert(reviewedTalent?.reviews.some((entry) => entry.text === 'Clear communication and excellent delivery.'), 'Saved reviews appear on the freelancer profile');
 
+  assert.equal((await request(`/api/contracts/${contractId}`, clientToken, {
+    method: 'PATCH', body: JSON.stringify({ status: 'Paused' }),
+  })).status, 200);
+  assert.equal((await request('/api/productivity/time/start', freelancerToken, {
+    method: 'POST', body: JSON.stringify({ contractId }),
+  })).status, 409, 'Paused contracts cannot start time tracking');
+  assert.equal((await request(`/api/contracts/${contractId}`, clientToken, {
+    method: 'PATCH', body: JSON.stringify({ status: 'In Progress' }),
+  })).status, 200);
   const timer = await request('/api/productivity/time/start', freelancerToken, {
     method: 'POST',
     body: JSON.stringify({ contractId }),
