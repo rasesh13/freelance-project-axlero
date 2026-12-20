@@ -838,7 +838,7 @@ app.patch('/api/auth/profile', authenticateToken, (req, res) => {
         return res.status(400).json({ error: `${label} must be text up to ${max} characters` });
       }
     }
-    if (avatar !== undefined && (typeof avatar !== 'string' || !/^(https:\/\/|\/api\/avatar)/.test(avatar.trim()))) {
+    if (avatar !== undefined && (typeof avatar !== 'string' || avatar.length > 2048 || !/^(https:\/\/|\/api\/avatar)/.test(avatar.trim()))) {
       return res.status(400).json({ error: 'Avatar must be an https image URL' });
     }
     const validRateType = typeof hourlyRate === 'number' ||
