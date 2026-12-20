@@ -3,7 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const { randomUUID, randomBytes, createHash } = require('node:crypto');
+const { randomUUID, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { db, logAuditEvent } = require('./db');
@@ -354,56 +354,6 @@ function formatContractRow(r) {
   };
 }
 
-function milestoneIdFor(contractId, milestoneName) {
-  return `ms-${createHash('sha256').update(`${contractId}\0${milestoneName}`).digest('hex').slice(0, 16)}`;
-}
-
-function resolveContractMilestone(contract, milestoneParam) {
-  const name = String(contract.current_milestone || '').trim();
-  if (!name) return null;
-  let param = String(milestoneParam || '').trim();
-  try { param = decodeURIComponent(param).trim(); } catch { param = ''; }
-  if (!param || param === 'current' || param === name || milestoneIdFor(contract.id, name) === param) {
-    return { id: milestoneIdFor(contract.id, name), name };
-  }
-  return null;
-}
-
-function isContractParticipant(contract, userId) {
-  return contract.client_id === userId || contract.freelancer_id === userId;
-}
-
-function getSubmissionAttachments(submissionId) {
-  return db.prepare(`
-    SELECT f.id, f.name, f.size, f.type, f.uploaded_by, f.date,
-      f.project, f.project_id, f.mime_type, f.created_at
-    FROM milestone_submission_files msf
-    JOIN files f ON f.id = msf.file_id
-    WHERE msf.submission_id = ?
-    ORDER BY f.created_at ASC
-  `).all(submissionId);
-}
-
-function getSubmissionReview(submissionId) {
-  return db.prepare(`
-    SELECT mr.*, u.name AS reviewer_name, u.role AS reviewer_role
-    FROM milestone_reviews mr
-    LEFT JOIN users u ON u.id = mr.reviewer_id
-    WHERE mr.submission_id = ?
-    ORDER BY mr.created_at DESC, mr.rowid DESC
-    LIMIT 1
-  `).get(submissionId) || null;
-}
-
-function formatMilestoneSubmission(row) {
-  if (!row) return null;
-  return {
-    ...row,
-    attachments: getSubmissionAttachments(row.id),
-    review: getSubmissionReview(row.id),
-  };
-}
-
 function formatProposalRow(r) {
   const submittedAt = Date.parse(r.submitted_date);
   return {
@@ -528,22 +478,6 @@ function resolveProjectForUser(userId, { projectId, projectTitle } = {}) {
     : db.prepare('SELECT * FROM projects WHERE lower(title) = lower(?) ORDER BY created_at DESC LIMIT 1').get(projectTitle || '');
   if (!project || !canAccessProject(userId, project.id)) return null;
   return project;
-}
-
-function canDownloadFile(userId, file) {
-  const attachedContracts = db.prepare(`
-    SELECT c.id, c.client_id, c.freelancer_id
-    FROM milestone_submission_files msf
-    JOIN milestone_submissions ms ON ms.id = msf.submission_id
-    JOIN contracts c ON c.id = ms.contract_id
-    WHERE msf.file_id = ?
-  `).all(file.id);
-  if (attachedContracts.length > 0) {
-    return attachedContracts.some((contract) =>
-      contract.client_id === userId || contract.freelancer_id === userId
-    );
-  }
-  return file.user_id === userId || canAccessProject(userId, file.project_id);
 }
 
 app.use('/api/productivity', createProductivityRouter({ db, authenticateToken, requireRole }));
@@ -1818,230 +1752,6 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
   }
 });
 
-// Milestone delivery and review routes. Milestones remain compatible with the
-// existing contract current_milestone field; each stable ID is derived from
-// contract ID and milestone name.
-app.post('/api/contracts/:contractId/milestones/:milestoneId/submissions', authenticateToken, (req, res) => {
-  let transactionStarted = false;
-  try {
-    const contract = db.prepare('SELECT * FROM contracts WHERE id = ?').get(req.params.contractId);
-    if (!contract) return res.status(404).json({ error: 'Contract not found' });
-    if (contract.freelancer_id !== req.user.id) {
-      return res.status(403).json({ error: 'Only the assigned freelancer can submit this milestone' });
-    }
-    if (!['In Progress', 'In Review'].includes(contract.status)) {
-      return res.status(409).json({ error: 'Milestones can only be submitted on active contracts' });
-    }
-
-    const milestone = resolveContractMilestone(contract, req.params.milestoneId);
-    if (!milestone) return res.status(400).json({ error: 'Invalid or unknown contract milestone reference' });
-
-    const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
-    if (!description || description.length > 5000) {
-      return res.status(400).json({ error: 'Work description is required (max 5000 characters)' });
-    }
-
-    const suppliedFileIds = req.body?.fileIds;
-    if (suppliedFileIds !== undefined && (!Array.isArray(suppliedFileIds) || suppliedFileIds.length > 20 ||
-        suppliedFileIds.some((id) => typeof id !== 'string' || !id.trim() || id.trim().length > 100))) {
-      return res.status(400).json({ error: 'A submission can include up to 20 valid file IDs' });
-    }
-    const fileIds = [...new Set((suppliedFileIds || []).map((id) => id.trim()))];
-
-    const linkedProject = contract.project_id
-      ? db.prepare('SELECT * FROM projects WHERE id = ?').get(contract.project_id)
-      : db.prepare('SELECT * FROM projects WHERE lower(title) = lower(?) LIMIT 1').get(contract.title);
-    for (const fileId of fileIds) {
-      const file = db.prepare('SELECT * FROM files WHERE id = ?').get(fileId);
-      if (!file) return res.status(400).json({ error: `Invalid file reference: ${fileId}` });
-      if (!linkedProject || file.project_id !== linkedProject.id || !canAccessProject(req.user.id, file.project_id)) {
-        return res.status(403).json({ error: 'Only project files associated with this contract can be attached' });
-      }
-    }
-
-    const submissionId = `msub-${randomUUID()}`;
-
-    db.exec('BEGIN IMMEDIATE');
-    transactionStarted = true;
-    const latest = db.prepare(`
-      SELECT * FROM milestone_submissions
-      WHERE contract_id = ? AND milestone_id = ?
-      ORDER BY version DESC, created_at DESC LIMIT 1
-    `).get(contract.id, milestone.id);
-    if (latest?.status === 'Submitted') {
-      db.exec('ROLLBACK');
-      transactionStarted = false;
-      return res.status(409).json({ error: 'This milestone already has a submission awaiting review' });
-    }
-    if (latest?.status === 'Approved') {
-      db.exec('ROLLBACK');
-      transactionStarted = false;
-      return res.status(409).json({ error: 'This milestone has already been approved' });
-    }
-    const version = latest ? latest.version + 1 : 1;
-    db.prepare(`
-      INSERT INTO milestone_submissions
-        (id, contract_id, milestone_id, milestone_name, submitted_by, description, version, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'Submitted')
-    `).run(submissionId, contract.id, milestone.id, milestone.name, req.user.id, description, version);
-
-    const attach = db.prepare('INSERT OR IGNORE INTO milestone_submission_files (submission_id, file_id) VALUES (?, ?)');
-    for (const fileId of fileIds) attach.run(submissionId, fileId);
-
-    db.exec('COMMIT');
-    transactionStarted = false;
-
-    logAuditEvent({
-      userId: req.user.id,
-      action: 'milestone.submit',
-      entityType: 'milestone_submission',
-      entityId: submissionId,
-      details: { contractId: contract.id, milestoneId: milestone.id, milestoneName: milestone.name, version, fileCount: fileIds.length },
-      ip: getClientIp(req),
-    });
-    createNotification({
-      userId: contract.client_id,
-      role: 'client',
-      type: 'milestone',
-      title: 'Milestone Submitted',
-      message: `${req.user.name} submitted "${milestone.name}" for "${contract.title}" (version ${version}).`,
-      targetPage: 'projects',
-      targetTab: 'contracts',
-    });
-
-    const created = db.prepare('SELECT * FROM milestone_submissions WHERE id = ?').get(submissionId);
-    res.status(201).json({ success: true, submission: formatMilestoneSubmission(created) });
-  } catch (err) {
-    if (transactionStarted) {
-      try { db.exec('ROLLBACK'); } catch (rollbackError) { console.error('Milestone submission rollback error:', rollbackError); }
-    }
-    if (err && /UNIQUE constraint failed|constraint failed/i.test(String(err.message || err))) {
-      return res.status(409).json({ error: 'A conflicting milestone submission version was created. Please retry.' });
-    }
-    console.error('Submit milestone error:', err);
-    res.status(500).json({ error: 'Failed to submit milestone' });
-  }
-});
-
-app.get('/api/contracts/:contractId/milestones/:milestoneId/submissions', authenticateToken, (req, res) => {
-  try {
-    const contract = db.prepare('SELECT * FROM contracts WHERE id = ?').get(req.params.contractId);
-    if (!contract) return res.status(404).json({ error: 'Contract not found' });
-    if (!isContractParticipant(contract, req.user.id)) {
-      return res.status(403).json({ error: 'You do not have permission to view this contract milestone' });
-    }
-    const milestone = resolveContractMilestone(contract, req.params.milestoneId);
-    if (!milestone) return res.status(400).json({ error: 'Invalid or unknown contract milestone reference' });
-
-    const rows = db.prepare(`
-      SELECT * FROM milestone_submissions
-      WHERE contract_id = ? AND milestone_id = ?
-      ORDER BY version DESC, created_at DESC
-    `).all(contract.id, milestone.id);
-    res.json({ milestone: { id: milestone.id, name: milestone.name }, submissions: rows.map(formatMilestoneSubmission) });
-  } catch (err) {
-    console.error('Fetch milestone submissions error:', err);
-    res.status(500).json({ error: 'Failed to fetch milestone submissions' });
-  }
-});
-
-app.get('/api/milestone-submissions/:submissionId', authenticateToken, (req, res) => {
-  try {
-    const submission = db.prepare('SELECT * FROM milestone_submissions WHERE id = ?').get(req.params.submissionId);
-    if (!submission) return res.status(404).json({ error: 'Milestone submission not found' });
-    const contract = db.prepare('SELECT * FROM contracts WHERE id = ?').get(submission.contract_id);
-    if (!contract || !isContractParticipant(contract, req.user.id)) {
-      return res.status(403).json({ error: 'You do not have permission to view this submission' });
-    }
-    res.json({ submission: formatMilestoneSubmission(submission), contract: formatContractRow(contract) });
-  } catch (err) {
-    console.error('Fetch milestone submission error:', err);
-    res.status(500).json({ error: 'Failed to fetch milestone submission' });
-  }
-});
-
-app.post('/api/milestone-submissions/:submissionId/reviews', authenticateToken, (req, res) => {
-  let transactionStarted = false;
-  try {
-    const submission = db.prepare('SELECT * FROM milestone_submissions WHERE id = ?').get(req.params.submissionId);
-    if (!submission) return res.status(404).json({ error: 'Milestone submission not found' });
-    const contract = db.prepare('SELECT * FROM contracts WHERE id = ?').get(submission.contract_id);
-    if (!contract) return res.status(404).json({ error: 'Contract not found' });
-    if (contract.client_id !== req.user.id) {
-      return res.status(403).json({ error: 'Only the contract owner can review this submission' });
-    }
-    if (!['In Progress', 'In Review'].includes(contract.status)) {
-      return res.status(409).json({ error: 'Milestones can only be reviewed on active contracts' });
-    }
-    const decision = typeof req.body?.decision === 'string' ? req.body.decision.trim() : '';
-    if (!['Approved', 'Revision Requested'].includes(decision)) {
-      return res.status(400).json({ error: 'Decision must be Approved or Revision Requested' });
-    }
-    if (req.body?.comment !== undefined && typeof req.body.comment !== 'string') {
-      return res.status(400).json({ error: 'Review comment must be text' });
-    }
-    const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim() : '';
-    if (decision === 'Revision Requested' && (comment.length < 3 || comment.length > 5000)) {
-      return res.status(400).json({ error: 'A meaningful revision comment is required (3 to 5000 characters)' });
-    }
-    if (comment.length > 5000) return res.status(400).json({ error: 'Review comment must not exceed 5000 characters' });
-
-    db.exec('BEGIN IMMEDIATE');
-    transactionStarted = true;
-    const lockedSubmission = db.prepare('SELECT * FROM milestone_submissions WHERE id = ?').get(submission.id);
-    if (!lockedSubmission || lockedSubmission.status !== 'Submitted') {
-      db.exec('ROLLBACK');
-      transactionStarted = false;
-      return res.status(409).json({ error: 'This submission has already been reviewed' });
-    }
-    const statusUpdate = db.prepare('UPDATE milestone_submissions SET status = ? WHERE id = ? AND status = ?')
-      .run(decision, submission.id, 'Submitted');
-    if (statusUpdate.changes !== 1) {
-      db.exec('ROLLBACK');
-      transactionStarted = false;
-      return res.status(409).json({ error: 'This submission has already been reviewed' });
-    }
-    db.prepare(`
-      INSERT INTO milestone_reviews (id, submission_id, reviewer_id, decision, comment)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(`mrev-${randomUUID()}`, submission.id, req.user.id, decision, comment || null);
-    db.exec('COMMIT');
-    transactionStarted = false;
-
-    logAuditEvent({
-      userId: req.user.id,
-      action: decision === 'Approved' ? 'milestone.approve' : 'milestone.revision_request',
-      entityType: 'milestone_submission',
-      entityId: submission.id,
-      details: { contractId: contract.id, milestoneName: submission.milestone_name, decision, version: submission.version },
-      ip: getClientIp(req),
-    });
-    createNotification({
-      userId: submission.submitted_by,
-      role: 'freelancer',
-      type: 'milestone',
-      title: decision === 'Approved' ? 'Milestone Approved' : 'Revision Requested',
-      message: decision === 'Approved'
-        ? `${req.user.name} approved "${submission.milestone_name}" for "${contract.title}" (version ${submission.version}).`
-        : `${req.user.name} requested revisions for "${submission.milestone_name}" on "${contract.title}".`,
-      targetPage: 'projects',
-      targetTab: 'contracts',
-    });
-
-    const updated = db.prepare('SELECT * FROM milestone_submissions WHERE id = ?').get(submission.id);
-    res.json({ success: true, submission: formatMilestoneSubmission(updated) });
-  } catch (err) {
-    if (transactionStarted) {
-      try { db.exec('ROLLBACK'); } catch (rollbackError) { console.error('Milestone review rollback error:', rollbackError); }
-    }
-    if (err && /UNIQUE constraint failed|constraint failed/i.test(String(err.message || err))) {
-      return res.status(409).json({ error: 'This submission has already been reviewed' });
-    }
-    console.error('Review milestone error:', err);
-    res.status(500).json({ error: 'Failed to review milestone' });
-  }
-});
-
 const ALLOWED_CONTRACT_STATUSES = new Set(['In Progress', 'In Review', 'Completed', 'Paused', 'Cancelled']);
 
 app.get('/api/contracts/:id', authenticateToken, (req, res) => {
@@ -2743,7 +2453,7 @@ app.get('/api/files/:id/download', authenticateToken, (req, res) => {
     const file = db.prepare('SELECT * FROM files WHERE id = ?').get(req.params.id);
     if (!file) return res.status(404).json({ error: 'File not found' });
     if (!file.content_base64) return res.status(404).json({ error: 'This legacy file has no uploaded content' });
-    if (!canDownloadFile(req.user.id, file)) {
+    if (file.user_id !== req.user.id && !canAccessProject(req.user.id, file.project_id)) {
       return res.status(403).json({ error: 'You do not have access to this file' });
     }
     const asciiName = String(file.name).replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
@@ -2866,9 +2576,8 @@ app.get('/api/payments', authenticateToken, (req, res) => {
   }
 });
 
-app.patch('/api/payments/:id/release', authenticateToken, requireRole('client'), (req, res) => {
+app.patch('/api/payments/:id/release', authenticateToken, (req, res) => {
   let transactionStarted = false;
-
   try {
     const { id } = req.params;
     const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
@@ -2885,99 +2594,34 @@ app.patch('/api/payments/:id/release', authenticateToken, requireRole('client'),
     if (payment.status === 'Disputed') {
       return res.status(409).json({ error: 'This payment is frozen while an open dispute is reviewed' });
     }
-
-    // Pending Approval is not proof of funding. Only protected escrow can be released.
-    if (payment.status !== 'In Escrow' || Number(payment.escrow_protected) !== 1) {
-      return res.status(409).json({ error: 'Only funded, escrow-protected payments can be released' });
-    }
-
-    const amount = Number(String(payment.amount).replace(/[^0-9.]/g, ''));
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return res.status(400).json({ error: 'Payment amount is invalid' });
-    }
-    if (!payment.recipient_id) {
-      return res.status(409).json({ error: 'Payment recipient is missing' });
-    }
-
-    const recipient = db.prepare('SELECT id FROM users WHERE id = ?').get(payment.recipient_id);
-    if (!recipient) {
-      return res.status(409).json({ error: 'Payment recipient does not exist' });
+    if (payment.status !== 'In Escrow' && payment.status !== 'Pending Approval') {
+      return res.status(409).json({ error: 'This milestone has not been funded and cannot be released' });
     }
 
     db.exec('BEGIN IMMEDIATE');
     transactionStarted = true;
-
-    const released = db.prepare(`
-      UPDATE payments
-      SET status = 'Released'
-      WHERE id = ? AND status = 'In Escrow' AND escrow_protected = 1
-    `).run(id);
+    const released = db.prepare('UPDATE payments SET status = ? WHERE id = ? AND status = ?').run('Released', id, payment.status);
     if (released.changes !== 1) {
       throw new Error('Payment status changed during release');
     }
 
-    // Never silently clamp escrow to zero: that would conceal an accounting mismatch.
-    const escrowUpdate = db.prepare(`
-      UPDATE users
-      SET escrow_balance = escrow_balance - ?
-      WHERE id = ? AND escrow_balance >= ?
-    `).run(amount, payment.client_id, amount);
-    if (escrowUpdate.changes !== 1) {
-      throw new Error('Insufficient client escrow balance for this release');
+    if (payment.status === 'In Escrow') {
+      const escrowAmt = parseFloat(String(payment.amount).replace(/[^0-9.]/g, ''));
+      if (!isNaN(escrowAmt) && escrowAmt > 0) {
+        db.prepare('UPDATE users SET escrow_balance = MAX(0, escrow_balance - ?) WHERE id = ?').run(escrowAmt, payment.client_id);
+      }
     }
 
-    const walletUpdate = db.prepare(`
-      UPDATE users SET wallet_balance = wallet_balance + ? WHERE id = ?
-    `).run(amount, payment.recipient_id);
-    if (walletUpdate.changes !== 1) {
-      throw new Error('Could not credit the payment recipient');
-    }
-
-    db.prepare(`
-      INSERT INTO wallet_transactions (
-        id, user_id, type, amount, method, status, note
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      `wtx-${randomUUID()}`,
-      payment.recipient_id,
-      'milestone_release',
-      amount,
-      'escrow',
-      'Completed',
-      payment.milestone
-    );
-
-    // Keep the contract's displayed escrow total in sync with its remaining funded milestones.
-    const contractRows = payment.project_id
-      ? db.prepare(`
-          SELECT id FROM contracts
-          WHERE client_id = ? AND freelancer_id = ? AND project_id = ? AND title = ?
-        `).all(payment.client_id, payment.recipient_id, payment.project_id, payment.project)
-      : db.prepare(`
-          SELECT id FROM contracts
-          WHERE client_id = ? AND freelancer_id = ? AND project_id IS NULL AND title = ?
-        `).all(payment.client_id, payment.recipient_id, payment.project);
-
-    for (const contract of contractRows) {
-      const remainingPayments = payment.project_id
-        ? db.prepare(`
-            SELECT amount FROM payments
-            WHERE client_id = ? AND recipient_id = ? AND project_id = ?
-              AND status = 'In Escrow' AND escrow_protected = 1
-          `).all(payment.client_id, payment.recipient_id, payment.project_id)
-        : db.prepare(`
-            SELECT amount FROM payments
-            WHERE client_id = ? AND recipient_id = ? AND project = ?
-              AND project_id IS NULL AND status = 'In Escrow' AND escrow_protected = 1
-          `).all(payment.client_id, payment.recipient_id, payment.project);
-      const remaining = remainingPayments.reduce((sum, row) => {
-        const value = Number(String(row.amount).replace(/[^0-9.]/g, ''));
-        return sum + (Number.isFinite(value) && value > 0 ? value : 0);
-      }, 0);
-      db.prepare('UPDATE contracts SET escrow_locked = ? WHERE id = ?').run(
-        `$${remaining.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-        contract.id
-      );
+    if (payment.recipient_id) {
+      const recipientUser = db.prepare('SELECT id FROM users WHERE id = ?').get(payment.recipient_id);
+      const amtNumeric = parseFloat(String(payment.amount).replace(/[^0-9.]/g, ''));
+      if (recipientUser && !isNaN(amtNumeric) && amtNumeric > 0) {
+        db.prepare('UPDATE users SET wallet_balance = wallet_balance + ? WHERE id = ?').run(amtNumeric, payment.recipient_id);
+        db.prepare(`
+          INSERT INTO wallet_transactions (id, user_id, type, amount, method, status, note)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(`wtx-${randomUUID()}`, payment.recipient_id, 'milestone_release', amtNumeric, 'escrow', 'Completed', payment.milestone);
+      }
     }
 
     createNotification({
@@ -2994,25 +2638,17 @@ app.patch('/api/payments/:id/release', authenticateToken, requireRole('client'),
     transactionStarted = false;
 
     const updated = db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
-    const balances = db.prepare(
-      'SELECT wallet_balance, escrow_balance FROM users WHERE id = ?'
-    ).get(payment.client_id);
-
-    return res.json({
+    res.json({
       success: true,
       payment: { ...updated, escrowProtected: Boolean(updated.escrow_protected) },
-      walletBalance: balances?.wallet_balance ?? null,
-      escrowBalance: balances?.escrow_balance ?? null,
       message: `Escrow payment of ${payment.amount} released to ${payment.recipient}.`,
     });
   } catch (err) {
     if (transactionStarted) {
-      try { db.exec('ROLLBACK'); } catch (rollbackError) {
-        console.error('Release rollback error:', rollbackError);
-      }
+      try { db.exec('ROLLBACK'); } catch (rollbackError) { console.error('Release rollback error:', rollbackError); }
     }
     console.error('Release payment error:', err);
-    return res.status(500).json({ error: 'Failed to release escrow payment' });
+    res.status(500).json({ error: 'Failed to release escrow payment' });
   }
 });
 
@@ -3047,94 +2683,40 @@ app.post('/api/wallet/demo-deposit', authenticateToken, (req, res) => {
 
 app.patch('/api/payments/:id/fund', authenticateToken, requireRole('client'), (req, res) => {
   let transactionStarted = false;
-
   try {
     const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
-    if (!payment) {
-      return res.status(404).json({ error: 'Payment record not found' });
-    }
+    if (!payment) return res.status(404).json({ error: 'Payment record not found' });
     if (payment.client_id !== req.user.id) {
       return res.status(403).json({ error: 'Only the client on this payment can fund it' });
     }
     if (payment.status !== 'Pending Funding') {
-      return res.status(409).json({
-        error: `Only payments awaiting funding can be funded (current status: ${payment.status})`,
-      });
+      return res.status(409).json({ error: `Only payments awaiting funding can be funded (current status: ${payment.status})` });
     }
-
-    const amount = Number(String(payment.amount).replace(/[^0-9.]/g, ''));
+    const amount = parseFloat(String(payment.amount).replace(/[^0-9.]/g, ''));
     if (!Number.isFinite(amount) || amount <= 0) {
       return res.status(400).json({ error: 'Payment amount is invalid' });
-    }
-    if (!payment.recipient_id || !db.prepare('SELECT id FROM users WHERE id = ?').get(payment.recipient_id)) {
-      return res.status(409).json({ error: 'Payment recipient does not exist' });
     }
 
     db.exec('BEGIN IMMEDIATE');
     transactionStarted = true;
-
-    const debit = db.prepare(`
-      UPDATE users
-      SET wallet_balance = wallet_balance - ?, escrow_balance = escrow_balance + ?
-      WHERE id = ? AND wallet_balance >= ?
-    `).run(amount, amount, req.user.id, amount);
+    // Debit the wallet only if enough balance exists; the WHERE clause makes this race-safe.
+    const debit = db.prepare('UPDATE users SET wallet_balance = wallet_balance - ?, escrow_balance = escrow_balance + ? WHERE id = ? AND wallet_balance >= ?')
+      .run(amount, amount, req.user.id, amount);
     if (debit.changes !== 1) {
       db.exec('ROLLBACK');
       transactionStarted = false;
-      return res.status(402).json({
-        error: 'Insufficient wallet balance. Add funds before funding this milestone.',
-      });
+      return res.status(402).json({ error: 'Insufficient wallet balance. Add funds before funding this milestone.' });
     }
-
-    const moved = db.prepare(`
-      UPDATE payments
-      SET status = 'In Escrow', escrow_protected = 1
-      WHERE id = ? AND status = 'Pending Funding'
-    `).run(payment.id);
-    if (moved.changes !== 1) {
-      throw new Error('Payment status changed during funding');
-    }
-
+    const moved = db.prepare("UPDATE payments SET status = 'In Escrow', escrow_protected = 1 WHERE id = ? AND status = 'Pending Funding'").run(payment.id);
+    if (moved.changes !== 1) throw new Error('Payment status changed during funding');
     db.prepare(`
-      INSERT INTO wallet_transactions (
-        id, user_id, type, amount, method, status, note
-      ) VALUES (?, ?, 'escrow_funding', ?, 'wallet', 'Completed', ?)
+      INSERT INTO wallet_transactions (id, user_id, type, amount, method, status, note)
+      VALUES (?, ?, 'escrow_funding', ?, 'wallet', 'Completed', ?)
     `).run(`wtx-${randomUUID()}`, req.user.id, -amount, payment.milestone);
-
-    // Recalculate rather than overwrite with only this milestone's amount.
-    const fundedPayments = payment.project_id
-      ? db.prepare(`
-          SELECT amount FROM payments
-          WHERE client_id = ? AND recipient_id = ? AND project_id = ?
-            AND status = 'In Escrow' AND escrow_protected = 1
-        `).all(payment.client_id, payment.recipient_id, payment.project_id)
-      : db.prepare(`
-          SELECT amount FROM payments
-          WHERE client_id = ? AND recipient_id = ? AND project = ?
-            AND project_id IS NULL AND status = 'In Escrow' AND escrow_protected = 1
-        `).all(payment.client_id, payment.recipient_id, payment.project);
-    const totalEscrow = fundedPayments.reduce((sum, row) => {
-      const value = Number(String(row.amount).replace(/[^0-9.]/g, ''));
-      return sum + (Number.isFinite(value) && value > 0 ? value : 0);
-    }, 0);
-
-    const contractRows = payment.project_id
-      ? db.prepare(`
-          SELECT id FROM contracts
-          WHERE client_id = ? AND freelancer_id = ? AND project_id = ? AND title = ?
-        `).all(payment.client_id, payment.recipient_id, payment.project_id, payment.project)
-      : db.prepare(`
-          SELECT id FROM contracts
-          WHERE client_id = ? AND freelancer_id = ? AND project_id IS NULL AND title = ?
-        `).all(payment.client_id, payment.recipient_id, payment.project);
-
-    for (const contract of contractRows) {
-      db.prepare('UPDATE contracts SET escrow_locked = ? WHERE id = ?').run(
-        `$${totalEscrow.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-        contract.id
-      );
-    }
-
+    db.prepare(`
+      UPDATE contracts SET escrow_locked = ?
+      WHERE client_id = ? AND freelancer_id = ? AND title = ?
+    `).run(`$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, payment.client_id, payment.recipient_id, payment.project);
     createNotification({
       userId: payment.recipient_id,
       role: 'freelancer',
@@ -3144,16 +2726,12 @@ app.patch('/api/payments/:id/fund', authenticateToken, requireRole('client'), (r
       targetPage: 'projects',
       targetTab: 'earnings',
     });
-
     db.exec('COMMIT');
     transactionStarted = false;
 
     const updated = db.prepare('SELECT * FROM payments WHERE id = ?').get(payment.id);
-    const balances = db.prepare(
-      'SELECT wallet_balance, escrow_balance FROM users WHERE id = ?'
-    ).get(req.user.id);
-
-    return res.json({
+    const balances = db.prepare('SELECT wallet_balance, escrow_balance FROM users WHERE id = ?').get(req.user.id);
+    res.json({
       success: true,
       payment: { ...updated, escrowProtected: Boolean(updated.escrow_protected) },
       walletBalance: balances.wallet_balance,
@@ -3161,12 +2739,10 @@ app.patch('/api/payments/:id/fund', authenticateToken, requireRole('client'), (r
     });
   } catch (err) {
     if (transactionStarted) {
-      try { db.exec('ROLLBACK'); } catch (rollbackError) {
-        console.error('Fund rollback error:', rollbackError);
-      }
+      try { db.exec('ROLLBACK'); } catch (rollbackError) { console.error('Fund rollback error:', rollbackError); }
     }
     console.error('Fund payment error:', err);
-    return res.status(500).json({ error: 'Failed to fund escrow payment' });
+    res.status(500).json({ error: 'Failed to fund escrow payment' });
   }
 });
 
