@@ -3,7 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const { randomUUID, randomBytes } = require('node:crypto');
+const { randomUUID, randomBytes, createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { db, logAuditEvent } = require('./db');
@@ -354,6 +354,56 @@ function formatContractRow(r) {
   };
 }
 
+function milestoneIdFor(contractId, milestoneName) {
+  return `ms-${createHash('sha256').update(`${contractId}\0${milestoneName}`).digest('hex').slice(0, 16)}`;
+}
+
+function resolveContractMilestone(contract, milestoneParam) {
+  const name = String(contract.current_milestone || '').trim();
+  if (!name) return null;
+  let param = String(milestoneParam || '').trim();
+  try { param = decodeURIComponent(param).trim(); } catch { param = ''; }
+  if (!param || param === 'current' || param === name || milestoneIdFor(contract.id, name) === param) {
+    return { id: milestoneIdFor(contract.id, name), name };
+  }
+  return null;
+}
+
+function isContractParticipant(contract, userId) {
+  return contract.client_id === userId || contract.freelancer_id === userId;
+}
+
+function getSubmissionAttachments(submissionId) {
+  return db.prepare(`
+    SELECT f.id, f.name, f.size, f.type, f.uploaded_by, f.date,
+      f.project, f.project_id, f.mime_type, f.created_at
+    FROM milestone_submission_files msf
+    JOIN files f ON f.id = msf.file_id
+    WHERE msf.submission_id = ?
+    ORDER BY f.created_at ASC
+  `).all(submissionId);
+}
+
+function getSubmissionReview(submissionId) {
+  return db.prepare(`
+    SELECT mr.*, u.name AS reviewer_name, u.role AS reviewer_role
+    FROM milestone_reviews mr
+    LEFT JOIN users u ON u.id = mr.reviewer_id
+    WHERE mr.submission_id = ?
+    ORDER BY mr.created_at DESC, mr.rowid DESC
+    LIMIT 1
+  `).get(submissionId) || null;
+}
+
+function formatMilestoneSubmission(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    attachments: getSubmissionAttachments(row.id),
+    review: getSubmissionReview(row.id),
+  };
+}
+
 function formatProposalRow(r) {
   const submittedAt = Date.parse(r.submitted_date);
   return {
@@ -478,6 +528,22 @@ function resolveProjectForUser(userId, { projectId, projectTitle } = {}) {
     : db.prepare('SELECT * FROM projects WHERE lower(title) = lower(?) ORDER BY created_at DESC LIMIT 1').get(projectTitle || '');
   if (!project || !canAccessProject(userId, project.id)) return null;
   return project;
+}
+
+function canDownloadFile(userId, file) {
+  const attachedContracts = db.prepare(`
+    SELECT c.id, c.client_id, c.freelancer_id
+    FROM milestone_submission_files msf
+    JOIN milestone_submissions ms ON ms.id = msf.submission_id
+    JOIN contracts c ON c.id = ms.contract_id
+    WHERE msf.file_id = ?
+  `).all(file.id);
+  if (attachedContracts.length > 0) {
+    return attachedContracts.some((contract) =>
+      contract.client_id === userId || contract.freelancer_id === userId
+    );
+  }
+  return file.user_id === userId || canAccessProject(userId, file.project_id);
 }
 
 app.use('/api/productivity', createProductivityRouter({ db, authenticateToken, requireRole }));
@@ -1752,6 +1818,230 @@ app.post('/api/contracts', authenticateToken, requireRole('client'), (req, res) 
   }
 });
 
+// Milestone delivery and review routes. Milestones remain compatible with the
+// existing contract current_milestone field; each stable ID is derived from
+// contract ID and milestone name.
+app.post('/api/contracts/:contractId/milestones/:milestoneId/submissions', authenticateToken, (req, res) => {
+  let transactionStarted = false;
+  try {
+    const contract = db.prepare('SELECT * FROM contracts WHERE id = ?').get(req.params.contractId);
+    if (!contract) return res.status(404).json({ error: 'Contract not found' });
+    if (contract.freelancer_id !== req.user.id) {
+      return res.status(403).json({ error: 'Only the assigned freelancer can submit this milestone' });
+    }
+    if (!['In Progress', 'In Review'].includes(contract.status)) {
+      return res.status(409).json({ error: 'Milestones can only be submitted on active contracts' });
+    }
+
+    const milestone = resolveContractMilestone(contract, req.params.milestoneId);
+    if (!milestone) return res.status(400).json({ error: 'Invalid or unknown contract milestone reference' });
+
+    const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+    if (!description || description.length > 5000) {
+      return res.status(400).json({ error: 'Work description is required (max 5000 characters)' });
+    }
+
+    const suppliedFileIds = req.body?.fileIds;
+    if (suppliedFileIds !== undefined && (!Array.isArray(suppliedFileIds) || suppliedFileIds.length > 20 ||
+        suppliedFileIds.some((id) => typeof id !== 'string' || !id.trim() || id.trim().length > 100))) {
+      return res.status(400).json({ error: 'A submission can include up to 20 valid file IDs' });
+    }
+    const fileIds = [...new Set((suppliedFileIds || []).map((id) => id.trim()))];
+
+    const linkedProject = contract.project_id
+      ? db.prepare('SELECT * FROM projects WHERE id = ?').get(contract.project_id)
+      : db.prepare('SELECT * FROM projects WHERE lower(title) = lower(?) LIMIT 1').get(contract.title);
+    for (const fileId of fileIds) {
+      const file = db.prepare('SELECT * FROM files WHERE id = ?').get(fileId);
+      if (!file) return res.status(400).json({ error: `Invalid file reference: ${fileId}` });
+      if (!linkedProject || file.project_id !== linkedProject.id || !canAccessProject(req.user.id, file.project_id)) {
+        return res.status(403).json({ error: 'Only project files associated with this contract can be attached' });
+      }
+    }
+
+    const submissionId = `msub-${randomUUID()}`;
+
+    db.exec('BEGIN IMMEDIATE');
+    transactionStarted = true;
+    const latest = db.prepare(`
+      SELECT * FROM milestone_submissions
+      WHERE contract_id = ? AND milestone_id = ?
+      ORDER BY version DESC, created_at DESC LIMIT 1
+    `).get(contract.id, milestone.id);
+    if (latest?.status === 'Submitted') {
+      db.exec('ROLLBACK');
+      transactionStarted = false;
+      return res.status(409).json({ error: 'This milestone already has a submission awaiting review' });
+    }
+    if (latest?.status === 'Approved') {
+      db.exec('ROLLBACK');
+      transactionStarted = false;
+      return res.status(409).json({ error: 'This milestone has already been approved' });
+    }
+    const version = latest ? latest.version + 1 : 1;
+    db.prepare(`
+      INSERT INTO milestone_submissions
+        (id, contract_id, milestone_id, milestone_name, submitted_by, description, version, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'Submitted')
+    `).run(submissionId, contract.id, milestone.id, milestone.name, req.user.id, description, version);
+
+    const attach = db.prepare('INSERT OR IGNORE INTO milestone_submission_files (submission_id, file_id) VALUES (?, ?)');
+    for (const fileId of fileIds) attach.run(submissionId, fileId);
+
+    db.exec('COMMIT');
+    transactionStarted = false;
+
+    logAuditEvent({
+      userId: req.user.id,
+      action: 'milestone.submit',
+      entityType: 'milestone_submission',
+      entityId: submissionId,
+      details: { contractId: contract.id, milestoneId: milestone.id, milestoneName: milestone.name, version, fileCount: fileIds.length },
+      ip: getClientIp(req),
+    });
+    createNotification({
+      userId: contract.client_id,
+      role: 'client',
+      type: 'milestone',
+      title: 'Milestone Submitted',
+      message: `${req.user.name} submitted "${milestone.name}" for "${contract.title}" (version ${version}).`,
+      targetPage: 'projects',
+      targetTab: 'contracts',
+    });
+
+    const created = db.prepare('SELECT * FROM milestone_submissions WHERE id = ?').get(submissionId);
+    res.status(201).json({ success: true, submission: formatMilestoneSubmission(created) });
+  } catch (err) {
+    if (transactionStarted) {
+      try { db.exec('ROLLBACK'); } catch (rollbackError) { console.error('Milestone submission rollback error:', rollbackError); }
+    }
+    if (err && /UNIQUE constraint failed|constraint failed/i.test(String(err.message || err))) {
+      return res.status(409).json({ error: 'A conflicting milestone submission version was created. Please retry.' });
+    }
+    console.error('Submit milestone error:', err);
+    res.status(500).json({ error: 'Failed to submit milestone' });
+  }
+});
+
+app.get('/api/contracts/:contractId/milestones/:milestoneId/submissions', authenticateToken, (req, res) => {
+  try {
+    const contract = db.prepare('SELECT * FROM contracts WHERE id = ?').get(req.params.contractId);
+    if (!contract) return res.status(404).json({ error: 'Contract not found' });
+    if (!isContractParticipant(contract, req.user.id)) {
+      return res.status(403).json({ error: 'You do not have permission to view this contract milestone' });
+    }
+    const milestone = resolveContractMilestone(contract, req.params.milestoneId);
+    if (!milestone) return res.status(400).json({ error: 'Invalid or unknown contract milestone reference' });
+
+    const rows = db.prepare(`
+      SELECT * FROM milestone_submissions
+      WHERE contract_id = ? AND milestone_id = ?
+      ORDER BY version DESC, created_at DESC
+    `).all(contract.id, milestone.id);
+    res.json({ milestone: { id: milestone.id, name: milestone.name }, submissions: rows.map(formatMilestoneSubmission) });
+  } catch (err) {
+    console.error('Fetch milestone submissions error:', err);
+    res.status(500).json({ error: 'Failed to fetch milestone submissions' });
+  }
+});
+
+app.get('/api/milestone-submissions/:submissionId', authenticateToken, (req, res) => {
+  try {
+    const submission = db.prepare('SELECT * FROM milestone_submissions WHERE id = ?').get(req.params.submissionId);
+    if (!submission) return res.status(404).json({ error: 'Milestone submission not found' });
+    const contract = db.prepare('SELECT * FROM contracts WHERE id = ?').get(submission.contract_id);
+    if (!contract || !isContractParticipant(contract, req.user.id)) {
+      return res.status(403).json({ error: 'You do not have permission to view this submission' });
+    }
+    res.json({ submission: formatMilestoneSubmission(submission), contract: formatContractRow(contract) });
+  } catch (err) {
+    console.error('Fetch milestone submission error:', err);
+    res.status(500).json({ error: 'Failed to fetch milestone submission' });
+  }
+});
+
+app.post('/api/milestone-submissions/:submissionId/reviews', authenticateToken, (req, res) => {
+  let transactionStarted = false;
+  try {
+    const submission = db.prepare('SELECT * FROM milestone_submissions WHERE id = ?').get(req.params.submissionId);
+    if (!submission) return res.status(404).json({ error: 'Milestone submission not found' });
+    const contract = db.prepare('SELECT * FROM contracts WHERE id = ?').get(submission.contract_id);
+    if (!contract) return res.status(404).json({ error: 'Contract not found' });
+    if (contract.client_id !== req.user.id) {
+      return res.status(403).json({ error: 'Only the contract owner can review this submission' });
+    }
+    if (!['In Progress', 'In Review'].includes(contract.status)) {
+      return res.status(409).json({ error: 'Milestones can only be reviewed on active contracts' });
+    }
+    const decision = typeof req.body?.decision === 'string' ? req.body.decision.trim() : '';
+    if (!['Approved', 'Revision Requested'].includes(decision)) {
+      return res.status(400).json({ error: 'Decision must be Approved or Revision Requested' });
+    }
+    if (req.body?.comment !== undefined && typeof req.body.comment !== 'string') {
+      return res.status(400).json({ error: 'Review comment must be text' });
+    }
+    const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim() : '';
+    if (decision === 'Revision Requested' && (comment.length < 3 || comment.length > 5000)) {
+      return res.status(400).json({ error: 'A meaningful revision comment is required (3 to 5000 characters)' });
+    }
+    if (comment.length > 5000) return res.status(400).json({ error: 'Review comment must not exceed 5000 characters' });
+
+    db.exec('BEGIN IMMEDIATE');
+    transactionStarted = true;
+    const lockedSubmission = db.prepare('SELECT * FROM milestone_submissions WHERE id = ?').get(submission.id);
+    if (!lockedSubmission || lockedSubmission.status !== 'Submitted') {
+      db.exec('ROLLBACK');
+      transactionStarted = false;
+      return res.status(409).json({ error: 'This submission has already been reviewed' });
+    }
+    const statusUpdate = db.prepare('UPDATE milestone_submissions SET status = ? WHERE id = ? AND status = ?')
+      .run(decision, submission.id, 'Submitted');
+    if (statusUpdate.changes !== 1) {
+      db.exec('ROLLBACK');
+      transactionStarted = false;
+      return res.status(409).json({ error: 'This submission has already been reviewed' });
+    }
+    db.prepare(`
+      INSERT INTO milestone_reviews (id, submission_id, reviewer_id, decision, comment)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(`mrev-${randomUUID()}`, submission.id, req.user.id, decision, comment || null);
+    db.exec('COMMIT');
+    transactionStarted = false;
+
+    logAuditEvent({
+      userId: req.user.id,
+      action: decision === 'Approved' ? 'milestone.approve' : 'milestone.revision_request',
+      entityType: 'milestone_submission',
+      entityId: submission.id,
+      details: { contractId: contract.id, milestoneName: submission.milestone_name, decision, version: submission.version },
+      ip: getClientIp(req),
+    });
+    createNotification({
+      userId: submission.submitted_by,
+      role: 'freelancer',
+      type: 'milestone',
+      title: decision === 'Approved' ? 'Milestone Approved' : 'Revision Requested',
+      message: decision === 'Approved'
+        ? `${req.user.name} approved "${submission.milestone_name}" for "${contract.title}" (version ${submission.version}).`
+        : `${req.user.name} requested revisions for "${submission.milestone_name}" on "${contract.title}".`,
+      targetPage: 'projects',
+      targetTab: 'contracts',
+    });
+
+    const updated = db.prepare('SELECT * FROM milestone_submissions WHERE id = ?').get(submission.id);
+    res.json({ success: true, submission: formatMilestoneSubmission(updated) });
+  } catch (err) {
+    if (transactionStarted) {
+      try { db.exec('ROLLBACK'); } catch (rollbackError) { console.error('Milestone review rollback error:', rollbackError); }
+    }
+    if (err && /UNIQUE constraint failed|constraint failed/i.test(String(err.message || err))) {
+      return res.status(409).json({ error: 'This submission has already been reviewed' });
+    }
+    console.error('Review milestone error:', err);
+    res.status(500).json({ error: 'Failed to review milestone' });
+  }
+});
+
 const ALLOWED_CONTRACT_STATUSES = new Set(['In Progress', 'In Review', 'Completed', 'Paused', 'Cancelled']);
 
 app.get('/api/contracts/:id', authenticateToken, (req, res) => {
@@ -2453,7 +2743,7 @@ app.get('/api/files/:id/download', authenticateToken, (req, res) => {
     const file = db.prepare('SELECT * FROM files WHERE id = ?').get(req.params.id);
     if (!file) return res.status(404).json({ error: 'File not found' });
     if (!file.content_base64) return res.status(404).json({ error: 'This legacy file has no uploaded content' });
-    if (file.user_id !== req.user.id && !canAccessProject(req.user.id, file.project_id)) {
+    if (!canDownloadFile(req.user.id, file)) {
       return res.status(403).json({ error: 'You do not have access to this file' });
     }
     const asciiName = String(file.name).replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
