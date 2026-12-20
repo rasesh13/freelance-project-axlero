@@ -211,6 +211,10 @@ async function runApiTestSuite() {
   });
 
   await test('PATCH /api/auth/profile rejects malformed skills', async () => {
+    for (const hourlyRate of [null, true, [], '', 'Infinity']) {
+      const res = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ hourlyRate }) });
+      assert.strictEqual(res.status, 400);
+    }
     for (const skills of [{ node: true }, ['Node.js', { name: 'SQLite' }], Array(31).fill('Node.js')]) {
       const res = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ skills }) });
       assert.strictEqual(res.status, 400);
