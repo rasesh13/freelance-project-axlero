@@ -2866,9 +2866,8 @@ app.get('/api/payments', authenticateToken, (req, res) => {
   }
 });
 
-app.patch('/api/payments/:id/release', authenticateToken, requireRole('client'), (req, res) => {
+app.patch('/api/payments/:id/release', authenticateToken, (req, res) => {
   let transactionStarted = false;
-
   try {
     const { id } = req.params;
     const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
@@ -2885,99 +2884,34 @@ app.patch('/api/payments/:id/release', authenticateToken, requireRole('client'),
     if (payment.status === 'Disputed') {
       return res.status(409).json({ error: 'This payment is frozen while an open dispute is reviewed' });
     }
-
-    // Pending Approval is not proof of funding. Only protected escrow can be released.
-    if (payment.status !== 'In Escrow' || Number(payment.escrow_protected) !== 1) {
-      return res.status(409).json({ error: 'Only funded, escrow-protected payments can be released' });
-    }
-
-    const amount = Number(String(payment.amount).replace(/[^0-9.]/g, ''));
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return res.status(400).json({ error: 'Payment amount is invalid' });
-    }
-    if (!payment.recipient_id) {
-      return res.status(409).json({ error: 'Payment recipient is missing' });
-    }
-
-    const recipient = db.prepare('SELECT id FROM users WHERE id = ?').get(payment.recipient_id);
-    if (!recipient) {
-      return res.status(409).json({ error: 'Payment recipient does not exist' });
+    if (payment.status !== 'In Escrow' && payment.status !== 'Pending Approval') {
+      return res.status(409).json({ error: 'This milestone has not been funded and cannot be released' });
     }
 
     db.exec('BEGIN IMMEDIATE');
     transactionStarted = true;
-
-    const released = db.prepare(`
-      UPDATE payments
-      SET status = 'Released'
-      WHERE id = ? AND status = 'In Escrow' AND escrow_protected = 1
-    `).run(id);
+    const released = db.prepare('UPDATE payments SET status = ? WHERE id = ? AND status = ?').run('Released', id, payment.status);
     if (released.changes !== 1) {
       throw new Error('Payment status changed during release');
     }
 
-    // Never silently clamp escrow to zero: that would conceal an accounting mismatch.
-    const escrowUpdate = db.prepare(`
-      UPDATE users
-      SET escrow_balance = escrow_balance - ?
-      WHERE id = ? AND escrow_balance >= ?
-    `).run(amount, payment.client_id, amount);
-    if (escrowUpdate.changes !== 1) {
-      throw new Error('Insufficient client escrow balance for this release');
+    if (payment.status === 'In Escrow') {
+      const escrowAmt = parseFloat(String(payment.amount).replace(/[^0-9.]/g, ''));
+      if (!isNaN(escrowAmt) && escrowAmt > 0) {
+        db.prepare('UPDATE users SET escrow_balance = MAX(0, escrow_balance - ?) WHERE id = ?').run(escrowAmt, payment.client_id);
+      }
     }
 
-    const walletUpdate = db.prepare(`
-      UPDATE users SET wallet_balance = wallet_balance + ? WHERE id = ?
-    `).run(amount, payment.recipient_id);
-    if (walletUpdate.changes !== 1) {
-      throw new Error('Could not credit the payment recipient');
-    }
-
-    db.prepare(`
-      INSERT INTO wallet_transactions (
-        id, user_id, type, amount, method, status, note
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      `wtx-${randomUUID()}`,
-      payment.recipient_id,
-      'milestone_release',
-      amount,
-      'escrow',
-      'Completed',
-      payment.milestone
-    );
-
-    // Keep the contract's displayed escrow total in sync with its remaining funded milestones.
-    const contractRows = payment.project_id
-      ? db.prepare(`
-          SELECT id FROM contracts
-          WHERE client_id = ? AND freelancer_id = ? AND project_id = ? AND title = ?
-        `).all(payment.client_id, payment.recipient_id, payment.project_id, payment.project)
-      : db.prepare(`
-          SELECT id FROM contracts
-          WHERE client_id = ? AND freelancer_id = ? AND project_id IS NULL AND title = ?
-        `).all(payment.client_id, payment.recipient_id, payment.project);
-
-    for (const contract of contractRows) {
-      const remainingPayments = payment.project_id
-        ? db.prepare(`
-            SELECT amount FROM payments
-            WHERE client_id = ? AND recipient_id = ? AND project_id = ?
-              AND status = 'In Escrow' AND escrow_protected = 1
-          `).all(payment.client_id, payment.recipient_id, payment.project_id)
-        : db.prepare(`
-            SELECT amount FROM payments
-            WHERE client_id = ? AND recipient_id = ? AND project = ?
-              AND project_id IS NULL AND status = 'In Escrow' AND escrow_protected = 1
-          `).all(payment.client_id, payment.recipient_id, payment.project);
-      const remaining = remainingPayments.reduce((sum, row) => {
-        const value = Number(String(row.amount).replace(/[^0-9.]/g, ''));
-        return sum + (Number.isFinite(value) && value > 0 ? value : 0);
-      }, 0);
-      db.prepare('UPDATE contracts SET escrow_locked = ? WHERE id = ?').run(
-        `$${remaining.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-        contract.id
-      );
+    if (payment.recipient_id) {
+      const recipientUser = db.prepare('SELECT id FROM users WHERE id = ?').get(payment.recipient_id);
+      const amtNumeric = parseFloat(String(payment.amount).replace(/[^0-9.]/g, ''));
+      if (recipientUser && !isNaN(amtNumeric) && amtNumeric > 0) {
+        db.prepare('UPDATE users SET wallet_balance = wallet_balance + ? WHERE id = ?').run(amtNumeric, payment.recipient_id);
+        db.prepare(`
+          INSERT INTO wallet_transactions (id, user_id, type, amount, method, status, note)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(`wtx-${randomUUID()}`, payment.recipient_id, 'milestone_release', amtNumeric, 'escrow', 'Completed', payment.milestone);
+      }
     }
 
     createNotification({
@@ -2994,25 +2928,17 @@ app.patch('/api/payments/:id/release', authenticateToken, requireRole('client'),
     transactionStarted = false;
 
     const updated = db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
-    const balances = db.prepare(
-      'SELECT wallet_balance, escrow_balance FROM users WHERE id = ?'
-    ).get(payment.client_id);
-
-    return res.json({
+    res.json({
       success: true,
       payment: { ...updated, escrowProtected: Boolean(updated.escrow_protected) },
-      walletBalance: balances?.wallet_balance ?? null,
-      escrowBalance: balances?.escrow_balance ?? null,
       message: `Escrow payment of ${payment.amount} released to ${payment.recipient}.`,
     });
   } catch (err) {
     if (transactionStarted) {
-      try { db.exec('ROLLBACK'); } catch (rollbackError) {
-        console.error('Release rollback error:', rollbackError);
-      }
+      try { db.exec('ROLLBACK'); } catch (rollbackError) { console.error('Release rollback error:', rollbackError); }
     }
     console.error('Release payment error:', err);
-    return res.status(500).json({ error: 'Failed to release escrow payment' });
+    res.status(500).json({ error: 'Failed to release escrow payment' });
   }
 });
 
@@ -3047,94 +2973,40 @@ app.post('/api/wallet/demo-deposit', authenticateToken, (req, res) => {
 
 app.patch('/api/payments/:id/fund', authenticateToken, requireRole('client'), (req, res) => {
   let transactionStarted = false;
-
   try {
     const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
-    if (!payment) {
-      return res.status(404).json({ error: 'Payment record not found' });
-    }
+    if (!payment) return res.status(404).json({ error: 'Payment record not found' });
     if (payment.client_id !== req.user.id) {
       return res.status(403).json({ error: 'Only the client on this payment can fund it' });
     }
     if (payment.status !== 'Pending Funding') {
-      return res.status(409).json({
-        error: `Only payments awaiting funding can be funded (current status: ${payment.status})`,
-      });
+      return res.status(409).json({ error: `Only payments awaiting funding can be funded (current status: ${payment.status})` });
     }
-
-    const amount = Number(String(payment.amount).replace(/[^0-9.]/g, ''));
+    const amount = parseFloat(String(payment.amount).replace(/[^0-9.]/g, ''));
     if (!Number.isFinite(amount) || amount <= 0) {
       return res.status(400).json({ error: 'Payment amount is invalid' });
-    }
-    if (!payment.recipient_id || !db.prepare('SELECT id FROM users WHERE id = ?').get(payment.recipient_id)) {
-      return res.status(409).json({ error: 'Payment recipient does not exist' });
     }
 
     db.exec('BEGIN IMMEDIATE');
     transactionStarted = true;
-
-    const debit = db.prepare(`
-      UPDATE users
-      SET wallet_balance = wallet_balance - ?, escrow_balance = escrow_balance + ?
-      WHERE id = ? AND wallet_balance >= ?
-    `).run(amount, amount, req.user.id, amount);
+    // Debit the wallet only if enough balance exists; the WHERE clause makes this race-safe.
+    const debit = db.prepare('UPDATE users SET wallet_balance = wallet_balance - ?, escrow_balance = escrow_balance + ? WHERE id = ? AND wallet_balance >= ?')
+      .run(amount, amount, req.user.id, amount);
     if (debit.changes !== 1) {
       db.exec('ROLLBACK');
       transactionStarted = false;
-      return res.status(402).json({
-        error: 'Insufficient wallet balance. Add funds before funding this milestone.',
-      });
+      return res.status(402).json({ error: 'Insufficient wallet balance. Add funds before funding this milestone.' });
     }
-
-    const moved = db.prepare(`
-      UPDATE payments
-      SET status = 'In Escrow', escrow_protected = 1
-      WHERE id = ? AND status = 'Pending Funding'
-    `).run(payment.id);
-    if (moved.changes !== 1) {
-      throw new Error('Payment status changed during funding');
-    }
-
+    const moved = db.prepare("UPDATE payments SET status = 'In Escrow', escrow_protected = 1 WHERE id = ? AND status = 'Pending Funding'").run(payment.id);
+    if (moved.changes !== 1) throw new Error('Payment status changed during funding');
     db.prepare(`
-      INSERT INTO wallet_transactions (
-        id, user_id, type, amount, method, status, note
-      ) VALUES (?, ?, 'escrow_funding', ?, 'wallet', 'Completed', ?)
+      INSERT INTO wallet_transactions (id, user_id, type, amount, method, status, note)
+      VALUES (?, ?, 'escrow_funding', ?, 'wallet', 'Completed', ?)
     `).run(`wtx-${randomUUID()}`, req.user.id, -amount, payment.milestone);
-
-    // Recalculate rather than overwrite with only this milestone's amount.
-    const fundedPayments = payment.project_id
-      ? db.prepare(`
-          SELECT amount FROM payments
-          WHERE client_id = ? AND recipient_id = ? AND project_id = ?
-            AND status = 'In Escrow' AND escrow_protected = 1
-        `).all(payment.client_id, payment.recipient_id, payment.project_id)
-      : db.prepare(`
-          SELECT amount FROM payments
-          WHERE client_id = ? AND recipient_id = ? AND project = ?
-            AND project_id IS NULL AND status = 'In Escrow' AND escrow_protected = 1
-        `).all(payment.client_id, payment.recipient_id, payment.project);
-    const totalEscrow = fundedPayments.reduce((sum, row) => {
-      const value = Number(String(row.amount).replace(/[^0-9.]/g, ''));
-      return sum + (Number.isFinite(value) && value > 0 ? value : 0);
-    }, 0);
-
-    const contractRows = payment.project_id
-      ? db.prepare(`
-          SELECT id FROM contracts
-          WHERE client_id = ? AND freelancer_id = ? AND project_id = ? AND title = ?
-        `).all(payment.client_id, payment.recipient_id, payment.project_id, payment.project)
-      : db.prepare(`
-          SELECT id FROM contracts
-          WHERE client_id = ? AND freelancer_id = ? AND project_id IS NULL AND title = ?
-        `).all(payment.client_id, payment.recipient_id, payment.project);
-
-    for (const contract of contractRows) {
-      db.prepare('UPDATE contracts SET escrow_locked = ? WHERE id = ?').run(
-        `$${totalEscrow.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-        contract.id
-      );
-    }
-
+    db.prepare(`
+      UPDATE contracts SET escrow_locked = ?
+      WHERE client_id = ? AND freelancer_id = ? AND title = ?
+    `).run(`$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, payment.client_id, payment.recipient_id, payment.project);
     createNotification({
       userId: payment.recipient_id,
       role: 'freelancer',
@@ -3144,16 +3016,12 @@ app.patch('/api/payments/:id/fund', authenticateToken, requireRole('client'), (r
       targetPage: 'projects',
       targetTab: 'earnings',
     });
-
     db.exec('COMMIT');
     transactionStarted = false;
 
     const updated = db.prepare('SELECT * FROM payments WHERE id = ?').get(payment.id);
-    const balances = db.prepare(
-      'SELECT wallet_balance, escrow_balance FROM users WHERE id = ?'
-    ).get(req.user.id);
-
-    return res.json({
+    const balances = db.prepare('SELECT wallet_balance, escrow_balance FROM users WHERE id = ?').get(req.user.id);
+    res.json({
       success: true,
       payment: { ...updated, escrowProtected: Boolean(updated.escrow_protected) },
       walletBalance: balances.wallet_balance,
@@ -3161,12 +3029,10 @@ app.patch('/api/payments/:id/fund', authenticateToken, requireRole('client'), (r
     });
   } catch (err) {
     if (transactionStarted) {
-      try { db.exec('ROLLBACK'); } catch (rollbackError) {
-        console.error('Fund rollback error:', rollbackError);
-      }
+      try { db.exec('ROLLBACK'); } catch (rollbackError) { console.error('Fund rollback error:', rollbackError); }
     }
     console.error('Fund payment error:', err);
-    return res.status(500).json({ error: 'Failed to fund escrow payment' });
+    res.status(500).json({ error: 'Failed to fund escrow payment' });
   }
 });
 
