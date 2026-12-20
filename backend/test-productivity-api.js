@@ -93,6 +93,8 @@ async function run() {
   assert.equal(reversedCalendar.status, 400);
   const impossibleCalendar = await request('/api/productivity/calendar?from=2027-02-30', clientToken);
   assert.equal(impossibleCalendar.status, 400, 'Impossible calendar dates must be rejected');
+  assert.equal((await request('/api/productivity/calendar?from=January%2010,%202027', clientToken)).status,
+    400, 'Calendar filters must use ISO dates');
   const sameDayCalendar = await request('/api/productivity/calendar?from=2027-01-10T12:00:00Z&to=2027-01-10', clientToken);
   assert.equal(sameDayCalendar.status, 200, 'An end date includes the whole selected day');
   const endDayCalendar = await request(`/api/productivity/calendar?projectId=${projectId}&to=2027-01-10`, clientToken);
