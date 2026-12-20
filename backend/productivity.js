@@ -53,6 +53,7 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
 
   function isValidDueAt(value) {
     if (typeof value !== 'string' || !value.trim() || Number.isNaN(Date.parse(value))) return false;
+    if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,3})?)?(?:Z|[+-][0-9]{2}:[0-9]{2})?)?$/.test(value.trim())) return false;
     const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T|$)/.exec(value.trim());
     if (!match) return true;
     const calendarDate = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
