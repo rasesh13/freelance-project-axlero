@@ -841,8 +841,10 @@ app.patch('/api/auth/profile', authenticateToken, (req, res) => {
     if (avatar !== undefined && (typeof avatar !== 'string' || !/^(https:\/\/|\/api\/avatar)/.test(avatar.trim()))) {
       return res.status(400).json({ error: 'Avatar must be an https image URL' });
     }
+    const validRateType = typeof hourlyRate === 'number' ||
+      (typeof hourlyRate === 'string' && hourlyRate.trim() !== '');
     const safeRate = hourlyRate === undefined ? null : Number(hourlyRate);
-    if (safeRate !== null && (!Number.isFinite(safeRate) || safeRate < 0 || safeRate > 10000)) {
+    if (safeRate !== null && (!validRateType || !Number.isFinite(safeRate) || safeRate < 0 || safeRate > 10000)) {
       return res.status(400).json({ error: 'Hourly rate must be between 0 and 10,000' });
     }
     if (avatarStyle !== undefined && !['masculine', 'feminine', 'neutral'].includes(avatarStyle)) {
