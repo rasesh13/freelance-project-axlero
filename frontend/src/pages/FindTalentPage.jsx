@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Search,
   Sparkles,
@@ -22,6 +22,7 @@ import {
   Check,
 } from 'lucide-react';
 import { fetchTalents, fetchBookmarks, toggleBookmark, sendMessage, getAuthToken } from '../api/client';
+import { compareFiniteNumbers, normalizeTalent } from '../utils/marketplaceRecords';
 
 export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, isLoggedIn = false }) {
   const [talentsList, setTalentsList] = useState([]);
@@ -41,13 +42,35 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
   const savedTalents = savedTalentState.token === authToken ? savedTalentState.ids : [];
   const [visibleCount, setVisibleCount] = useState(6);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [isSendingMessage, setIsSendingMessage] = useState(false);
+  const [messageError, setMessageError] = useState('');
+  const isMountedRef = useRef(false);
+  const messageInFlightRef = useRef(false);
+  const contactSessionRef = useRef(0);
+  const messageSuccessTimeoutRef = useRef(null);
+  const loadMoreTimeoutRef = useRef(null);
 
   useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      clearTimeout(messageSuccessTimeoutRef.current);
+      clearTimeout(loadMoreTimeoutRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
     fetchTalents()
       .then((data) => {
-        if (Array.isArray(data)) setTalentsList(data);
+        if (active && Array.isArray(data)) {
+          setTalentsList(data.map(normalizeTalent).filter(Boolean));
+        }
       })
-      .catch((err) => setTalentsError(err.message || 'Could not load the talent directory.'));
+      .catch((err) => {
+        if (active) setTalentsError(err.message || 'Could not load the talent directory.');
+      });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -105,11 +128,22 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
   };
 
   const handleLoadMore = () => {
+    clearTimeout(loadMoreTimeoutRef.current);
     setIsLoadingMore(true);
-    setTimeout(() => {
+    loadMoreTimeoutRef.current = setTimeout(() => {
+      if (!isMountedRef.current) return;
       setVisibleCount((prev) => prev + 6);
       setIsLoadingMore(false);
     }, 300);
+  };
+
+  const closeContactModal = () => {
+    contactSessionRef.current += 1;
+    clearTimeout(messageSuccessTimeoutRef.current);
+    setContactModalTalent(null);
+    setMessageText('');
+    setMessageSentSuccess(false);
+    setMessageError('');
   };
 
   const handleOpenContact = (talent, e) => {
@@ -118,42 +152,65 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
       setCurrentPage('auth', { notice: `Sign in to send a direct message to ${talent.name}.`, returnTo: 'talent' });
       return;
     }
+    contactSessionRef.current += 1;
+    clearTimeout(messageSuccessTimeoutRef.current);
     setContactModalTalent(talent);
     setMessageText(`Hi ${talent.name.split(' ')[0]}! I reviewed your portfolio on Workverse and would like to discuss an upcoming project with you.`);
     setMessageSentSuccess(false);
+    setMessageError('');
   };
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
-    if (messageText.trim() && contactModalTalent) {
-      try {
-        await sendMessage({
-          recipientId: contactModalTalent.userId || contactModalTalent.id,
-          recipientName: contactModalTalent.name,
-          recipientRole: contactModalTalent.title,
-          recipientAvatar: contactModalTalent.avatar,
-          project: 'Direct Talent Inquiry',
-          text: messageText.trim(),
-        });
-        setMessageSentSuccess(true);
-        setTimeout(() => {
-          setMessageSentSuccess(false);
-          setContactModalTalent(null);
-          setMessageText('');
-        }, 1400);
-      } catch (err) {
-        console.error('Failed to send direct message:', err);
+    if (!contactModalTalent || messageInFlightRef.current) return;
+    const text = messageText.trim();
+    if (!text) {
+      setMessageError('Enter a message before sending.');
+      return;
+    }
+
+    const session = contactSessionRef.current;
+    messageInFlightRef.current = true;
+    setIsSendingMessage(true);
+    setMessageError('');
+    try {
+      await sendMessage({
+        recipientId: contactModalTalent.userId || contactModalTalent.id,
+        recipientName: contactModalTalent.name,
+        recipientRole: contactModalTalent.title,
+        recipientAvatar: contactModalTalent.avatar,
+        project: 'Direct Talent Inquiry',
+        text,
+      });
+      if (!isMountedRef.current || session !== contactSessionRef.current) return;
+      setMessageSentSuccess(true);
+      messageSuccessTimeoutRef.current = setTimeout(() => {
+        if (!isMountedRef.current || session !== contactSessionRef.current) return;
+        setMessageSentSuccess(false);
+        setContactModalTalent(null);
+        setMessageText('');
+      }, 1400);
+    } catch (err) {
+      if (isMountedRef.current && session === contactSessionRef.current) {
+        setMessageError(err.message || 'Your message could not be sent. Please try again.');
       }
+    } finally {
+      messageInFlightRef.current = false;
+      if (isMountedRef.current) setIsSendingMessage(false);
     }
   };
 
   // Filter & sort talents
   const filteredTalents = talentsList.filter((t) => {
+    const name = t.name.toLowerCase();
+    const title = t.title.toLowerCase();
+    const location = t.location;
+    const query = searchQuery.toLowerCase();
     const matchesSearch =
       searchQuery === '' ||
-      t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.skills.some((s) => s.toLowerCase().includes(searchQuery.toLowerCase()));
+      name.includes(query) ||
+      title.includes(query) ||
+      t.skills.some((skill) => skill.toLowerCase().includes(query));
 
     const matchesCategory =
       selectedCategory === 'All Categories' || t.category === selectedCategory;
@@ -163,19 +220,19 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
 
     const matchesRate =
       selectedRateRange === 'All' ||
-      (selectedRateRange === '< $35' && t.hourlyRate < 35) ||
-      (selectedRateRange === '$35 - $50' && t.hourlyRate >= 35 && t.hourlyRate <= 50) ||
-      (selectedRateRange === '> $50' && t.hourlyRate > 50);
+      (Number.isFinite(t.hourlyRate) && selectedRateRange === '< $35' && t.hourlyRate < 35) ||
+      (Number.isFinite(t.hourlyRate) && selectedRateRange === '$35 - $50' && t.hourlyRate >= 35 && t.hourlyRate <= 50) ||
+      (Number.isFinite(t.hourlyRate) && selectedRateRange === '> $50' && t.hourlyRate > 50);
 
     const matchesLocation =
       selectedLocation === 'All' ||
-      (selectedLocation === 'United States' && t.location.includes('United States')) ||
-      (selectedLocation === 'Europe' && (t.location.includes('UK') || t.location.includes('Germany'))) ||
-      (selectedLocation === 'Global (Remote)' && t.location.includes('Remote'));
+      (selectedLocation === 'United States' && location.includes('United States')) ||
+      (selectedLocation === 'Europe' && (location.includes('UK') || location.includes('Germany'))) ||
+      (selectedLocation === 'Global (Remote)' && location.includes('Remote'));
 
     const matchesAvailable = !availableOnly || t.available;
     const matchesVerified = !verifiedOnly || t.verified;
-    const matchesTopRated = !topRatedOnly || t.rating >= 4.9;
+    const matchesTopRated = !topRatedOnly || (Number.isFinite(t.rating) && t.rating >= 4.9);
 
     return (
       matchesSearch &&
@@ -188,10 +245,10 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
       matchesTopRated
     );
   }).sort((a, b) => {
-    if (sortBy === 'Top Rated') return b.rating - a.rating;
+    if (sortBy === 'Top Rated') return compareFiniteNumbers(a.rating, b.rating, 'desc');
     if (sortBy === 'Most Reviews') return b.reviewsCount - a.reviewsCount;
-    if (sortBy === 'Rate: Low to High') return a.hourlyRate - b.hourlyRate;
-    if (sortBy === 'Rate: High to Low') return b.hourlyRate - a.hourlyRate;
+    if (sortBy === 'Rate: Low to High') return compareFiniteNumbers(a.hourlyRate, b.hourlyRate);
+    if (sortBy === 'Rate: High to Low') return compareFiniteNumbers(a.hourlyRate, b.hourlyRate, 'desc');
     return 0;
   });
 
@@ -202,8 +259,9 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
   };
 
   const verifiedTalentCount = talentsList.filter((talent) => talent.verified).length;
-  const ratedTalents = talentsList.filter((talent) => Number(talent.reviewsCount) > 0);
-  const totalVerifiedReviews = ratedTalents.reduce((sum, talent) => sum + Number(talent.reviewsCount || 0), 0);
+  const reviewedTalents = talentsList.filter((talent) => talent.reviewsCount > 0);
+  const ratedTalents = reviewedTalents.filter((talent) => Number.isFinite(talent.rating));
+  const totalVerifiedReviews = reviewedTalents.reduce((sum, talent) => sum + talent.reviewsCount, 0);
   const averageTalentRating = ratedTalents.length > 0
     ? ratedTalents.reduce((sum, talent) => sum + Number(talent.rating || 0), 0) / ratedTalents.length
     : 0;
@@ -773,7 +831,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                           <div className="flex items-center gap-3 text-xs text-[#777777] pt-0.5">
                             <span className="flex items-center gap-1 font-bold text-[#171717]">
                               <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                              {t.rating}
+                              {Number.isFinite(t.rating) ? t.rating : 'New'}
                               <span className="font-normal text-[#888888]">
                                 ({t.reviewsCount} reviews)
                               </span>
@@ -800,7 +858,9 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
 
                       <div className="flex items-center justify-between sm:justify-end gap-6 w-full sm:w-auto pt-3 sm:pt-0 border-t sm:border-t-0 border-[#F3ECE7]">
                         <div className="text-left sm:text-right">
-                          <span className="text-xl font-extrabold text-[#171717]">${t.hourlyRate}</span>
+                          <span className="text-xl font-extrabold text-[#171717]">
+                            ${Number.isFinite(t.hourlyRate) ? t.hourlyRate : 'N/A'}
+                          </span>
                           <span className="text-xs text-[#888888]">/hr</span>
                           <p className="text-[11px] text-[#888888]">{t.experience}</p>
                         </div>
@@ -905,14 +965,14 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                       <div className="mx-6 my-4 py-3 border-y border-[#F3ECE7] flex items-center justify-between text-xs">
                         <div className="flex items-center gap-1.5 text-[#171717]">
                           <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-                          <span className="font-bold text-sm">{t.rating}</span>
+                          <span className="font-bold text-sm">{Number.isFinite(t.rating) ? t.rating : 'New'}</span>
                           <span className="text-[#888888] font-normal">
                             ({t.reviewsCount})
                           </span>
                         </div>
                         <div className="text-right">
                           <span className="text-base font-extrabold text-[#171717]">
-                            ${t.hourlyRate}
+                            ${Number.isFinite(t.hourlyRate) ? t.hourlyRate : 'N/A'}
                           </span>
                           <span className="text-xs text-[#888888] font-normal">/hr</span>
                         </div>
@@ -1070,7 +1130,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
                 <img
-                  src={contactModalTalent.avatar}
+                  src={contactModalTalent.avatar || undefined}
                   alt={contactModalTalent.name}
                   className="w-12 h-12 rounded-full object-cover border-2 border-[#FCE2D3]"
                 />
@@ -1080,7 +1140,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                 </div>
               </div>
               <button
-                onClick={() => setContactModalTalent(null)}
+                onClick={closeContactModal}
                 className="p-1.5 rounded-full text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC]"
               >
                 <X className="w-5 h-5" />
@@ -1105,31 +1165,35 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                   </label>
                   <textarea
                     rows={4}
-                    required
                     value={messageText}
-                    onChange={(e) => setMessageText(e.target.value)}
+                    onChange={(e) => {
+                      setMessageText(e.target.value);
+                      setMessageError('');
+                    }}
                     placeholder="Briefly describe your deliverables, timeline, and questions..."
                     className="w-full px-4 py-3 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs text-[#171717] focus:outline-none focus:border-[#F36B21] leading-relaxed"
                   />
+                  {messageError && <p role="alert" className="mt-2 text-xs font-medium text-red-600">{messageError}</p>}
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
                   <span className="text-[11px] text-[#888888]">
-                    Rate: <strong className="text-[#171717]">${contactModalTalent.hourlyRate}/hr</strong> • Contract offers do not collect payment
+                    Rate: <strong className="text-[#171717]">${Number.isFinite(contactModalTalent.hourlyRate) ? contactModalTalent.hourlyRate : 'N/A'}/hr</strong> • Contract offers do not collect payment
                   </span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setContactModalTalent(null)}
+                      onClick={closeContactModal}
                       className="px-4 py-2 rounded-full text-xs font-semibold text-[#777777] hover:text-[#171717]"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
-                      className="flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-md shadow-orange-500/20 active:scale-95 transition-all"
+                      disabled={isSendingMessage}
+                      className="flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] disabled:opacity-60 text-white text-xs font-semibold shadow-md shadow-orange-500/20 active:scale-95 transition-all"
                     >
-                      <span>Send Message</span>
+                      <span>{isSendingMessage ? 'Sending...' : 'Send Message'}</span>
                       <Send className="w-3.5 h-3.5" />
                     </button>
                   </div>

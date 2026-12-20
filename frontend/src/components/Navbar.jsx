@@ -56,7 +56,14 @@ function getNotificationBadgeMeta(type) {
   }
 }
 
-export default function Navbar({
+export default function Navbar(props) {
+  const token = props.isLoggedIn ? getAuthToken() : null;
+  const role = props.userRole || 'client';
+  const contextKey = token ? `${token}:${role}` : `anonymous:${role}`;
+  return <NavbarContent key={contextKey} {...props} />;
+}
+
+function NavbarContent({
   currentPage,
   setCurrentPage,
   isLoggedIn,
@@ -71,43 +78,365 @@ export default function Navbar({
   const [resourcesDropdownOpen, setResourcesDropdownOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notifFilter, setNotifFilter] = useState('all');
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationSnapshot, setNotificationSnapshot] = useState({
+    context: null,
+    notifications: [],
+    unreadCount: 0,
+  });
   const [isLoadingNotifs, setIsLoadingNotifs] = useState(false);
+  const [notificationActionState, setNotificationActionState] = useState({
+    context: null,
+    actionId: 0,
+    running: false,
+  });
+  const [notificationActionErrorState, setNotificationActionErrorState] = useState({
+    context: null,
+    actionId: 0,
+    message: '',
+  });
 
   const notificationsRef = useRef(null);
   const userDropdownRef = useRef(null);
+  const notificationRequestRef = useRef(null);
+  const notificationRequestIdRef = useRef(0);
+  const notificationActionVersionRef = useRef(0);
+  const notificationActionIdRef = useRef(0);
+  const notificationActionInFlightRef = useRef(null);
+  const notificationContextRef = useRef(null);
+  const isMountedRef = useRef(false);
+  const authToken = isLoggedIn ? getAuthToken() : null;
+  const currentNotificationContext = authToken ? `${authToken}:${userRole}` : null;
+  const notifications = notificationSnapshot.context === currentNotificationContext
+    ? notificationSnapshot.notifications
+    : [];
+  const unreadCount = notificationSnapshot.context === currentNotificationContext
+    ? notificationSnapshot.unreadCount
+    : 0;
+  const isNotificationAction = notificationActionState.context === currentNotificationContext &&
+    notificationActionState.running;
+  const notificationActionError = notificationActionErrorState.context === currentNotificationContext &&
+    notificationActionErrorState.actionId === notificationActionState.actionId
+    ? notificationActionErrorState.message
+    : '';
+  const isCurrentNotificationContext = (token, role) =>
+    Boolean(token) &&
+    isMountedRef.current &&
+    getAuthToken() === token &&
+    notificationContextRef.current === `${token}:${role}`;
 
-  const applyNotifications = useCallback((data) => {
-    setNotifications(Array.isArray(data?.notifications) ? data.notifications : []);
-    setUnreadCount(typeof data?.unreadCount === 'number' ? data.unreadCount : 0);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      notificationRequestIdRef.current += 1;
+      notificationActionIdRef.current += 1;
+      notificationRequestRef.current = null;
+      notificationActionInFlightRef.current = null;
+    };
   }, []);
 
-  const loadNotifications = useCallback(async () => {
-    if (!isLoggedIn || !getAuthToken()) return;
-    try {
-      const data = await fetchNotifications(userRole);
-      applyNotifications(data);
-    } catch {
-      // ignore transient network polling failure
+  const applyNotifications = useCallback((data, context) => {
+    setNotificationSnapshot({
+      context,
+      notifications: Array.isArray(data?.notifications) ? data.notifications : [],
+      unreadCount: typeof data?.unreadCount === 'number' ? data.unreadCount : 0,
+    });
+  }, []);
+
+  const updateNotificationSnapshot = (context, update) => {
+    setNotificationSnapshot((previous) => {
+      const current = previous.context === context
+        ? previous
+        : { context, notifications: [], unreadCount: 0 };
+      return update(current);
+    });
+  };
+
+  const loadNotifications = useCallback(async (force = false) => {
+    const token = isLoggedIn ? getAuthToken() : null;
+    if (!token || !isMountedRef.current) return;
+    const key = `${token}:${userRole}`;
+    if (!force && notificationRequestRef.current?.key === key) {
+      return notificationRequestRef.current.promise;
     }
+
+    const requestId = ++notificationRequestIdRef.current;
+    const actionVersion = notificationActionVersionRef.current;
+    const request = { key, promise: null };
+    request.promise = (async () => {
+      try {
+        const data = await fetchNotifications(userRole);
+        if (
+          requestId === notificationRequestIdRef.current &&
+          actionVersion === notificationActionVersionRef.current &&
+          notificationActionInFlightRef.current?.context !== key &&
+          isMountedRef.current &&
+          notificationContextRef.current === key &&
+          getAuthToken() === token
+        ) {
+          applyNotifications(data, key);
+        }
+      } catch {
+        // Ignore transient background refresh failures.
+      } finally {
+        if (notificationRequestRef.current === request) {
+          notificationRequestRef.current = null;
+        }
+      }
+    })();
+    notificationRequestRef.current = request;
+    return request.promise;
   }, [applyNotifications, isLoggedIn, userRole]);
 
   useEffect(() => {
-    if (!isLoggedIn) return undefined;
-    let active = true;
-    fetchNotifications(userRole).then((data) => {
-      if (active) applyNotifications(data);
-    }).catch(() => {});
+    const context = isLoggedIn && authToken ? `${authToken}:${userRole}` : null;
+    if (context !== notificationContextRef.current) {
+      notificationContextRef.current = context;
+      notificationRequestIdRef.current += 1;
+      notificationActionVersionRef.current += 1;
+      notificationActionIdRef.current += 1;
+      notificationRequestRef.current = null;
+      notificationActionInFlightRef.current = null;
+    }
+
+    if (!context) {
+      return undefined;
+    }
+
+    loadNotifications();
     const handleRefreshEvent = () => loadNotifications();
     window.addEventListener('workverse:refresh-notifications', handleRefreshEvent);
     const interval = setInterval(() => loadNotifications(), 12000);
     return () => {
-      active = false;
       window.removeEventListener('workverse:refresh-notifications', handleRefreshEvent);
       clearInterval(interval);
     };
-  }, [applyNotifications, loadNotifications, isLoggedIn, currentPage, userRole]);
+  }, [loadNotifications, isLoggedIn, currentPage, userRole, authToken]);
+
+  const handleToggleNotifications = () => {
+    const next = !notificationsOpen;
+    setNotificationsOpen(next);
+    setUserDropdownOpen(false);
+    setResourcesDropdownOpen(false);
+    if (next) {
+      const showSpinner = notifications.length === 0;
+      if (showSpinner) setIsLoadingNotifs(true);
+      loadNotifications().finally(() => {
+        if (showSpinner) setIsLoadingNotifs(false);
+      });
+    }
+  };
+
+  const handleNotificationClick = async (notif) => {
+    const targetPage = notif.target_page || notif.targetPage || 'projects';
+    const targetTab = notif.target_tab || notif.targetTab || '';
+    const isAlreadyRead = Boolean(notif.isRead || notif.is_read);
+
+    setNotificationsOpen(false);
+    setMobileMenuOpen(false);
+
+    if (!isAlreadyRead) {
+      const actionToken = authToken;
+      const actionRole = userRole;
+      const actionContext = actionToken ? `${actionToken}:${actionRole}` : null;
+      if (
+        !actionContext ||
+        !isCurrentNotificationContext(actionToken, actionRole) ||
+        notificationActionInFlightRef.current?.context === actionContext
+      ) return;
+      const previousNotifications = notifications;
+      const previousUnreadCount = unreadCount;
+      const actionId = ++notificationActionIdRef.current;
+      const actionLock = { context: actionContext, actionId };
+      let refreshAfterAction = false;
+      notificationActionInFlightRef.current = actionLock;
+      notificationActionVersionRef.current += 1;
+      setNotificationActionState({ context: actionContext, actionId, running: true });
+      setNotificationActionErrorState({ context: actionContext, actionId, message: '' });
+      updateNotificationSnapshot(actionContext, (previous) => ({
+        ...previous,
+        notifications: previous.notifications.map((item) =>
+          item.id === notif.id ? { ...item, isRead: true, is_read: 1 } : item
+        ),
+        unreadCount: Math.max(0, previous.unreadCount - 1),
+      }));
+      try {
+        const res = await markNotificationRead(notif.id, userRole);
+        if (
+          actionId === notificationActionIdRef.current &&
+          isCurrentNotificationContext(actionToken, actionRole) &&
+          typeof res?.unreadCount === 'number'
+        ) {
+          updateNotificationSnapshot(actionContext, (previous) => ({
+            ...previous,
+            unreadCount: res.unreadCount,
+          }));
+        }
+      } catch (err) {
+        if (
+          actionId === notificationActionIdRef.current &&
+          isCurrentNotificationContext(actionToken, actionRole)
+        ) {
+          setNotificationSnapshot({
+            context: actionContext,
+            notifications: previousNotifications,
+            unreadCount: previousUnreadCount,
+          });
+          setNotificationActionErrorState({
+            context: actionContext,
+            actionId,
+            message: err.message || 'Could not mark this notification as read.',
+          });
+          refreshAfterAction = true;
+        }
+      } finally {
+        if (isMountedRef.current) {
+          setNotificationActionState((previous) =>
+            previous.context === actionContext && previous.actionId === actionId
+              ? { ...previous, running: false }
+              : previous
+          );
+        }
+        if (notificationActionInFlightRef.current === actionLock) {
+          notificationActionInFlightRef.current = null;
+          notificationActionVersionRef.current += 1;
+          if (refreshAfterAction && isCurrentNotificationContext(actionToken, actionRole)) {
+            loadNotifications(true);
+          }
+        }
+      }
+    }
+
+    if (
+      isAlreadyRead ||
+      isCurrentNotificationContext(authToken, userRole)
+    ) {
+      setCurrentPage(targetPage, targetTab ? { tab: targetTab } : {});
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    const actionToken = authToken;
+    const actionRole = userRole;
+    const actionContext = actionToken ? `${actionToken}:${actionRole}` : null;
+    if (
+      unreadCount === 0 ||
+      !actionContext ||
+      !isCurrentNotificationContext(actionToken, actionRole) ||
+      notificationActionInFlightRef.current?.context === actionContext
+    ) return;
+    const previousNotifications = notifications;
+    const previousUnreadCount = unreadCount;
+    const actionId = ++notificationActionIdRef.current;
+    const actionLock = { context: actionContext, actionId };
+    let refreshAfterAction = false;
+    notificationActionInFlightRef.current = actionLock;
+    notificationActionVersionRef.current += 1;
+    setNotificationActionState({ context: actionContext, actionId, running: true });
+    setNotificationActionErrorState({ context: actionContext, actionId, message: '' });
+    updateNotificationSnapshot(actionContext, (previous) => ({
+      ...previous,
+      notifications: previous.notifications.map((item) => ({ ...item, isRead: true, is_read: 1 })),
+      unreadCount: 0,
+    }));
+    try {
+      await markAllNotificationsRead(userRole);
+    } catch (err) {
+      if (
+        actionId === notificationActionIdRef.current &&
+        isCurrentNotificationContext(actionToken, actionRole)
+      ) {
+        setNotificationSnapshot({
+          context: actionContext,
+          notifications: previousNotifications,
+          unreadCount: previousUnreadCount,
+        });
+        setNotificationActionErrorState({
+          context: actionContext,
+          actionId,
+          message: err.message || 'Could not mark all notifications as read.',
+        });
+        refreshAfterAction = true;
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setNotificationActionState((previous) =>
+          previous.context === actionContext && previous.actionId === actionId
+            ? { ...previous, running: false }
+            : previous
+        );
+      }
+      if (notificationActionInFlightRef.current === actionLock) {
+        notificationActionInFlightRef.current = null;
+        notificationActionVersionRef.current += 1;
+        if (refreshAfterAction && isCurrentNotificationContext(actionToken, actionRole)) {
+          loadNotifications(true);
+        }
+      }
+    }
+  };
+
+  const handleDismissNotification = async (e, notif) => {
+    e.stopPropagation();
+    const actionToken = authToken;
+    const actionRole = userRole;
+    const actionContext = actionToken ? `${actionToken}:${actionRole}` : null;
+    if (
+      !actionContext ||
+      !isCurrentNotificationContext(actionToken, actionRole) ||
+      notificationActionInFlightRef.current?.context === actionContext
+    ) return;
+    const previousNotifications = notifications;
+    const previousUnreadCount = unreadCount;
+    const wasUnread = !notif.isRead && !notif.is_read;
+    const actionId = ++notificationActionIdRef.current;
+    const actionLock = { context: actionContext, actionId };
+    let refreshAfterAction = false;
+    notificationActionInFlightRef.current = actionLock;
+    notificationActionVersionRef.current += 1;
+    setNotificationActionState({ context: actionContext, actionId, running: true });
+    setNotificationActionErrorState({ context: actionContext, actionId, message: '' });
+    updateNotificationSnapshot(actionContext, (previous) => ({
+      ...previous,
+      notifications: previous.notifications.filter((item) => item.id !== notif.id),
+      unreadCount: wasUnread ? Math.max(0, previous.unreadCount - 1) : previous.unreadCount,
+    }));
+    try {
+      await deleteNotification(notif.id);
+    } catch (err) {
+      if (
+        actionId === notificationActionIdRef.current &&
+        isCurrentNotificationContext(actionToken, actionRole)
+      ) {
+        setNotificationSnapshot({
+          context: actionContext,
+          notifications: previousNotifications,
+          unreadCount: previousUnreadCount,
+        });
+        setNotificationActionErrorState({
+          context: actionContext,
+          actionId,
+          message: err.message || 'Could not dismiss this notification.',
+        });
+        refreshAfterAction = true;
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setNotificationActionState((previous) =>
+          previous.context === actionContext && previous.actionId === actionId
+            ? { ...previous, running: false }
+            : previous
+        );
+      }
+      if (notificationActionInFlightRef.current === actionLock) {
+        notificationActionInFlightRef.current = null;
+        notificationActionVersionRef.current += 1;
+        if (refreshAfterAction && isCurrentNotificationContext(actionToken, actionRole)) {
+          loadNotifications(true);
+        }
+      }
+    }
+  };
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
@@ -149,71 +478,6 @@ export default function Navbar({
     setNotificationsOpen(false);
     setUserDropdownOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleToggleNotifications = () => {
-    const next = !notificationsOpen;
-    setNotificationsOpen(next);
-    setUserDropdownOpen(false);
-    setResourcesDropdownOpen(false);
-    if (next) {
-      const showSpinner = notifications.length === 0;
-      if (showSpinner) setIsLoadingNotifs(true);
-      loadNotifications().finally(() => {
-        if (showSpinner) setIsLoadingNotifs(false);
-      });
-    }
-  };
-
-  const handleNotificationClick = async (notif) => {
-    const targetPage = notif.target_page || notif.targetPage || 'projects';
-    const targetTab = notif.target_tab || notif.targetTab || '';
-    const isAlreadyRead = Boolean(notif.isRead || notif.is_read);
-
-    setNotificationsOpen(false);
-    setMobileMenuOpen(false);
-
-    if (!isAlreadyRead) {
-      setNotifications((prev) =>
-        prev.map((item) => (item.id === notif.id ? { ...item, isRead: true, is_read: 1 } : item))
-      );
-      setUnreadCount((c) => Math.max(0, c - 1));
-      try {
-        const res = await markNotificationRead(notif.id, userRole);
-        if (typeof res?.unreadCount === 'number') {
-          setUnreadCount(res.unreadCount);
-        }
-      } catch {
-        loadNotifications();
-      }
-    }
-
-    setCurrentPage(targetPage, targetTab ? { tab: targetTab } : {});
-  };
-
-  const handleMarkAllRead = async () => {
-    if (unreadCount === 0) return;
-    setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true, is_read: 1 })));
-    setUnreadCount(0);
-    try {
-      await markAllNotificationsRead(userRole);
-    } catch {
-      loadNotifications();
-    }
-  };
-
-  const handleDismissNotification = async (e, notif) => {
-    e.stopPropagation();
-    const wasUnread = !notif.isRead && !notif.is_read;
-    setNotifications((prev) => prev.filter((item) => item.id !== notif.id));
-    if (wasUnread) {
-      setUnreadCount((c) => Math.max(0, c - 1));
-    }
-    try {
-      await deleteNotification(notif.id);
-    } catch {
-      loadNotifications();
-    }
   };
 
   const visibleNotifications =
@@ -363,13 +627,18 @@ export default function Navbar({
                       </div>
                       <button
                         onClick={handleMarkAllRead}
-                        disabled={unreadCount === 0}
+                        disabled={unreadCount === 0 || isNotificationAction}
                         className="flex items-center gap-1 text-xs font-semibold text-[#F36B21] hover:text-[#E0560E] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>Mark all read</span>
                       </button>
                     </div>
+                    {notificationActionError && (
+                      <p role="alert" className="px-4 py-2 text-xs text-red-700 bg-red-50 border-b border-red-100">
+                        {notificationActionError}
+                      </p>
+                    )}
 
                     {/* All / Unread Filter Pills */}
                     <div className="px-4 py-2 border-b border-[#F2ECE7] bg-[#FAF7F5] flex items-center gap-2">
@@ -424,6 +693,7 @@ export default function Navbar({
                               key={notif.id}
                               role="button"
                               tabIndex={0}
+                              aria-disabled={isNotificationAction}
                               onClick={() => handleNotificationClick(notif)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ' ') {
@@ -462,6 +732,7 @@ export default function Navbar({
                                     <button
                                       type="button"
                                       onClick={(e) => handleDismissNotification(e, notif)}
+                                      disabled={isNotificationAction}
                                       aria-label="Dismiss notification"
                                       title="Dismiss notification"
                                       className="p-1 rounded-lg text-[#999999] hover:text-red-600 hover:bg-red-50 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"

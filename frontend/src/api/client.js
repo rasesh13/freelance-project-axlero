@@ -54,16 +54,36 @@ const CACHE_TTL_MS = 60 * 1000;
 
 function getCached(key) {
   const item = apiCache.get(key);
-  if (!item) return null;
+  if (!item) return { hit: false };
   if (Date.now() - item.timestamp > CACHE_TTL_MS) {
     apiCache.delete(key);
-    return null;
+    return { hit: false };
   }
-  return item.data;
+  return { hit: true, data: item.data };
 }
 
 function setCached(key, data) {
   apiCache.set(key, { data, timestamp: Date.now() });
+}
+
+function getApiErrorMessage(data, status) {
+  if (data && typeof data === 'object') {
+    const errorField = [data.error, data.message, data.detail]
+      .find((value) => typeof value === 'string' && value.trim());
+    if (errorField) return errorField.trim();
+  }
+  if (typeof data === 'string' && data.trim()) return data.trim();
+  return `HTTP error ${status}`;
+}
+
+async function readApiErrorMessage(response) {
+  const text = await response.text();
+  if (!text.trim()) return `HTTP error ${response.status}`;
+  try {
+    return getApiErrorMessage(JSON.parse(text), response.status);
+  } catch {
+    return text.trim();
+  }
 }
 
 export function clearApiCache() {
@@ -73,12 +93,13 @@ export function clearApiCache() {
 async function request(endpoint, options = {}, retries = 2) {
   const { cache: useCache = false, ...fetchOptions } = options;
   const isGet = !options.method || options.method.toUpperCase() === 'GET';
-  if (useCache && isGet) {
+  const token = getAuthToken();
+  const canCache = useCache && isGet && !token;
+  if (canCache) {
     const cached = getCached(endpoint);
-    if (cached !== null) return cached;
+    if (cached.hit) return cached.data;
   }
 
-  const token = getAuthToken();
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {}),
@@ -95,8 +116,17 @@ async function request(endpoint, options = {}, retries = 2) {
     });
 
     const contentType = res.headers.get('content-type');
-    const isJson = contentType && contentType.includes('application/json');
-    const data = isJson ? await res.json() : await res.text();
+    const isJson = contentType && (contentType.includes('/json') || contentType.includes('+json'));
+    const responseText = await res.text();
+    let data = responseText.trim() ? responseText : null;
+    let invalidJson = false;
+    if (isJson && data !== null) {
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        invalidJson = true;
+      }
+    }
 
     if (!res.ok) {
       if (retries > 0 && [502, 503, 504].includes(res.status) && isGet) {
@@ -104,7 +134,7 @@ async function request(endpoint, options = {}, retries = 2) {
         return request(endpoint, options, retries - 1);
       }
 
-      const errMsg = (data && data.error) || (data && data.message) || `HTTP error ${res.status}`;
+      const errMsg = getApiErrorMessage(data, res.status);
 
       // A rejected token (expired/invalid session): clear local auth state and
       // tell the app so it can sign the user out.
@@ -132,7 +162,11 @@ async function request(endpoint, options = {}, retries = 2) {
       throw new Error(errMsg);
     }
 
-    if (useCache && isGet) {
+    if (invalidJson) {
+      throw new Error('The server returned an invalid JSON response.');
+    }
+
+    if (canCache) {
       setCached(endpoint, data);
     }
 
@@ -180,8 +214,8 @@ export async function authLogin({ email, password, role }) {
     method: 'POST',
     body: JSON.stringify({ email, password, role }),
   });
-  if (data.token) setAuthToken(data.token);
-  if (data.user) setStoredUser(data.user);
+  if (data?.token) setAuthToken(data.token);
+  if (data?.user) setStoredUser(data.user);
   return data;
 }
 
@@ -190,8 +224,8 @@ export async function authRegister({ name, email, password, role }) {
     method: 'POST',
     body: JSON.stringify({ name, email, password, role }),
   });
-  if (data.token) setAuthToken(data.token);
-  if (data.user) setStoredUser(data.user);
+  if (data?.token) setAuthToken(data.token);
+  if (data?.user) setStoredUser(data.user);
   return data;
 }
 
@@ -478,8 +512,7 @@ export async function downloadFile(id, fileName) {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || 'Failed to download file');
+    throw new Error(await readApiErrorMessage(res));
   }
   const blob = await res.blob();
   const url = window.URL.createObjectURL(blob);
@@ -630,7 +663,7 @@ export async function exportFinancialsCsv() {
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const res = await fetch(`${API_BASE}/finances/export?format=csv`, { headers });
-  if (!res.ok) throw new Error('Failed to download financial report');
+  if (!res.ok) throw new Error(await readApiErrorMessage(res));
   const blob = await res.blob();
   const url = window.URL.createObjectURL(blob);
   const a = document.createElement('a');

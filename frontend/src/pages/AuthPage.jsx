@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ArrowRight, Eye, EyeOff, Sparkles, Shield, ArrowLeft, Lock } from 'lucide-react';
 import { authLogin, authRegister, forgotPasswordRequest } from '../api/client';
+import { isValidEmail } from '../utils/validation';
 
 export default function AuthPage({
   setCurrentPage,
@@ -24,13 +25,32 @@ export default function AuthPage({
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSent, setForgotSent] = useState('');
+  const [forgotError, setForgotError] = useState('');
+  const [isForgotLoading, setIsForgotLoading] = useState(false);
+  const isMountedRef = useRef(false);
+  const authInFlightRef = useRef(false);
+  const forgotInFlightRef = useRef(false);
+  const forgotModalSessionRef = useRef(0);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (authInFlightRef.current) return;
     setErrorMessage('');
 
-    if (!email.includes('@')) {
+    const submittedEmail = email.trim();
+    const submittedName = name.trim();
+    if (!isValidEmail(submittedEmail)) {
       setErrorMessage('Please enter a valid email address.');
+      return;
+    }
+
+    if (authMode === 'signup' && !submittedName) {
+      setErrorMessage('Please enter your name.');
       return;
     }
 
@@ -39,17 +59,20 @@ export default function AuthPage({
       return;
     }
 
+    setEmail(submittedEmail);
+    if (authMode === 'signup') setName(submittedName);
+    authInFlightRef.current = true;
     setIsLoading(true);
 
     try {
       let res;
       if (authMode === 'login') {
-        res = await authLogin({ email, password, role });
+        res = await authLogin({ email: submittedEmail, password, role });
       } else {
-        res = await authRegister({ name, email, password, role });
+        res = await authRegister({ name: submittedName, email: submittedEmail, password, role });
       }
 
-      if (res && res.user) {
+      if (isMountedRef.current && res && res.user) {
         if (onAuthSuccess) {
           onAuthSuccess(res.user, role);
         } else {
@@ -61,10 +84,59 @@ export default function AuthPage({
         }
       }
     } catch (err) {
-      console.error('Auth error:', err);
-      setErrorMessage(err.message || 'Authentication failed. Please verify credentials.');
+      if (isMountedRef.current) {
+        console.error('Auth error:', err);
+        setErrorMessage(err.message || 'Authentication failed. Please verify credentials.');
+      }
     } finally {
-      setIsLoading(false);
+      authInFlightRef.current = false;
+      if (isMountedRef.current) setIsLoading(false);
+    }
+  };
+
+  const openForgotModal = () => {
+    forgotModalSessionRef.current += 1;
+    setForgotEmail(email.trim());
+    setForgotSent('');
+    setForgotError('');
+    setIsForgotLoading(forgotInFlightRef.current);
+    setShowForgotModal(true);
+  };
+
+  const closeForgotModal = () => {
+    forgotModalSessionRef.current += 1;
+    setShowForgotModal(false);
+    setForgotEmail('');
+    setForgotSent('');
+    setForgotError('');
+    setIsForgotLoading(forgotInFlightRef.current);
+  };
+
+  const handleForgotPassword = async () => {
+    if (forgotInFlightRef.current) return;
+    const submittedEmail = forgotEmail.trim();
+    if (!isValidEmail(submittedEmail)) {
+      setForgotError('Please enter a valid email address.');
+      return;
+    }
+
+    const session = forgotModalSessionRef.current;
+    forgotInFlightRef.current = true;
+    setForgotEmail(submittedEmail);
+    setForgotError('');
+    setIsForgotLoading(true);
+    try {
+      const result = await forgotPasswordRequest(submittedEmail);
+      if (isMountedRef.current && session === forgotModalSessionRef.current) {
+        setForgotSent(result?.message || 'Reset delivery is not configured.');
+      }
+    } catch (err) {
+      if (isMountedRef.current && session === forgotModalSessionRef.current) {
+        setForgotError(err.message || 'Could not request a password reset. Please try again.');
+      }
+    } finally {
+      forgotInFlightRef.current = false;
+      if (isMountedRef.current) setIsForgotLoading(false);
     }
   };
 
@@ -382,7 +454,7 @@ export default function AuthPage({
 
                     <button
                       type="button"
-                      onClick={() => setShowForgotModal(true)}
+                      onClick={openForgotModal}
                       className="font-semibold text-[#F36B21] hover:underline"
                     >
                       Forgot Password?
@@ -440,35 +512,35 @@ export default function AuthPage({
               </div>
             ) : (
               <div className="space-y-3">
+                {forgotError && (
+                  <div role="alert" className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-600 font-medium">
+                    {forgotError}
+                  </div>
+                )}
                 <input
                   type="email"
                   value={forgotEmail}
-                  onChange={(e) => setForgotEmail(e.target.value)}
+                  onChange={(e) => {
+                    setForgotEmail(e.target.value);
+                    setForgotError('');
+                  }}
                   placeholder="Enter your email"
                   className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs focus:outline-none focus:border-[#F36B21]"
                 />
                 <button
                   type="button"
-                  onClick={async () => {
-                    try {
-                      const result = await forgotPasswordRequest(forgotEmail);
-                      setForgotSent(result.message || 'Reset delivery is not configured.');
-                    } catch (err) {
-                      setErrorMessage(err.message);
-                    }
-                  }}
-                  className="w-full py-2.5 rounded-full bg-[#F36B21] text-white text-xs font-semibold"
+                  onClick={handleForgotPassword}
+                  disabled={isForgotLoading}
+                  className="w-full py-2.5 rounded-full bg-[#F36B21] disabled:opacity-60 text-white text-xs font-semibold"
                 >
-                  Send Reset Link
+                  {isForgotLoading ? 'Sending...' : 'Send Reset Link'}
                 </button>
               </div>
             )}
 
             <button
-              onClick={() => {
-                setShowForgotModal(false);
-                setForgotSent('');
-              }}
+              onClick={closeForgotModal}
+              disabled={isForgotLoading}
               className="text-xs text-[#777777] hover:underline"
             >
               Cancel
