@@ -193,7 +193,7 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
         SELECT id, project_id, project, title, due_at, column AS status
         FROM kanban_tasks
         WHERE (project_id IN (${allowedPlaceholders}) OR (project_id IS NULL AND user_id = ?))
-          AND due_at IS NOT NULL AND due_at != ''
+          AND due_at IS NOT NULL AND due_at != '' AND column != 'done'
       `).all(...projectIds, req.user.id);
       const reminders = db.prepare(`
         SELECT id, project_id, task_id, title, due_at, status
