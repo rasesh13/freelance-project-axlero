@@ -5,6 +5,7 @@ import SearchModal from './components/SearchModal';
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
 import PageLoader from './components/PageLoader';
 import useDocumentTitle from './hooks/useDocumentTitle';
+import { normalizeTalent } from './utils/marketplaceRecords';
 import {
   getStoredUser,
   authGetMe,
@@ -47,7 +48,17 @@ const PAGE_TITLES = {
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState('home');
-  const [selectedFreelancer, setSelectedFreelancer] = useState(null);
+  const [selectedFreelancer, setSelectedFreelancer] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('wv_selected_freelancer');
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      const normalized = normalizeTalent(parsed);
+      return typeof normalized?.id === 'string' && normalized.id.trim() ? normalized : null;
+    } catch {
+      return null;
+    }
+  });
   const [, setSelectedProject] = useState(null);
   const [projectsInitialTab, setProjectsInitialTab] = useState('projects');
   const [projectsTabNonce, setProjectsTabNonce] = useState(0);
@@ -100,6 +111,8 @@ export default function App() {
     try {
       if (selectedFreelancer) {
         sessionStorage.setItem('wv_selected_freelancer', JSON.stringify(selectedFreelancer));
+      } else {
+        sessionStorage.removeItem('wv_selected_freelancer');
       }
     } catch {
       // ignore storage errors
@@ -126,17 +139,19 @@ export default function App() {
 
   // Verify session and hydrate initial defaults from live backend on mount
   useEffect(() => {
+    let active = true;
     const token = getAuthToken();
     if (token) {
       authGetMe()
         .then((user) => {
-          if (user) {
+          if (active && user) {
             setCurrentUser(user);
             setIsLoggedIn(true);
             if (user.role) setUserRole(user.role);
           }
         })
         .catch(() => {
+          if (!active) return;
           console.warn('Session expired, logging out');
           authLogout();
           setCurrentUser(null);
@@ -152,7 +167,13 @@ export default function App() {
 
     fetchTalents()
       .then((list) => {
-        if (Array.isArray(list) && list.length) setSelectedFreelancer((prev) => prev || list[0]);
+        if (!active || !Array.isArray(list)) return;
+        const talents = list
+          .map(normalizeTalent)
+          .filter((talent) => talent && typeof talent.id === 'string' && talent.id.trim());
+        setSelectedFreelancer((previous) =>
+          talents.find((talent) => talent.id === previous?.id) || talents[0] || null
+        );
       })
       .catch(() => {});
 
@@ -163,6 +184,7 @@ export default function App() {
         //}
       //})
       //.catch(() => {});
+    return () => { active = false; };
   }, []);
 
   const handleSetIsLoggedIn = (val) => {

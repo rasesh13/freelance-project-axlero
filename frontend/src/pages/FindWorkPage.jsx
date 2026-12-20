@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Briefcase,
   Users,
@@ -34,9 +34,11 @@ import {
   toggleBookmark as toggleBookmarkApi,
   getAuthToken,
 } from '../api/client';
+import { normalizeProject } from '../utils/marketplaceRecords';
+import { isValidProposalBid } from '../utils/validation';
 
 function formatPostedDate(value) {
-  if (!value) return 'recently';
+  if (typeof value !== 'string' || !value) return 'recently';
   const timestamp = value.includes('T') ? value : `${value.replace(' ', 'T')}Z`;
   const date = new Date(timestamp);
   return Number.isNaN(date.getTime()) ? 'recently' : date.toLocaleDateString();
@@ -62,11 +64,17 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
   const [projectsError, setProjectsError] = useState('');
 
   useEffect(() => {
+    let active = true;
     fetchProjects()
       .then((data) => {
-        if (Array.isArray(data)) setProjectList(data);
+        if (active && Array.isArray(data)) {
+          setProjectList(data.map(normalizeProject).filter(Boolean));
+        }
       })
-      .catch((err) => setProjectsError(err.message || 'Could not load opportunities.'));
+      .catch((err) => {
+        if (active) setProjectsError(err.message || 'Could not load opportunities.');
+      });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -97,6 +105,18 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
   const [appliedSuccess, setAppliedSuccess] = useState(false);
   const [applyError, setApplyError] = useState('');
   const [isSubmittingProposal, setIsSubmittingProposal] = useState(false);
+  const isMountedRef = useRef(false);
+  const proposalInFlightRef = useRef(false);
+  const applyModalSessionRef = useRef(0);
+  const applySuccessTimeoutRef = useRef(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      clearTimeout(applySuccessTimeoutRef.current);
+    };
+  }, []);
 
   // Accordion state
   const [openSections, setOpenSections] = useState({
@@ -132,10 +152,12 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
       });
       return;
     }
+    applyModalSessionRef.current += 1;
+    clearTimeout(applySuccessTimeoutRef.current);
     setApplyModalProject(project);
-    setBidAmount(project.budgetMin ? String(project.budgetMin) : '1200');
+    setBidAmount(Number.isFinite(project.budgetMin) && project.budgetMin ? String(project.budgetMin) : '1200');
     setCoverLetter(
-      `Hi! I have extensive experience building scalable solutions with ${(project.skills || []).slice(0, 3).join(', ')}. I would love to deliver ${project.title} with clean code, robust testing, and smooth milestone communication.`
+      `Hi! I have extensive experience building scalable solutions with ${project.skills.slice(0, 3).join(', ')}. I would love to deliver ${project.title} with clean code, robust testing, and smooth milestone communication.`
     );
     setAppliedSuccess(false);
     setApplyError('');
@@ -143,36 +165,64 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
 
   const handleSubmitProposal = async (e) => {
     e.preventDefault();
-    if (applyModalProject) {
-      setApplyError('');
-      setIsSubmittingProposal(true);
-      try {
-        await submitProposal({
-          project_id: applyModalProject.id,
-          project_title: applyModalProject.title,
-          bid_amount: `$${bidAmount}`,
-          duration: applyModalProject.duration || '2 - 3 Weeks',
-          pitch: coverLetter,
-          cover_letter: coverLetter,
-        });
+    if (!applyModalProject || proposalInFlightRef.current) return;
+
+    const trimmedBid = bidAmount.trim();
+    if (!isValidProposalBid(trimmedBid)) {
+      setApplyError('Enter a positive bid with no more than two decimal places.');
+      return;
+    }
+    const trimmedCoverLetter = coverLetter.trim();
+    if (!trimmedCoverLetter) {
+      setApplyError('Enter a cover letter before submitting.');
+      return;
+    }
+
+    const session = applyModalSessionRef.current;
+    proposalInFlightRef.current = true;
+    setApplyError('');
+    setIsSubmittingProposal(true);
+    try {
+      await submitProposal({
+        project_id: applyModalProject.id,
+        project_title: applyModalProject.title,
+        bid_amount: `$${trimmedBid}`,
+        duration: applyModalProject.duration || '2 - 3 Weeks',
+        pitch: trimmedCoverLetter,
+        cover_letter: trimmedCoverLetter,
+      });
+      if (isMountedRef.current) {
         setAppliedProjectState((prev) => ({
           token: authToken,
           ids: prev.token === authToken && prev.ids.includes(applyModalProject.id)
             ? prev.ids
             : [...(prev.token === authToken ? prev.ids : []), applyModalProject.id],
         }));
+      }
+      if (isMountedRef.current && session === applyModalSessionRef.current) {
         setAppliedSuccess(true);
-        setTimeout(() => {
+        applySuccessTimeoutRef.current = setTimeout(() => {
+          if (!isMountedRef.current || session !== applyModalSessionRef.current) return;
           setApplyModalProject(null);
           setAppliedSuccess(false);
         }, 1800);
-      } catch (err) {
-        console.error('Failed to submit proposal to backend:', err);
-        setApplyError(err.message || 'Your proposal could not be submitted.');
-      } finally {
-        setIsSubmittingProposal(false);
       }
+    } catch (err) {
+      if (isMountedRef.current && session === applyModalSessionRef.current) {
+        setApplyError(err.message || 'Your proposal could not be submitted.');
+      }
+    } finally {
+      proposalInFlightRef.current = false;
+      if (isMountedRef.current) setIsSubmittingProposal(false);
     }
+  };
+
+  const closeApplyModal = () => {
+    applyModalSessionRef.current += 1;
+    clearTimeout(applySuccessTimeoutRef.current);
+    setApplyModalProject(null);
+    setAppliedSuccess(false);
+    setApplyError('');
   };
 
   const clearAllFilters = () => {
@@ -197,7 +247,7 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
       searchQuery === '' ||
       p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (p.description || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (p.skills || []).some((s) => s.toLowerCase().includes(searchQuery.toLowerCase()));
+      p.skills.some((s) => s.toLowerCase().includes(searchQuery.toLowerCase()));
 
     // Category
     const matchesCategory =
@@ -211,11 +261,13 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
     // Budget Range
     let matchesBudgetRange = true;
     if (selectedBudgetRange === '< 1k') {
-      matchesBudgetRange = p.budgetMin < 1000;
+      matchesBudgetRange = Number.isFinite(p.budgetMin) && p.budgetMin < 1000;
     } else if (selectedBudgetRange === '1k - 3k') {
-      matchesBudgetRange = p.budgetMin >= 1000 && p.budgetMin <= 3000;
+      matchesBudgetRange = Number.isFinite(p.budgetMin) && p.budgetMin >= 1000 && p.budgetMin <= 3000;
     } else if (selectedBudgetRange === '> 3k') {
-      matchesBudgetRange = p.budgetMax > 3000 || p.budgetMin >= 3000;
+      matchesBudgetRange =
+        (Number.isFinite(p.budgetMax) && p.budgetMax > 3000) ||
+        (Number.isFinite(p.budgetMin) && p.budgetMin >= 3000);
     }
 
     // Featured only
@@ -230,8 +282,10 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
       matchesFeatured
     );
   }).sort((a, b) => {
-    if (sortBy === 'Highest Budget') return b.budgetMax - a.budgetMax;
-    if (sortBy === 'Shortest Duration') return (a.duration || '').localeCompare(b.duration || '');
+    if (sortBy === 'Highest Budget') {
+      return Number.isFinite(a.budgetMax) && Number.isFinite(b.budgetMax) ? b.budgetMax - a.budgetMax : 0;
+    }
+    if (sortBy === 'Shortest Duration') return a.duration.localeCompare(b.duration);
     return 0; // default 'Newest'
   });
 
@@ -890,7 +944,7 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                         <div>
                           <div className="text-base font-extrabold text-[#171717]">{p.budget}</div>
                           <div className="text-[11px] text-[#888888]">
-                            {p.budgetType} • {p.duration}
+                            {p.budgetType || 'Not specified'} • {p.duration || 'Flexible'}
                           </div>
                         </div>
                         <button
@@ -977,7 +1031,7 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                       {/* Duration Badge */}
                       <div className="flex items-center gap-1.5 text-xs text-[#777777] bg-[#FFF9F5] px-3 py-1.5 rounded-full border border-[#EAE2DC]">
                         <Calendar className="w-3.5 h-3.5 text-[#F36B21]" />
-                        <span>{p.duration}</span>
+                        <span>{p.duration || 'Flexible'}</span>
                       </div>
 
                       {/* Bookmark Toggle */}
@@ -1160,7 +1214,7 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                 </div>
                 <div>
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#888888]">Duration</span>
-                  <p className="text-sm font-semibold text-[#171717] mt-0.5">{selectedDetailProject.duration}</p>
+                  <p className="text-sm font-semibold text-[#171717] mt-0.5">{selectedDetailProject.duration || 'Flexible'}</p>
                 </div>
                 <div>
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#888888]">Experience</span>
@@ -1278,7 +1332,7 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                 </p>
               </div>
               <button
-                onClick={() => setApplyModalProject(null)}
+                onClick={closeApplyModal}
                 className="p-1 rounded-full text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC]"
               >
                 <X className="w-5 h-5" />
@@ -1309,8 +1363,11 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                     <input
                       type="number"
                       value={bidAmount}
-                      onChange={(e) => setBidAmount(e.target.value)}
-                      required
+                      step="any"
+                      onChange={(e) => {
+                        setBidAmount(e.target.value);
+                        setApplyError('');
+                      }}
                       className="w-full pl-8 pr-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-sm font-semibold focus:outline-none focus:border-[#F36B21]"
                     />
                   </div>
@@ -1323,8 +1380,10 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                   <textarea
                     rows={4}
                     value={coverLetter}
-                    onChange={(e) => setCoverLetter(e.target.value)}
-                    required
+                    onChange={(e) => {
+                      setCoverLetter(e.target.value);
+                      setApplyError('');
+                    }}
                     className="w-full px-4 py-2.5 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-sm focus:outline-none focus:border-[#F36B21] leading-relaxed"
                   />
                 </div>
@@ -1332,7 +1391,7 @@ export default function FindWorkPage({ setCurrentPage, isLoggedIn = false }) {
                 <div className="flex items-center justify-end gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => setApplyModalProject(null)}
+                    onClick={closeApplyModal}
                     className="px-5 py-2.5 rounded-full text-xs font-semibold text-[#777777] hover:text-[#171717]"
                   >
                     Cancel
