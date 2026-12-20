@@ -68,6 +68,8 @@ By combining marketplace functionality with project management and collaboration
 - Profile and avatar management.
 - Workspace settings.
 
+Profile updates accept an hourly rate from 0 to 10,000 and avatar URLs up to 2,048 characters. Uploaded profile photos are stored separately from generated avatars; the default illustrated avatar remains available when no photo is selected.
+
 ### 👥 Talent Discovery
 - Browse freelancer profiles.
 - Search and filter talent by category.
