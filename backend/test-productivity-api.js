@@ -98,6 +98,12 @@ async function run() {
   const endDayCalendar = await request(`/api/productivity/calendar?projectId=${projectId}&to=2027-01-10`, clientToken);
   assert(endDayCalendar.data.events.some((event) => event.id === `task-${taskId}`),
     'Date-only end filter should include tasks later on that day');
+  assert.equal((await request(`/api/kanban/${taskId}/column`, clientToken, {
+    method: 'PATCH', body: JSON.stringify({ column: 'done' }),
+  })).status, 200);
+  const doneTaskCalendar = await request(`/api/productivity/calendar?projectId=${projectId}`, clientToken);
+  assert(!doneTaskCalendar.data.events.some((event) => event.id === `task-${taskId}`),
+    'Completed tasks should leave the upcoming calendar');
 
   const reminder = await request('/api/productivity/reminders', clientToken, {
     method: 'POST',
