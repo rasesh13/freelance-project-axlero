@@ -1,6 +1,6 @@
-
 name: Workverse CI Platform Verification
 
+# Workflow triggers
 on:
   push:
     branches:
@@ -13,19 +13,26 @@ on:
       - main
       - rasesh
 
+# CI verification job
 jobs:
   verify:
-    name: Build & Verify (Node 22.x)
+    name: Build & Verify (Node.js 22.x)
     runs-on: ubuntu-latest
 
+    # Environment configuration
     env:
       WORKVERSE_SEED_DEMO_DATA: 'true'
 
     steps:
+
+      # ----------------------------------------
+      # 1. Repository Setup
+      # ----------------------------------------
+
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -34,12 +41,15 @@ jobs:
             backend/package-lock.json
             frontend/package-lock.json
 
-      # Backend
+      # ----------------------------------------
+      # 2. Backend Verification
+      # ----------------------------------------
+
       - name: Install Backend Dependencies
         working-directory: backend
         run: npm ci
 
-      - name: Check Backend JavaScript Syntax
+      - name: Validate Backend JavaScript Syntax
         working-directory: backend
         run: |
           node --check server.js
@@ -62,21 +72,29 @@ jobs:
         working-directory: backend
         run: npm test
 
-      # Frontend
+      # ----------------------------------------
+      # 3. Frontend Verification
+      # ----------------------------------------
+
       - name: Install Frontend Dependencies
         working-directory: frontend
         run: npm ci
 
-      - name: Lint Frontend
+      - name: Run Frontend Lint Checks
         working-directory: frontend
         run: npm run lint
 
       - name: Test Frontend API Client
-        run: node frontend/test-api-client.mjs
+        working-directory: frontend
+        run: node test-api-client.mjs
 
       - name: Build Frontend
         working-directory: frontend
         run: npm run build
+
+      # ----------------------------------------
+      # 4. Workflow Completion
+      # ----------------------------------------
 
       - name: Verification Completed
         run: echo "Workverse CI verification completed successfully."
