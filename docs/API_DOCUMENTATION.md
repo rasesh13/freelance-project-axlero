@@ -8,7 +8,17 @@
 
 *Discover. Collaborate. Deliver.*
 
-A practical reference for integrating with the Workverse REST API.
+A structured developer reference for integrating, testing, and maintaining clients that communicate with the Workverse REST API.
+
+| Document | Workverse REST API |
+|---|---|
+| Audience | Frontend developers, backend developers, and integration engineers |
+| API style | REST over HTTP |
+| Data formats | JSON by default; selected endpoints return files or images |
+| Authentication | JWT Bearer tokens on protected routes |
+| Persistence | SQLite |
+| Runtime | Node.js with Express |
+
 
 ![REST API](https://img.shields.io/badge/REST_API-Developer_Interface-38BDF8?style=for-the-badge)
 ![Backend](https://img.shields.io/badge/Backend-Node.js-818CF8?style=for-the-badge&logo=node.js&logoColor=white)
@@ -23,33 +33,41 @@ A practical reference for integrating with the Workverse REST API.
 > **One platform. Endless possibilities.**
 > Workverse brings clients, freelancers, projects, collaboration, and productivity together through a unified platform.
 
-## Contents
+## Documentation Contents
 
-| Section | Description |
+| Section | Coverage |
 |---|---|
-| [01. Overview](#-01-overview) | Platform purpose and core modules |
-| [02. System Architecture](#-02-system-architecture) | Architecture and request lifecycle |
-| [03. Getting Started](#-03-getting-started) | Installation and local setup |
-| [04. Configuration](#-04-configuration) | Environment variables |
-| [05. API Fundamentals](#-05-api-fundamentals) | Base URL, methods, and payload conventions |
-| [06. Authentication](#-06-authentication) | JWT authentication |
+| [01. Overview](#-01-overview) | Platform purpose and core capabilities |
+| [02. System Architecture](#-02-system-architecture) | Architecture components and request lifecycle |
+| [03. Getting Started](#-03-getting-started) | Prerequisites, installation, and local development |
+| [04. Configuration](#-04-configuration) | Environment variables and runtime configuration |
+| [05. API Fundamentals](#-05-api-fundamentals) | Base URL, HTTP methods, and request/response conventions |
+| [06. Authentication](#-06-authentication) | JWT authentication and access requirements |
 | [08. Error Handling](#-08-error-handling) | HTTP status codes and troubleshooting |
-| [09. Integration Examples](#-09-integration-examples) | Fetch and authenticated request examples |
-| [10. Database Overview](#-10-database-overview) | Persistence layer |
+| [09. Integration Examples](#-09-integration-examples) | Fetch, authenticated requests, and error handling |
+| [10. Database Overview](#-10-database-overview) | Persistence layer and database interactions |
 | [11. Security Guidelines](#-11-security-guidelines) | Authentication, authorization, and data protection |
-| [12. Testing](#-12-testing) | Validation workflow |
+| [12. Testing](#-12-testing) | API validation objectives and workflow |
 | [13. Project Structure](#-13-project-structure) | Repository organization |
-| [14. FAQ](#-14-frequently-asked-questions) | Common integration questions |
-| [15. Endpoint Directory](#-15-complete-api-endpoint-directory) | Consolidated route list |
-| [16–29. API Reference](#-16-system--service-endpoints) | Endpoint details by module |
-| [30. Final Notes](#-30-final-notes) | Integration guidance |
-| [31. Financial Export & Audit](#-31-financial-export--compliance-audit-endpoints) | Export and audit routes |
-| [32. Route Access Notes](#-32-route-access--implementation-notes) | Current access-control observations |
-| [33. Avatar & Profile Photo Endpoints](#-33-avatar--profile-photo-endpoints) | Generated avatars and authenticated photo uploads |
-| [34. Operational Reference](#-34-operational-reference) | Rate limits, data formats, and implementation caveats |
-| [42. Productivity Suite](#-42-productivity-suite) | Authenticated deadlines, timers, reviews, budgets, and proposal drafts |
+| [14. Frequently Asked Questions](#-14-frequently-asked-questions) | Common integration questions |
+| [15. Endpoint Directory](#-15-complete-api-endpoint-directory) | Consolidated endpoint and access matrix |
+| [16–30. Core API Reference](#-16-system--service-endpoints) | System, account, project, delivery, finance, and integration routes |
+| [31. Financial Export & Audit](#-31-financial-export--compliance-audit-endpoints) | Financial exports and audit-log operations |
+| [32. Route Access Notes](#-32-route-access--implementation-notes) | Implementation-specific access observations |
+| [33. Avatar & Profile Photo](#-33-avatar--profile-photo-endpoints) | Generated avatars and profile-photo uploads |
+| [34. Operational Reference](#-34-operational-reference) | Runtime, configuration, rate limits, and response conventions |
+| [35. Route Access & Integration](#-35-expanded-route-access--integration-reference) | Expanded route matrix and recommended request sequence |
+| [36. Module-by-Module API Guide](#-36-expanded-module-by-module-api-guide) | Workflow-oriented endpoint guide |
+| [37. API Discovery & OpenAPI](#-37-api-discovery-openapi--live-documentation) | Interactive documentation and specification access |
+| [38. Testing & Operations](#-38-testing--operational-command-reference) | Verification commands and operational checks |
+| [39. Data Handling Best Practices](#-39-data-handling--integration-best-practices) | Validation, response handling, and sensitive data |
+| [40. Implementation Notes](#-40-implementation-verified-notes--documentation-limitations) | Verified behavior and documentation limitations |
+| [42. Productivity Suite](#-42-productivity-suite) | Workspace, deadlines, time tracking, reviews, budgets, and proposal drafts |
+| [43. Final Integration Checklist](#-43-final-integration-checklist) | Pre-integration verification checklist |
 
-> **Source of truth:** This guide describes the routes and behavior documented from the current backend implementation. Where a request schema or response body is not fully specified here, inspect the route handler or the live OpenAPI document before integrating.
+> **Navigation note:** Section numbering follows the existing backend documentation sequence. A missing section number is intentionally not renumbered so existing section references remain stable.
+
+> **Implementation-first reference:** This guide records the API behavior documented from the current backend implementation. Treat route handlers and the live OpenAPI specification as authoritative whenever a request field, response shape, access rule, or runtime setting is not explicitly documented here. Examples are illustrative unless identified as implementation-specific.
 
 ---
 
@@ -1264,7 +1282,7 @@ Creates a user account.
 
   "name": "Riya Kapoor",
 
-  "email": "riya\@example.com",
+  "email": "riya@example.com",
 
   "password": "password123",
 
@@ -1308,7 +1326,7 @@ Authenticates the supplied credentials and returns a JWT token for subsequent pr
 
 {
 
-  "email": "riya\@example.com",
+  "email": "riya@example.com",
 
   "password": "password123",
 
@@ -1376,7 +1394,7 @@ Accepts an email address and queues or records a password-reset verification req
 
 {
 
-  "email": "riya\@example.com"
+  "email": "riya@example.com"
 
 }
 
@@ -1400,10 +1418,9 @@ Updates workspace and notification preferences. The route requires JWT authentic
 
   "workspaceName": "Workverse Studio",
 
-  "billingEmail": "billing\@example.com",
+  "billingEmail": "billing@example.com",
 
-  "autoEscrowRelease": true,
-
+  "autoEscrowRelease": true
 }
 
 ```
