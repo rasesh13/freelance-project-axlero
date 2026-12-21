@@ -46,7 +46,7 @@ export function normalizeTalent(record) {
     location: textOr(record.location).trim() || 'Location not specified',
     rating: (() => { const rating = finiteNumberOrNull(record.rating); return rating !== null && rating >= 0 && rating <= 5 ? rating : null; })(),
     reviewsCount: reviewsCount !== null && reviewsCount >= 0 ? Math.floor(reviewsCount) : 0,
-    hourlyRate: finiteNumberOrNull(record.hourlyRate),
+    hourlyRate: (() => { const rate = finiteNumberOrNull(record.hourlyRate); return rate !== null && rate >= 0 ? rate : null; })(),
     skills: stringArray(record.skills),
     category: textOr(record.category),
     experienceLevel: textOr(record.experienceLevel),
