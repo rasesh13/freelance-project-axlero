@@ -192,6 +192,8 @@ assert.equal(normalizeTalent({ hourlyRate: -20 }).hourlyRate, null);
 assert.equal(normalizeTalent({ hourlyRate: 0 }).hourlyRate, 0);
 assert.deepEqual(normalizeTalent({ skills: ['React', ' react ', 'SQL'] }).skills, ['React', 'SQL']);
 assert.deepEqual(normalizeProject({ skills: ['Design', 'design'] }).skills, ['Design']);
+assert.equal(normalizeProject({ budgetMin: -100 }).budgetMin, null);
+assert.equal(normalizeProject({ budgetMin: 0 }).budgetMin, 0);
 const falseTalentFlags = normalizeTalent({ verified: 'false', available: ' FALSE ' });
 assert.equal(falseTalentFlags.verified, false);
 assert.equal(falseTalentFlags.available, false);
