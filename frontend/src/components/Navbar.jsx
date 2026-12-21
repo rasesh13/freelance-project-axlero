@@ -583,6 +583,7 @@ function NavbarContent({
           {/* Search Trigger */}
           <button
             onClick={onOpenSearch}
+            aria-label="Search talents, projects, and resources"
             className="w-10 h-10 rounded-full flex items-center justify-center text-[#171717] hover:bg-[#FFF3EC] border border-[#EAE2DC] transition-colors"
             title="Search anything (Talent, Projects, Resources)"
           >
@@ -783,6 +784,8 @@ function NavbarContent({
               <div ref={userDropdownRef} className="relative">
                 <button
                   onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                  aria-label="Open user menu"
+                  aria-expanded={userDropdownOpen}
                   className="flex items-center gap-2 p-1 rounded-full border border-[#EAE2DC] hover:border-[#F36B21] transition-all bg-white cursor-pointer"
                 >
                   <img
