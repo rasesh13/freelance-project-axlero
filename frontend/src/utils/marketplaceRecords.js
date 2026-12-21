@@ -15,6 +15,7 @@ function finiteNumberOrNull(value) {
 function stringArray(value) {
   return Array.isArray(value)
     ? value.filter((item) => typeof item === 'string').map((item) => item.trim()).filter(Boolean)
+      .filter((item, index, all) => all.findIndex((candidate) => candidate.toLowerCase() === item.toLowerCase()) === index)
     : [];
 }
 
