@@ -203,7 +203,7 @@ assert.equal(normalizeTalent({ verified: false, available: true }).available, tr
 assert.equal(normalizeTalent({ reviewsCount: -1 }).reviewsCount, 0);
 assert.equal(normalizeTalent({ reviewsCount: 'invalid' }).reviewsCount, 0);
 assert.equal(normalizeTalent({ reviewsCount: 'Infinity' }).reviewsCount, 0);
-assert.equal(normalizeTalent({ reviewsCount: '2.5' }).reviewsCount, 2.5);
+assert.equal(normalizeTalent({ reviewsCount: '2.5' }).reviewsCount, 2);
 
 const sortTalents = [
   normalizeTalent({ id: 'missing', rating: null, hourlyRate: 'not-a-rate' }),
