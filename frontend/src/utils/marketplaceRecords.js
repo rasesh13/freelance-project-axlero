@@ -45,7 +45,7 @@ export function normalizeTalent(record) {
     title: textOr(record.title).trim() || 'Independent Professional',
     location: textOr(record.location).trim() || 'Location not specified',
     rating: (() => { const rating = finiteNumberOrNull(record.rating); return rating !== null && rating >= 0 && rating <= 5 ? rating : null; })(),
-    reviewsCount: reviewsCount !== null && reviewsCount >= 0 ? reviewsCount : 0,
+    reviewsCount: reviewsCount !== null && reviewsCount >= 0 ? Math.floor(reviewsCount) : 0,
     hourlyRate: finiteNumberOrNull(record.hourlyRate),
     skills: stringArray(record.skills),
     category: textOr(record.category),
