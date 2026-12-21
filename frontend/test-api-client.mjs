@@ -185,6 +185,9 @@ assert.deepEqual(normalizeTalent({ skills: [' React ', null, 2], hourlyRate: 'no
   available: false,
 });
 assert.equal(normalizeTalent(null), null);
+assert.equal(normalizeTalent({ rating: 6 }).rating, null);
+assert.equal(normalizeTalent({ rating: -1 }).rating, null);
+assert.equal(normalizeTalent({ rating: 4.5 }).rating, 4.5);
 const falseTalentFlags = normalizeTalent({ verified: 'false', available: ' FALSE ' });
 assert.equal(falseTalentFlags.verified, false);
 assert.equal(falseTalentFlags.available, false);
