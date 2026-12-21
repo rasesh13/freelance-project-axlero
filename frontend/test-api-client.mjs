@@ -188,6 +188,8 @@ assert.equal(normalizeTalent(null), null);
 assert.equal(normalizeTalent({ rating: 6 }).rating, null);
 assert.equal(normalizeTalent({ rating: -1 }).rating, null);
 assert.equal(normalizeTalent({ rating: 4.5 }).rating, 4.5);
+assert.equal(normalizeTalent({ hourlyRate: -20 }).hourlyRate, null);
+assert.equal(normalizeTalent({ hourlyRate: 0 }).hourlyRate, 0);
 const falseTalentFlags = normalizeTalent({ verified: 'false', available: ' FALSE ' });
 assert.equal(falseTalentFlags.verified, false);
 assert.equal(falseTalentFlags.available, false);
