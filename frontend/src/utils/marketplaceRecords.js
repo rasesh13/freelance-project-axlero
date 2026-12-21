@@ -79,7 +79,7 @@ export function normalizeProject(record) {
     description: textOr(record.description),
     skills: stringArray(record.skills),
     budget: textOr(record.budget, 'Budget not specified'),
-    budgetMin: finiteNumberOrNull(record.budgetMin),
+    budgetMin: (() => { const amount = finiteNumberOrNull(record.budgetMin); return amount !== null && amount >= 0 ? amount : null; })(),
     budgetMax: finiteNumberOrNull(record.budgetMax),
     budgetType: textOr(record.budgetType, 'Not specified'),
     duration: textOr(record.duration),
