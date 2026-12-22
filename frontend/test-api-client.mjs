@@ -212,6 +212,8 @@ assert.equal(normalizeTalent({ verified: 1, available: 0 }).verified, true);
 assert.equal(normalizeTalent({ verified: 1, available: 0 }).available, false);
 assert.equal(normalizeTalent({ verified: false, available: true }).verified, false);
 assert.equal(normalizeTalent({ verified: false, available: true }).available, true);
+assert.equal(normalizeTalent({ verified: '1', available: '0' }).verified, true);
+assert.equal(normalizeTalent({ verified: '1', available: '0' }).available, false);
 assert.equal(normalizeTalent({ reviewsCount: -1 }).reviewsCount, 0);
 assert.equal(normalizeTalent({ reviewsCount: 'invalid' }).reviewsCount, 0);
 assert.equal(normalizeTalent({ reviewsCount: 'Infinity' }).reviewsCount, 0);
