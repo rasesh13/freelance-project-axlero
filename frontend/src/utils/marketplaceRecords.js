@@ -17,6 +17,11 @@ function nonnegativeNumberOrNull(value) {
   return number !== null && number >= 0 ? number : null;
 }
 
+function ratingOrNull(value) {
+  const rating = finiteNumberOrNull(value);
+  return rating !== null && rating >= 0 && rating <= 5 ? rating : null;
+}
+
 function stringArray(value) {
   return Array.isArray(value)
     ? value.filter((item) => typeof item === 'string').map((item) => item.trim()).filter(Boolean)
@@ -50,7 +55,7 @@ export function normalizeTalent(record) {
     name: textOr(record.name).trim() || 'Freelancer',
     title: textOr(record.title).trim() || 'Independent Professional',
     location: textOr(record.location).trim() || 'Location not specified',
-    rating: (() => { const rating = finiteNumberOrNull(record.rating); return rating !== null && rating >= 0 && rating <= 5 ? rating : null; })(),
+    rating: ratingOrNull(record.rating),
     reviewsCount: reviewsCount !== null && reviewsCount >= 0 ? Math.floor(reviewsCount) : 0,
     hourlyRate: nonnegativeNumberOrNull(record.hourlyRate),
     skills: stringArray(record.skills),
@@ -89,7 +94,7 @@ export function normalizeProject(record) {
     budgetType: textOr(record.budgetType, 'Not specified'),
     duration: textOr(record.duration),
     client: textOr(record.client, 'Client not specified'),
-    clientRating: finiteNumberOrNull(record.clientRating),
+    clientRating: ratingOrNull(record.clientRating),
     clientId: textOr(record.clientId),
     category: textOr(record.category),
     type: textOr(record.type),
