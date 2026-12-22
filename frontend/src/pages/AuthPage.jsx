@@ -17,8 +17,7 @@ export default function AuthPage({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
-  const [agreeTerms, setAgreeTerms] = useState(true);
+  const [agreeTerms, setAgreeTerms] = useState(false);
   const [role, setRole] = useState(userRole || 'client'); // 'client' | 'freelancer'
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -442,15 +441,7 @@ export default function AuthPage({
               <div className="flex items-center justify-between text-xs text-[#777777] pt-1">
                 {authMode === 'login' ? (
                   <>
-                    <label className="flex items-center gap-2 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={rememberMe}
-                        onChange={(e) => setRememberMe(e.target.checked)}
-                        className="accent-[#F36B21] w-4 h-4 rounded"
-                      />
-                      <span>Remember Me</span>
-                    </label>
+                    <span aria-hidden="true" />
 
                     <button
                       type="button"
