@@ -205,6 +205,10 @@ async function runApiTestSuite() {
   await test('PATCH /api/auth/profile rejects oversized public text', async () => {
     const avatarResponse = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ avatar: `https://example.com/${'a'.repeat(2050)}` }) });
     assert.strictEqual(avatarResponse.status, 400);
+    for (const avatar of ['https://', 'https://user:secret@example.com/photo.png', '/api/avatars/fake']) {
+      const res = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ avatar }) });
+      assert.strictEqual(res.status, 400);
+    }
     for (const field of ['title', 'location', 'about']) {
       const limit = field === 'about' ? 5001 : 121;
       const res = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ [field]: 'x'.repeat(limit) }) });
