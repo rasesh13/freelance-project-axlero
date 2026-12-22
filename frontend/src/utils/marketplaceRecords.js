@@ -84,14 +84,17 @@ export function compareFiniteNumbers(left, right, order = 'asc') {
 export function normalizeProject(record) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
 
+  const budgetMin = nonnegativeNumberOrNull(record.budgetMin);
+  const budgetMax = nonnegativeNumberOrNull(record.budgetMax);
+
   return {
     ...record,
     title: textOr(record.title).trim() || 'Untitled project',
     description: textOr(record.description),
     skills: stringArray(record.skills),
     budget: textOr(record.budget).trim() || 'Budget not specified',
-    budgetMin: nonnegativeNumberOrNull(record.budgetMin),
-    budgetMax: nonnegativeNumberOrNull(record.budgetMax),
+    budgetMin,
+    budgetMax: budgetMin !== null && budgetMax !== null && budgetMax < budgetMin ? null : budgetMax,
     budgetType: textOr(record.budgetType).trim() || 'Not specified',
     duration: textOr(record.duration),
     client: textOr(record.client).trim() || 'Client not specified',
