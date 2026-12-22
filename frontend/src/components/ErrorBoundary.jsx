@@ -9,6 +9,7 @@ export default class ErrorBoundary extends React.Component {
       error: null,
       errorInfo: null,
       copied: false,
+      copyFailed: false,
     };
   }
 
@@ -32,16 +33,31 @@ export default class ErrorBoundary extends React.Component {
     }
   };
 
-  handleCopyDetails = () => {
+  handleCopyDetails = async () => {
     const details = `Workverse Error Diagnostic:
 Error: ${this.state.error?.toString()}
 Component Stack: ${this.state.errorInfo?.componentStack || 'N/A'}
 Timestamp: ${new Date().toISOString()}
 URL: ${window.location.href}`;
-    navigator.clipboard.writeText(details).then(() => {
+
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API unavailable');
+      }
+
+      await navigator.clipboard.writeText(details);
       this.setState({ copied: true });
-      setTimeout(() => this.setState({ copied: false }), 2000);
-    });
+      setTimeout(() => {
+        this.setState({ copied: false });
+      }, 2000);
+    } catch (error) {
+      console.error('Unable to copy error diagnostics:', error);
+      this.setState({ copied: false, copyFailed: true });
+
+      setTimeout(() => {
+        this.setState({ copyFailed: false });
+      }, 3000);
+    }
   };
 
   render() {
@@ -88,7 +104,12 @@ URL: ${window.location.href}`;
               onClick={this.handleCopyDetails}
               className="inline-flex items-center gap-1.5 text-xs text-[#777777] hover:text-[#171717] transition-colors cursor-pointer"
             >
-              {this.state.copied ? (
+              {this.state.copyFailed ? (
+                <>
+                  <AlertCircle className="w-3.5 h-3.5 text-red-600" />
+                  <span className="text-red-600">Unable to Copy Diagnostics</span>
+                </>
+              ) : this.state.copied ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-emerald-600" />
                   <span className="text-emerald-600">Copied Diagnostic Info</span>
