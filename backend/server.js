@@ -838,7 +838,19 @@ app.patch('/api/auth/profile', authenticateToken, (req, res) => {
         return res.status(400).json({ error: `${label} must be text up to ${max} characters` });
       }
     }
-    if (avatar !== undefined && (typeof avatar !== 'string' || avatar.length > 2048 || !/^(https:\/\/|\/api\/avatar)/.test(avatar.trim()))) {
+    let validAvatar = false;
+    if (typeof avatar === 'string' && avatar.length <= 2048) {
+      const value = avatar.trim();
+      if (/^\/api\/avatar(?:$|[/?])/.test(value)) {
+        validAvatar = true;
+      } else {
+        try {
+          const parsed = new URL(value);
+          validAvatar = parsed.protocol === 'https:' && Boolean(parsed.hostname) && !parsed.username && !parsed.password;
+        } catch { /* Invalid URL */ }
+      }
+    }
+    if (avatar !== undefined && !validAvatar) {
       return res.status(400).json({ error: 'Avatar must be an https image URL' });
     }
     const validRateType = typeof hourlyRate === 'number' ||
