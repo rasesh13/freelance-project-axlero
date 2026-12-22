@@ -88,7 +88,7 @@ export function normalizeProject(record) {
     title: textOr(record.title).trim() || 'Untitled project',
     description: textOr(record.description),
     skills: stringArray(record.skills),
-    budget: textOr(record.budget, 'Budget not specified'),
+    budget: textOr(record.budget).trim() || 'Budget not specified',
     budgetMin: nonnegativeNumberOrNull(record.budgetMin),
     budgetMax: nonnegativeNumberOrNull(record.budgetMax),
     budgetType: textOr(record.budgetType, 'Not specified'),
