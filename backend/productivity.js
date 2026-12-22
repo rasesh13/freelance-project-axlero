@@ -571,6 +571,8 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
       if (existing) return res.status(409).json({ error: 'This project already has a review' });
 
       const id = `review-${randomUUID()}`;
+      db.exec('BEGIN IMMEDIATE');
+      try {
       db.prepare(`
         INSERT INTO project_reviews (id, project_id, client_id, freelancer_id, rating, feedback)
         VALUES (?, ?, ?, ?, ?, ?)
@@ -581,6 +583,11 @@ function createProductivityRouter({ db, authenticateToken, requireRole }) {
         const average = ((Number(talent.rating) * count) + rating) / (count + 1);
         db.prepare('UPDATE talents SET rating = ?, reviews_count = ? WHERE user_id = ?')
           .run(Number(average.toFixed(2)), count + 1, contract.freelancer_id);
+      }
+      db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
       }
       res.status(201).json({
         review: db.prepare(`
