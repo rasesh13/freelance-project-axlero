@@ -71,10 +71,11 @@ export default function ResourcesPage({ setCurrentPage, isLoggedIn = false }) {
   const categories = ['All', 'Getting Started', 'Tutorials', 'Guides', 'Best Practices', 'FAQs'];
 
   const filteredArticles = articles.filter((a) => {
+    const query = searchQuery.toLowerCase();
     const matchesSearch =
-      a.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      a.excerpt.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (a.tags || []).some((t) => t.toLowerCase().includes(searchQuery.toLowerCase()));
+      (a.title || '').toLowerCase().includes(query) ||
+      (a.excerpt || '').toLowerCase().includes(query) ||
+      (a.tags || []).some((t) => String(t).toLowerCase().includes(query));
 
     const matchesCat = selectedCategory === 'All' || a.category === selectedCategory;
 
@@ -195,13 +196,13 @@ export default function ResourcesPage({ setCurrentPage, isLoggedIn = false }) {
                 <div className="flex items-center justify-between pt-4 border-t border-[#EAE2DC]">
                   <div className="flex items-center gap-3">
                     <img
-                      src={featuredArticle.author.avatar}
-                      alt={featuredArticle.author.name}
+                      src={featuredArticle.author?.avatar}
+                      alt={featuredArticle.author?.name || 'Author'}
                       className="w-10 h-10 rounded-full object-cover border border-[#EAE2DC]"
                     />
                     <div>
                       <span className="text-xs font-bold text-[#171717]">
-                        {featuredArticle.author.name}
+                        {featuredArticle.author?.name || 'Workverse Team'}
                       </span>
                       <p className="text-[10px] text-[#777777]">{featuredArticle.date}</p>
                     </div>
@@ -277,11 +278,11 @@ export default function ResourcesPage({ setCurrentPage, isLoggedIn = false }) {
               <div className="pt-4 mt-4 border-t border-[#EAE2DC] flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2">
                   <img
-                    src={art.author.avatar}
-                    alt={art.author.name}
+                    src={art.author?.avatar}
+                    alt={art.author?.name || 'Author'}
                     className="w-6 h-6 rounded-full object-cover"
                   />
-                  <span className="text-[#171717] font-medium">{art.author.name}</span>
+                  <span className="text-[#171717] font-medium">{art.author?.name || 'Workverse Team'}</span>
                 </div>
                 <ArrowRight className="w-4 h-4 text-[#777777] group-hover:text-[#F36B21] group-hover:translate-x-1 transition-all" />
               </div>
@@ -356,7 +357,7 @@ export default function ResourcesPage({ setCurrentPage, isLoggedIn = false }) {
                 {activeArticleModal.title}
               </h2>
               <div className="flex items-center gap-3 text-xs text-[#777777]">
-                <span>By {activeArticleModal.author.name}</span>
+                <span>By {activeArticleModal.author?.name || 'Workverse Team'}</span>
                 <span>•</span>
                 <span>{activeArticleModal.date}</span>
                 <span>•</span>
