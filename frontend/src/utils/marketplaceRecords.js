@@ -12,6 +12,11 @@ function finiteNumberOrNull(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+function nonnegativeNumberOrNull(value) {
+  const number = finiteNumberOrNull(value);
+  return number !== null && number >= 0 ? number : null;
+}
+
 function stringArray(value) {
   return Array.isArray(value)
     ? value.filter((item) => typeof item === 'string').map((item) => item.trim()).filter(Boolean)
@@ -47,7 +52,7 @@ export function normalizeTalent(record) {
     location: textOr(record.location).trim() || 'Location not specified',
     rating: (() => { const rating = finiteNumberOrNull(record.rating); return rating !== null && rating >= 0 && rating <= 5 ? rating : null; })(),
     reviewsCount: reviewsCount !== null && reviewsCount >= 0 ? Math.floor(reviewsCount) : 0,
-    hourlyRate: (() => { const rate = finiteNumberOrNull(record.hourlyRate); return rate !== null && rate >= 0 ? rate : null; })(),
+    hourlyRate: nonnegativeNumberOrNull(record.hourlyRate),
     skills: stringArray(record.skills),
     category: textOr(record.category),
     experienceLevel: textOr(record.experienceLevel),
@@ -79,8 +84,8 @@ export function normalizeProject(record) {
     description: textOr(record.description),
     skills: stringArray(record.skills),
     budget: textOr(record.budget, 'Budget not specified'),
-    budgetMin: (() => { const amount = finiteNumberOrNull(record.budgetMin); return amount !== null && amount >= 0 ? amount : null; })(),
-    budgetMax: finiteNumberOrNull(record.budgetMax),
+    budgetMin: nonnegativeNumberOrNull(record.budgetMin),
+    budgetMax: nonnegativeNumberOrNull(record.budgetMax),
     budgetType: textOr(record.budgetType, 'Not specified'),
     duration: textOr(record.duration),
     client: textOr(record.client, 'Client not specified'),
