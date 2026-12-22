@@ -196,6 +196,8 @@ assert.equal(normalizeProject({ budgetMin: -100 }).budgetMin, null);
 assert.equal(normalizeProject({ budgetMin: 0 }).budgetMin, 0);
 assert.equal(normalizeProject({ budgetMax: -50 }).budgetMax, null);
 assert.equal(normalizeProject({ budgetMax: 500 }).budgetMax, 500);
+assert.equal(normalizeProject({ budgetMin: 500, budgetMax: 100 }).budgetMax, null);
+assert.equal(normalizeProject({ budgetMin: 100, budgetMax: 500 }).budgetMax, 500);
 assert.equal(normalizeProject({ clientRating: 7 }).clientRating, null);
 assert.equal(normalizeProject({ clientRating: 4.8 }).clientRating, 4.8);
 assert.equal(normalizeProject({ budget: '  ' }).budget, 'Budget not specified');
