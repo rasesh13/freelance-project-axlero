@@ -195,7 +195,7 @@ export default function AuthPage({
             </div>
 
             <h2 className="font-editorial text-2xl sm:text-3xl leading-snug text-white/95">
-              "The future of work is decentralized, fluid, and beautifully designed."
+              "A calmer, clearer way for clients and freelancers to work together."
             </h2>
 
             <p className="text-xs text-white/70 leading-relaxed">
@@ -209,7 +209,7 @@ export default function AuthPage({
               <Shield className="w-4 h-4 text-[#F36B21]" />
               Demo payment tracking
             </span>
-            <span>Live Marketplace Accounts</span>
+            <span>Demo Workspace Accounts</span>
           </div>
         </div>
 
@@ -284,7 +284,7 @@ export default function AuthPage({
               <button
                 type="button"
                 disabled
-                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-[#EAE2DC] hover:border-[#d4c8bf] hover:bg-[#FFF9F5] text-xs font-semibold text-[#171717] transition-all"
+                                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-[#EAE2DC] text-xs font-semibold text-[#171717] opacity-60 cursor-not-allowed"
               >
                 <svg className="w-4 h-4" viewBox="0 0 24 24">
                   <path
@@ -310,7 +310,7 @@ export default function AuthPage({
               <button
                 type="button"
                 disabled
-                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-[#EAE2DC] hover:border-[#d4c8bf] hover:bg-[#FFF9F5] text-xs font-semibold text-[#171717] transition-all"
+                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-[#EAE2DC] text-xs font-semibold text-[#171717] opacity-60 cursor-not-allowed"
               >
                 <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
                   <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
@@ -430,6 +430,8 @@ export default function AuthPage({
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
                     className="absolute right-3 text-[#777777] hover:text-[#171717]"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -490,8 +492,19 @@ export default function AuthPage({
 
       {/* Forgot Password Dialog */}
       {showForgotModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="relative w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-[#EAE2DC] p-6 space-y-4 text-center">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Reset password"
+          onClick={() => {
+            if (!isForgotLoading) closeForgotModal();
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-[#EAE2DC] p-6 space-y-4 text-center"
+          >
             <h3 className="text-lg font-bold text-[#171717]">Reset Password</h3>
             <p className="text-xs text-[#777777]">
               Enter your account email to check whether reset delivery is configured.
@@ -530,6 +543,7 @@ export default function AuthPage({
             )}
 
             <button
+              type="button"
               onClick={closeForgotModal}
               disabled={isForgotLoading}
               className="text-xs text-[#777777] hover:underline"
