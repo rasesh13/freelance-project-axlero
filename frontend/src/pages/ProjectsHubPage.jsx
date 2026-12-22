@@ -5298,8 +5298,11 @@ placeholder="e.g. Jan 31, 2027"
       {/* ========================================================
           ESCROW MILESTONE RELEASE & APPROVAL DIALOG
       ======================================================== */}
+
       {releaseConfirmPayment && (
         <div
+          role="dialog"
+          aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm animate-in fade-in duration-150"
           onClick={() => setReleaseConfirmPayment(null)}
         >
@@ -5421,6 +5424,8 @@ placeholder="e.g. Jan 31, 2027"
       ======================================================== */}
       {activeInvoicePayment && (
         <div
+          role="dialog"
+          aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={() => setActiveInvoicePayment(null)}
         >
@@ -5547,6 +5552,8 @@ placeholder="e.g. Jan 31, 2027"
       ======================================================== */}
       {isNewTaskModalOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150"
           onClick={() => setIsNewTaskModalOpen(false)}
         >
@@ -5780,6 +5787,8 @@ placeholder="e.g. Jan 31, 2027"
       ======================================================== */}
       {isDisputeModalOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm animate-in fade-in duration-150"
           onClick={() => setIsDisputeModalOpen(false)}
         >
