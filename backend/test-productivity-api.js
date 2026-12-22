@@ -180,6 +180,7 @@ async function run() {
   assert.equal(completedCalendar.status, 200);
   assert(!completedCalendar.data.events.some((event) => event.type === 'project' && event.projectId === projectId),
     'Completed project deadline still appears on the calendar');
+  const talentBeforeReview = (await request('/api/talents')).data.find((entry) => entry.userId === freelancer.user.id);
   const review = await request('/api/productivity/feedback', clientToken, {
     method: 'POST',
     body: JSON.stringify({ projectId, rating: 5, feedback: 'Clear communication and excellent delivery.' }),
@@ -193,6 +194,8 @@ async function run() {
   assert(freelancerReviews.data.reviews.some((entry) => entry.feedback === 'Clear communication and excellent delivery.'));
   const talentDirectory = await request('/api/talents');
   const reviewedTalent = talentDirectory.data.find((entry) => entry.userId === freelancer.user.id);
+  assert.equal(reviewedTalent.reviewsCount, talentBeforeReview.reviewsCount + 1,
+    'A duplicate review must not update the talent rating count twice');
   assert(reviewedTalent?.reviews.some((entry) => entry.text === 'Clear communication and excellent delivery.'), 'Saved reviews appear on the freelancer profile');
 
   assert.equal((await request(`/api/contracts/${contractId}`, clientToken, {
