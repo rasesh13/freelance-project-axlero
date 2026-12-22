@@ -92,7 +92,7 @@ export function normalizeProject(record) {
     budget: textOr(record.budget).trim() || 'Budget not specified',
     budgetMin: nonnegativeNumberOrNull(record.budgetMin),
     budgetMax: nonnegativeNumberOrNull(record.budgetMax),
-    budgetType: textOr(record.budgetType, 'Not specified'),
+    budgetType: textOr(record.budgetType).trim() || 'Not specified',
     duration: textOr(record.duration),
     client: textOr(record.client).trim() || 'Client not specified',
     clientRating: ratingOrNull(record.clientRating),
