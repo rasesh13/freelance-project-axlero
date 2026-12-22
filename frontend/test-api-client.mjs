@@ -198,6 +198,7 @@ assert.equal(normalizeProject({ budgetMax: -50 }).budgetMax, null);
 assert.equal(normalizeProject({ budgetMax: 500 }).budgetMax, 500);
 assert.equal(normalizeProject({ clientRating: 7 }).clientRating, null);
 assert.equal(normalizeProject({ clientRating: 4.8 }).clientRating, 4.8);
+assert.equal(normalizeProject({ budget: '  ' }).budget, 'Budget not specified');
 const falseTalentFlags = normalizeTalent({ verified: 'false', available: ' FALSE ' });
 assert.equal(falseTalentFlags.verified, false);
 assert.equal(falseTalentFlags.available, false);
