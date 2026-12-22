@@ -39,6 +39,15 @@ export default function ResourcesPage({ setCurrentPage, isLoggedIn = false }) {
     return () => { active = false; };
   }, [authToken]);
 
+  useEffect(() => {
+    if (!activeArticleModal) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setActiveArticleModal(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeArticleModal]);
+
   const handleToggleSaveArticle = async (id) => {
     if (!isLoggedIn || !getAuthToken()) {
       setActiveArticleModal(null);
@@ -135,6 +144,7 @@ export default function ResourcesPage({ setCurrentPage, isLoggedIn = false }) {
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
                 className="p-1 rounded-full text-[#777777] hover:text-[#171717] mr-1"
               >
                 <X className="w-4 h-4" />
@@ -240,11 +250,24 @@ export default function ResourcesPage({ setCurrentPage, isLoggedIn = false }) {
           </div>
         </div>
 
+        {!resourcesLoading && filteredArticles.length === 0 && (
+          <p className="text-sm text-[#777777] py-10 text-center">
+            No resources match your search. Try a different keyword or category.
+          </p>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredArticles.map((art) => (
             <div
               key={art.id}
+              role="button"
+              tabIndex={0}
               onClick={() => setActiveArticleModal(art)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setActiveArticleModal(art);
+                }
+              }}
               className="wv-card bg-white p-6 flex flex-col justify-between hover:border-[#F36B21]/50 hover:shadow-lg transition-all cursor-pointer group"
             >
               <div>
@@ -335,7 +358,13 @@ export default function ResourcesPage({ setCurrentPage, isLoggedIn = false }) {
 
       {/* Article Reader Modal */}
       {activeArticleModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeArticleModal.title}
+          onClick={() => setActiveArticleModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150"
+        >
           <div
             className="relative w-full max-w-2xl max-h-[85vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-[#EAE2DC] p-6 sm:p-10 space-y-6"
             onClick={(e) => e.stopPropagation()}
@@ -346,6 +375,7 @@ export default function ResourcesPage({ setCurrentPage, isLoggedIn = false }) {
               </span>
               <button
                 onClick={() => setActiveArticleModal(null)}
+                aria-label="Close article"
                 className="p-1 rounded-full text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC]"
               >
                 <X className="w-5 h-5" />
