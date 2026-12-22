@@ -41,7 +41,7 @@ function booleanValue(value) {
   if (value === 0) return false;
   if (typeof value === 'string') {
     const normalized = value.trim().toLowerCase();
-    return normalized === 'true';
+    return normalized === 'true' || normalized === '1';
   }
   return false;
 }
