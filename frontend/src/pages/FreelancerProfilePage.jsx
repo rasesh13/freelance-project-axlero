@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Camera, CheckCircle2, Star, MapPin, Briefcase, Heart, Send, MessageSquare, X } from 'lucide-react';
 import { createContract, sendMessage, toggleBookmark, fetchBookmarks, getAuthToken, uploadProfilePhoto } from '../api/client';
 
@@ -31,6 +31,11 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
   // Quick Inquiry Form State
   const [inquiryText, setInquiryText] = useState('');
   const [inquirySentSuccess, setInquirySentSuccess] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const sendingRef = useRef(false);
+  const timersRef = useRef([]);
+
+  useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
 
   useEffect(() => {
     if (!profileId || !authToken) return undefined;
@@ -88,10 +93,29 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
     }
   };
 
-  const handleHireSubmit = async (e) => {
-    e.preventDefault();
+  // Blocks duplicate requests from double clicks or repeated Enter presses.
+  const runOnce = async (request, fallbackMessage) => {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    setIsSending(true);
     setActionError('');
     try {
+      await request();
+    } catch (err) {
+      setActionError(err.message || fallbackMessage);
+    } finally {
+      sendingRef.current = false;
+      setIsSending(false);
+    }
+  };
+
+  const schedule = (callback, delay) => {
+    timersRef.current.push(setTimeout(callback, delay));
+  };
+
+  const handleHireSubmit = (e) => {
+    e.preventDefault();
+    runOnce(async () => {
       await createContract({
         title: hireMilestone,
         freelancerId: currentFreelancer.userId || currentFreelancer.id,
@@ -99,20 +123,17 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
         budget: hireBudget,
       });
       setHireHiredSuccess(true);
-      setTimeout(() => {
+      schedule(() => {
         setHireHiredSuccess(false);
         setIsHireModalOpen(false);
         setCurrentPage('projects');
       }, 1500);
-    } catch (err) {
-      setActionError(err.message || 'Could not create the contract offer.');
-    }
+    }, 'Could not create the contract offer.');
   };
 
-  const handleSendMessage = async (e) => {
+  const handleSendMessage = (e) => {
     e.preventDefault();
-    setActionError('');
-    try {
+    runOnce(async () => {
       await sendMessage({
         recipientId: currentFreelancer.userId || currentFreelancer.id,
         recipientName: currentFreelancer.name,
@@ -122,40 +143,35 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
         text: messageBody,
       });
       setMessageSentSuccess(true);
-      setTimeout(() => {
+      schedule(() => {
         setMessageSentSuccess(false);
         setIsMessageModalOpen(false);
       }, 1400);
-    } catch (err) {
-      setActionError(err.message || 'Could not send the message.');
-    }
+    }, 'Could not send the message.');
   };
 
-  const handleSendInquiry = async (e) => {
+  const handleSendInquiry = (e) => {
     e.preventDefault();
     if (!isLoggedIn || !getAuthToken()) {
       setCurrentPage('auth', { notice: `Sign in to send an inquiry to ${currentFreelancer.name}.`, returnTo: 'profile' });
       return;
     }
-    if (inquiryText.trim()) {
-      try {
-        await sendMessage({
-          recipientId: currentFreelancer.userId || currentFreelancer.id,
-          recipientName: currentFreelancer.name,
-          recipientRole: currentFreelancer.title,
-          recipientAvatar: currentFreelancer.avatar,
-          project: 'Quick Inquiry',
-          text: inquiryText.trim(),
-        });
-        setInquirySentSuccess(true);
-        setTimeout(() => {
-          setInquirySentSuccess(false);
-          setInquiryText('');
-        }, 2500);
-      } catch (err) {
-        setActionError(err.message || 'Could not send the inquiry.');
-      }
-    }
+    if (!inquiryText.trim()) return;
+    runOnce(async () => {
+      await sendMessage({
+        recipientId: currentFreelancer.userId || currentFreelancer.id,
+        recipientName: currentFreelancer.name,
+        recipientRole: currentFreelancer.title,
+        recipientAvatar: currentFreelancer.avatar,
+        project: 'Quick Inquiry',
+        text: inquiryText.trim(),
+      });
+      setInquirySentSuccess(true);
+      schedule(() => {
+        setInquirySentSuccess(false);
+        setInquiryText('');
+      }, 2500);
+    }, 'Could not send the inquiry.');
   };
 
   return (
@@ -261,6 +277,7 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
                     return;
                   }
                   setMessageBody(`Hi ${currentFreelancer.name}, I came across your Workverse profile and would love to discuss an upcoming project with you. Are you available for a quick chat?`);
+                  setActionError('');
                   setIsMessageModalOpen(true);
                 }}
                 className="px-5 py-3 rounded-full border border-[#EAE2DC] text-[#171717] hover:bg-[#FFF3EC] hover:border-[#F36B21] transition-all text-xs font-semibold flex items-center gap-1.5"
@@ -278,6 +295,7 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
                     });
                     return;
                   }
+                  setActionError('');
                   setIsHireModalOpen(true);
                 }}
                 className="px-7 py-3 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs sm:text-sm font-bold shadow-lg shadow-orange-500/25 transition-all hover:scale-105 active:scale-95 flex items-center gap-2"
@@ -525,6 +543,7 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
                 <button
                   onClick={() => {
                     if (!isLoggedIn || !getAuthToken()) return setCurrentPage('auth', { notice: 'Sign in as a client to create a contract offer.', returnTo: 'profile' });
+                    setActionError('');
                     setIsHireModalOpen(true);
                   }}
                   className="w-full py-3.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-bold transition-all shadow-md shadow-orange-500/20"
@@ -563,8 +582,10 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
                     placeholder="Describe your project, timeline, and key requirements..."
                     className="w-full p-3 rounded-2xl bg-[#FFF9F5] border border-[#EAE2DC] text-xs focus:outline-none focus:border-[#F36B21]"
                   />
+                  {actionError && <p role="alert" className="text-xs text-red-700">{actionError}</p>}
                   <button
                     type="submit"
+                    disabled={isSending}
                     className="w-full py-2.5 rounded-full border border-[#F36B21] text-[#F36B21] hover:bg-[#F36B21] hover:text-white transition-all text-xs font-semibold"
                   >
                     Send Inquiry
@@ -697,6 +718,7 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
                   />
                 </div>
 
+                {actionError && <p role="alert" className="text-xs text-red-700">{actionError}</p>}
                 <div className="flex items-center justify-end gap-3 pt-2">
                   <button
                     type="button"
@@ -707,6 +729,7 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
                   </button>
                   <button
                     type="submit"
+                    disabled={isSending}
                     className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-md shadow-orange-500/20 active:scale-95 transition-all"
                   >
                     <span>Send Direct Message</span>
@@ -785,6 +808,7 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
                   </p>
                 </div>
 
+                {actionError && <p role="alert" className="text-xs text-red-700">{actionError}</p>}
                 <div className="flex items-center justify-end gap-3 pt-2">
                   <button
                     type="button"
@@ -795,6 +819,7 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
                   </button>
                   <button
                     type="submit"
+                    disabled={isSending}
                     className="px-6 py-2.5 rounded-full bg-[#F36B21] hover:bg-[#e05e16] text-white text-xs font-semibold shadow-md shadow-orange-500/20"
                   >
                     Send Contract Offer
@@ -808,4 +833,3 @@ export default function FreelancerProfilePage({ freelancer, setCurrentPage, isLo
     </div>
   );
 }
-
