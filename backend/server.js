@@ -2136,7 +2136,10 @@ app.patch('/api/contracts/:id', authenticateToken, (req, res) => {
     }
 
     const nextStatus = status !== undefined ? status : existing.status;
-    const nextProgress = progress !== undefined ? Math.round(progressValue) : existing.progress;
+    if (nextStatus === 'Completed' && progress !== undefined && Math.round(progressValue) !== 100) {
+      return res.status(400).json({ error: 'Completed contracts must have 100 percent progress' });
+    }
+    const nextProgress = nextStatus === 'Completed' ? 100 : progress !== undefined ? Math.round(progressValue) : existing.progress;
     const nextMilestone = currentMilestone !== undefined ? String(currentMilestone).trim() : existing.current_milestone;
     const nextDeadline = deadline !== undefined ? String(deadline).trim() : existing.deadline;
 
