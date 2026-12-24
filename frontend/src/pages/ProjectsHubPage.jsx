@@ -248,6 +248,7 @@ export default function ProjectsHubPage({
   // Toast Notification State
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
+const downloadTimerRef = useRef(null);
   const triggerToast = (title, message, type = "success") => {
     setToast({ title, message, type });
     clearTimeout(toastTimerRef.current);
@@ -1121,6 +1122,7 @@ export default function ProjectsHubPage({
 
   // Handle Send Chat Message (API Sync)
   // Called from the form (event only) and from the quick-reply chips (event is null, text is passed in)
+  const chatSendingRef = useRef(false);
   const handleSendChatMessage = async (e, quickText) => {
     if (e && typeof e.preventDefault === "function") e.preventDefault();
     const text = (quickText ?? chatInputText).trim();
@@ -1134,8 +1136,11 @@ export default function ProjectsHubPage({
       return;
     }
 
-    try {
-      const response = await sendMessage({
+      if (chatSendingRef.current) return;
+  chatSendingRef.current = true;
+
+  try {
+    const response = await sendMessage({
         thread_id: activeThreadId,
         text,
         project: activeThread?.project || "General Collaboration",
@@ -1162,11 +1167,13 @@ export default function ProjectsHubPage({
       console.error("Failed to send message:", err);
       triggerToast(
         "Message Not Sent",
-        err.message || "Could not send the message.",
-        "error",
-      );
-    }
-  };
+             err.message || "Could not send the message.",
+      "error",
+    );
+  } finally {
+    chatSendingRef.current = false;
+  }
+};
 
   // Handle Upload File (API Sync)
   const uploadProjectOptions =
@@ -1236,7 +1243,8 @@ export default function ProjectsHubPage({
     try {
       await downloadFile(file.id, file.name);
       setDownloadSuccessToast(file.name);
-      setTimeout(() => setDownloadSuccessToast(null), 3000);
+      clearTimeout(downloadTimerRef.current);
+downloadTimerRef.current = setTimeout(() => setDownloadSuccessToast(null), 3000);
     } catch (err) {
       triggerToast(
         "Download Failed",
@@ -1279,7 +1287,8 @@ export default function ProjectsHubPage({
       document.body.appendChild(link);
       link.click();
       setDownloadSuccessToast(fileName);
-      setTimeout(() => setDownloadSuccessToast(null), 3000);
+      clearTimeout(downloadTimerRef.current);
+      downloadTimerRef.current = setTimeout(() => setDownloadSuccessToast(null), 3000);
       return true;
     } catch (error) {
       triggerToast(
