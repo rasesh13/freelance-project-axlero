@@ -400,6 +400,10 @@ async function runApiTestSuite() {
   });
 
   await test('PATCH /api/projects/:id rejects invalid status', async () => {
+    const unsupported = await request(`/api/projects/${createdProjectId}`, {
+      method: 'PATCH', body: JSON.stringify({ progress: 20, ownerId: 'other-user' }),
+    });
+    assert.strictEqual(unsupported.status, 400);
     const res = await request(`/api/projects/${createdProjectId}`, {
       method: 'PATCH',
       body: JSON.stringify({ status: 'Archived' }),
