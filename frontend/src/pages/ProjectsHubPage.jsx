@@ -1090,8 +1090,11 @@ const downloadTimerRef = useRef(null);
   };
 
   // Handle Proposals Status Action (API Sync)
-  const handleUpdateProposalStatus = async (id, newStatus) => {
-    try {
+ const proposalUpdateRef = useRef(new Set());
+const handleUpdateProposalStatus = async (id, newStatus) => {
+  if (proposalUpdateRef.current.has(id)) return;
+  proposalUpdateRef.current.add(id);
+  try {
       const result = await updateProposalStatus(id, newStatus);
       const updated = result?.proposal;
       setProposals((prev) =>
@@ -1105,7 +1108,10 @@ const downloadTimerRef = useRef(null);
         ),
       );
       if (newStatus === "Accepted") {
-        const updatedContracts = await fetchContracts();
+        const updatedContracts = await fetchContracts().catch((err) => {
+  console.error("Contract refresh failed:", err);
+  return null;
+});
         if (Array.isArray(updatedContracts))
           setFreelancerContracts(updatedContracts);
       }
@@ -1114,11 +1120,13 @@ const downloadTimerRef = useRef(null);
       console.error("Failed to update proposal status:", err);
       triggerToast(
         "Proposal Not Updated",
-        err.message || "Could not update proposal.",
-        "error",
-      );
-    }
-  };
+              err.message || "Could not update proposal.",
+      "error",
+    );
+  } finally {
+    proposalUpdateRef.current.delete(id);
+  }
+};
 
   // Handle Send Chat Message (API Sync)
   // Called from the form (event only) and from the quick-reply chips (event is null, text is passed in)
