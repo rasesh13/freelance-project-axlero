@@ -2742,9 +2742,11 @@ app.post('/api/files', authenticateToken, (req, res) => {
     const id = `f-${randomUUID()}`;
     const lowerName = name.trim().toLowerCase();
     const type = lowerName.endsWith('.pdf') ? 'pdf' : lowerName.endsWith('.fig') ? 'figma' : 'archive';
-    const safeMime = typeof mimeType === 'string' && /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(mimeType)
-      ? mimeType.toLowerCase()
-      : 'application/octet-stream';
+    if (typeof mimeType !== 'string' || mimeType.length > 127 ||
+        !/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(mimeType)) {
+      return res.status(400).json({ error: 'Choose a valid file content type' });
+    }
+    const safeMime = mimeType.toLowerCase();
     const uploadedBy = req.user ? req.user.name : 'You';
 
     db.prepare(`
