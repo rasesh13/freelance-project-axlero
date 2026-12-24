@@ -1069,8 +1069,9 @@ export default function ProjectsHubPage({
   };
 
   // Delete Kanban Task (API Sync)
-  const handleDeleteTask = async (taskId, title) => {
-    try {
+ const handleDeleteTask = async (taskId, title) => {
+  if (!window.confirm(`Delete task "${title}"?`)) return;
+  try {
       await deleteKanbanTask(taskId);
       setKanbanTasks((prev) => prev.filter((t) => t.id !== taskId));
       triggerToast(
