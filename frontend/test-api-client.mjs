@@ -1,6 +1,7 @@
 
 import assert from 'node:assert/strict';
 import {
+  authLogout,
   clearApiCache,
   downloadFile,
   exportFinancialsCsv,
@@ -163,6 +164,14 @@ await fetchPricingPlans();
 await fetchPricingPlans();
 assert.equal(calls.length, beforeAuthenticatedCache + 2, 'Authenticated GET responses should not be cached');
 delete globalThis.localStorage;
+
+// A new visitor after logout should receive fresh public marketplace data.
+clearApiCache();
+const beforeLogout = calls.length;
+await fetchPricingPlans();
+authLogout();
+await fetchPricingPlans();
+assert.equal(calls.length, beforeLogout + 2, 'Logout should invalidate the public API cache');
 
 // Incomplete marketplace records are safe to search and render.
 assert.deepEqual(normalizeTalent({ skills: [' React ', null, 2], hourlyRate: 'not-a-rate' }), {
