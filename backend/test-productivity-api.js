@@ -64,6 +64,9 @@ async function run() {
   });
   assert.equal(contractResponse.status, 201, JSON.stringify(contractResponse.data));
   const contractId = contractResponse.data.contract.id;
+  assert.equal((await request(`/api/contracts/${contractId}`, clientToken, {
+    method: 'PATCH', body: JSON.stringify({ status: 'Completed', progress: 50 }),
+  })).status, 400, 'Completed contracts cannot retain partial progress');
   const observerWorkspace = await request('/api/productivity/workspace', observer.data.token);
   assert.equal(observerWorkspace.status, 200);
   assert(!observerWorkspace.data.projects.some((project) => project.id === projectId), 'Private projects are hidden from unrelated users');
@@ -241,6 +244,11 @@ async function run() {
   assert(timeSummary.data.entries.some((entry) => entry.id === timer.data.timer.id && entry.state === 'stopped'));
   assert.equal(typeof timeSummary.data.summary.week, 'number');
   assert.equal((await request('/api/productivity/time', clientToken)).status, 403, 'Time entries are freelancer-only');
+  const completedContract = await request(`/api/contracts/${contractId}`, clientToken, {
+    method: 'PATCH', body: JSON.stringify({ status: 'Completed' }),
+  });
+  assert.equal(completedContract.status, 200);
+  assert.equal(completedContract.data.progress, 100);
 
   const draft = await request('/api/productivity/proposal-draft', freelancerToken, {
     method: 'POST',
