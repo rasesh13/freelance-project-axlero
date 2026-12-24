@@ -174,8 +174,14 @@ async function run() {
 
   assert.equal((await request(`/api/projects/${projectId}`, clientToken, {
     method: 'PATCH',
-    body: JSON.stringify({ status: 'Completed', progress: 100 }),
-  })).status, 200);
+    body: JSON.stringify({ status: 'Completed', progress: 50 }),
+  })).status, 400, 'Completed projects cannot retain partial progress');
+  const completedProject = await request(`/api/projects/${projectId}`, clientToken, {
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'Completed' }),
+  });
+  assert.equal(completedProject.status, 200);
+  assert.equal(completedProject.data.project.progress, 100);
   const completedCalendar = await request(`/api/productivity/calendar?projectId=${projectId}`, clientToken);
   assert.equal(completedCalendar.status, 200);
   assert(!completedCalendar.data.events.some((event) => event.type === 'project' && event.projectId === projectId),
