@@ -1303,7 +1303,9 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
     const hasField = (field) =>
       Object.prototype.hasOwnProperty.call(req.body || {}, field);
 
-    if (!['status', 'progress', 'deadline', 'budget', 'milestones'].some(hasField)) {
+    const allowedProjectFields = new Set(['status', 'progress', 'deadline', 'budget', 'milestones']);
+    if (!['status', 'progress', 'deadline', 'budget', 'milestones'].some(hasField) ||
+        Object.keys(req.body || {}).some((field) => !allowedProjectFields.has(field))) {
       return res.status(400).json({
         error: 'At least one valid project field must be provided'
       });
