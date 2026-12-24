@@ -1347,6 +1347,9 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
         });
       }
     }
+    if (status === 'Completed' && hasField('progress') && progress !== 100) {
+      return res.status(400).json({ error: 'Completed projects must have 100 percent progress' });
+    }
 
     // Validate deadline
     if (hasField('deadline')) {
@@ -1417,7 +1420,7 @@ app.patch('/api/projects/:id', authenticateToken, (req, res) => {
       WHERE id = ?
     `).run(
       hasField('status') ? status : existing.status,
-      hasField('progress') ? progress : existing.progress,
+      status === 'Completed' ? 100 : hasField('progress') ? progress : existing.progress,
       hasField('deadline') ? deadline.trim() : existing.deadline,
       hasField('budget') ? validatedBudget : existing.budget,
       hasField('budget') ? validatedNumeric : existing.budget_min,
