@@ -1162,7 +1162,9 @@ const downloadTimerRef = useRef(null);
             : thread,
         ),
       );
-      if (quickText === undefined) setChatInputText("");
+      if (quickText === undefined) {
+  setChatInputText((current) => (current.trim() === text ? "" : current));
+}
     } catch (err) {
       console.error("Failed to send message:", err);
       triggerToast(
