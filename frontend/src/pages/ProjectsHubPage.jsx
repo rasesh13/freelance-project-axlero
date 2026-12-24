@@ -1247,7 +1247,8 @@ export default function ProjectsHubPage({
 
   // Handle Delete File (API Sync)
   const handleDeleteFile = async (fileId, fileName) => {
-    try {
+  if (!window.confirm(`Delete "${fileName}"?`)) return;
+  try {
       await deleteFile(fileId);
       setFilesList((prev) => prev.filter((f) => f.id !== fileId));
       triggerToast("File Deleted", `Removed "${fileName}" from repository.`);
