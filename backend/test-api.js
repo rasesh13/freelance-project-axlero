@@ -554,6 +554,13 @@ async function runApiTestSuite() {
   });
 
   await test('POST /api/files rejects malformed project references', async () => {
+    for (const mimeType of ['text/plain; charset=utf-8', `application/${'x'.repeat(130)}`, true]) {
+      const invalidType = await request('/api/files', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'bad-type.txt', projectId: createdProjectId, mimeType, contentBase64: 'dGVzdA==' }),
+      });
+      assert.strictEqual(invalidType.status, 400);
+    }
     const res = await request('/api/files', {
       method: 'POST', body: JSON.stringify({ name: 'report.pdf', projectId: { id: createdProjectId }, contentBase64: 'dGVzdA==' }),
     });
