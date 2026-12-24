@@ -268,6 +268,7 @@ export async function forgotPasswordRequest(email) {
 }
 
 export function authLogout() {
+  clearApiCache();
   setAuthToken(null);
   setStoredUser(null);
   try {
