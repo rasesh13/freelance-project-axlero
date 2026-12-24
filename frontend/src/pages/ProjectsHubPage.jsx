@@ -788,7 +788,9 @@ const downloadTimerRef = useRef(null);
       });
       setMilestoneDescription("");
       setMilestoneFileIds([]);
-      await refreshMilestoneSubmissions();
+    await refreshMilestoneSubmissions().catch((err) =>
+  console.error("Milestone refresh failed:", err),
+);
       triggerToast("Milestone Submitted", "Your deliverable is awaiting client review.");
     } catch (err) {
       triggerToast("Submission Failed", err.message || "Could not submit milestone", "error");
@@ -810,7 +812,9 @@ const downloadTimerRef = useRef(null);
         comment: milestoneReviewComment,
       });
       setMilestoneReviewComment("");
-      await refreshMilestoneSubmissions();
+      await refreshMilestoneSubmissions().catch((err) =>
+  console.error("Milestone refresh failed:", err),
+);
       triggerToast(decision === "Approved" ? "Milestone Approved" : "Revision Requested",
         decision === "Approved" ? "The submission was approved. Escrow remains unchanged." : "Revision instructions were sent to the freelancer.");
     } catch (err) {
