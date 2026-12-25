@@ -185,6 +185,23 @@ function createOAuthRouter({ db, jwtSecret, formatUserRow, logAuditEvent, getCli
     res.json({ google: Boolean(providerConfig('google')), github: Boolean(providerConfig('github')) });
   });
 
+  router.post('/session', authRateLimiter, (req, res) => {
+    const code = req.body?.code;
+    if (typeof code !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(code)) {
+      return res.status(400).json({ error: 'Invalid social sign-in code' });
+    }
+    const session = db.prepare('DELETE FROM oauth_sessions WHERE code_hash = ? RETURNING user_id, expires_at')
+      .get(hash(code));
+    if (!session || session.expires_at < Date.now()) {
+      return res.status(401).json({ error: 'Social sign-in expired. Please try again.' });
+    }
+    const user = formatUserRow(db.prepare('SELECT * FROM users WHERE id = ?').get(session.user_id));
+    if (!user) return res.status(401).json({ error: 'Social sign-in account is unavailable' });
+    const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, jwtSecret, { expiresIn: '30d' });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ token, user });
+  });
+
   router.get('/:provider/start', authRateLimiter, (req, res) => {
     const { provider } = req.params;
     if (!PROVIDERS.has(provider)) return res.status(404).json({ error: 'Unknown sign-in provider' });
