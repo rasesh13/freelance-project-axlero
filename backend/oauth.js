@@ -202,6 +202,46 @@ function createOAuthRouter({ db, jwtSecret, formatUserRow, logAuditEvent, getCli
     res.redirect(authorizationUrl(provider, config, callbackUrl(apiOrigin, provider), state, codeVerifier));
   });
 
+  router.get('/:provider/callback', authRateLimiter, async (req, res) => {
+    const { provider } = req.params;
+    const state = req.query.state;
+    const savedState = cookieValue(req, 'wv_oauth_state');
+    res.clearCookie('wv_oauth_state', cookieOptions);
+    if (!PROVIDERS.has(provider) || typeof state !== 'string' || typeof savedState !== 'string' ||
+        state.length !== savedState.length || !timingSafeEqual(Buffer.from(state), Buffer.from(savedState))) {
+      return res.redirect(errorRedirect('invalid_state'));
+    }
+    const flow = db.prepare('DELETE FROM oauth_flows WHERE state_hash = ? RETURNING provider, role, code_verifier, expires_at')
+      .get(hash(state));
+    if (!flow || flow.provider !== provider || flow.expires_at < Date.now()) {
+      return res.redirect(errorRedirect('expired_state'));
+    }
+    if (req.query.error) return res.redirect(errorRedirect('cancelled'));
+    if (typeof req.query.code !== 'string' || !req.query.code || req.query.code.length > 2048) {
+      return res.redirect(errorRedirect('missing_code'));
+    }
+    try {
+      const config = providerConfig(provider);
+      if (!config) return res.redirect(errorRedirect('unavailable'));
+      const token = await exchangeOAuthCode(provider, req.query.code, config,
+        callbackUrl(apiOrigin, provider), flow.code_verifier);
+      const identity = await getOAuthIdentity(provider, token);
+      const user = connectOAuthIdentity(db, identity, flow.role);
+      const oneTimeCode = randomBytes(32).toString('base64url');
+      db.prepare('DELETE FROM oauth_sessions WHERE expires_at < ?').run(Date.now());
+      db.prepare('INSERT INTO oauth_sessions (code_hash, user_id, expires_at) VALUES (?, ?, ?)')
+        .run(hash(oneTimeCode), user.id, Date.now() + SESSION_TTL_MS);
+      logAuditEvent({ userId: user.id, action: 'auth.oauth.login', entityType: 'session',
+        entityId: user.id, details: { provider }, ip: getClientIp(req) });
+      const destination = new URL(frontendOrigin);
+      destination.hash = `oauth=${encodeURIComponent(oneTimeCode)}`;
+      return res.redirect(destination.toString());
+    } catch (error) {
+      console.error('Social sign-in failed:', error.message);
+      return res.redirect(errorRedirect('provider_failed'));
+    }
+  });
+
   return router;
 }
 
