@@ -202,6 +202,20 @@ async function runApiTestSuite() {
     assert.strictEqual(res.data.user.id, currentTestUser.id);
   });
 
+  await test('OAuth routes expose provider availability and reject invalid handoffs', async () => {
+    const config = await request('/api/auth/oauth/config');
+    assert.strictEqual(config.status, 200);
+    assert.strictEqual(typeof config.data.google, 'boolean');
+    assert.strictEqual(typeof config.data.github, 'boolean');
+    const invalidCode = await request('/api/auth/oauth/session', {
+      method: 'POST', body: JSON.stringify({ code: 'invalid' }),
+    });
+    assert.strictEqual(invalidCode.status, 400);
+    const invalidCallback = await request('/api/auth/oauth/google/callback?state=wrong&code=unused', { redirect: 'manual' });
+    assert.strictEqual(invalidCallback.status, 302);
+    assert.match(invalidCallback.headers.get('location'), /oauth_error=invalid_state/);
+  });
+
   await test('PATCH /api/auth/profile rejects oversized public text', async () => {
     const avatarResponse = await request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify({ avatar: `https://example.com/${'a'.repeat(2050)}` }) });
     assert.strictEqual(avatarResponse.status, 400);

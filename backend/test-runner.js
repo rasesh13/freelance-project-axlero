@@ -235,6 +235,9 @@ async function main() {
       throw new Error('Database integrity stage failed.');
     }
 
+    const oauthPassed = runStep('OAuth Provider and Account Linking', 'test-oauth.js', testEnv);
+    if (!oauthPassed) throw new Error('OAuth verification stage failed.');
+
     // -------------------------------------------------------------------------
     // Stage 2: REST API Integration
     // -------------------------------------------------------------------------
@@ -300,7 +303,7 @@ async function main() {
     }
 
     console.log(
-      '\nAll five verification stages passed successfully.\n'
+      '\nAll six verification stages passed successfully.\n'
     );
 
   } catch (error) {
@@ -378,10 +381,11 @@ async function main() {
   console.log('WORKVERSE PLATFORM VERIFICATION SUMMARY');
   console.log('---------------------------------------------------------------------');
   console.log('Stage 1: Database Relational Schema       PASSED');
-  console.log('Stage 2: REST API Integration Suite       PASSED');
-  console.log('Stage 3: Productivity Suite API           PASSED');
-  console.log('Stage 4: User Data Isolation Suite        PASSED');
-  console.log('Stage 5: Database Backup Verification    PASSED');
+  console.log('Stage 2: OAuth Provider and Account Linking PASSED');
+  console.log('Stage 3: REST API Integration Suite       PASSED');
+  console.log('Stage 4: Productivity Suite API           PASSED');
+  console.log('Stage 5: User Data Isolation Suite        PASSED');
+  console.log('Stage 6: Database Backup Verification    PASSED');
   console.log('---------------------------------------------------------------------');
   console.log(`Total Test Duration: ${durationSec}s`);
   console.log('======================================================================\n');
