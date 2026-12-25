@@ -11,6 +11,7 @@ const { renderDashboardHtml, renderDocsHtml } = require('./dashboard');
 const { getOpenApiSpec } = require('./openapi');
 const { avatarUrl, decodeProfilePhoto, generatedAvatarStyle, inferAvatarStyle, renderAvatarSvg } = require('./avatar');
 const { createProductivityRouter } = require('./productivity');
+const { createOAuthRouter } = require('./oauth');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -685,6 +686,15 @@ app.put('/api/auth/avatar', authenticateToken, (req, res) => {
     res.status(500).json({ error: 'Could not save profile photo' });
   }
 });
+
+app.use('/api/auth/oauth', createOAuthRouter({
+  db,
+  jwtSecret: JWT_SECRET,
+  formatUserRow,
+  logAuditEvent,
+  getClientIp,
+  authRateLimiter,
+}));
 
 app.post('/api/auth/register', authRateLimiter, (req, res) => {
   try {
