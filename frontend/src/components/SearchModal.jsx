@@ -41,7 +41,12 @@ export default function SearchModal({ isOpen, onClose, onSelectResult }) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search Workverse"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150"
+    >
       <div
         className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-[#EAE2DC] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -51,6 +56,7 @@ export default function SearchModal({ isOpen, onClose, onSelectResult }) {
           <Search className="w-5 h-5 text-[#F36B21]" />
           <input
             type="text"
+            aria-label="Search talents, skills, projects, and resources"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search talents, skills, projects, guides..."
@@ -59,6 +65,7 @@ export default function SearchModal({ isOpen, onClose, onSelectResult }) {
           />
           <button
             onClick={onClose}
+            aria-label="Close search"
             className="p-1 rounded-full text-[#777777] hover:text-[#171717] hover:bg-[#FFF3EC]"
           >
             <X className="w-5 h-5" />
