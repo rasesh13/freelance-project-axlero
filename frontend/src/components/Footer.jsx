@@ -106,6 +106,7 @@ export default function Footer({ setCurrentPage }) {
                 <form onSubmit={handleSubscribe} className="flex items-center max-w-md gap-2">
                   <input
                     type="email"
+                    aria-label="Email address for Workverse interest list"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Enter your email"
@@ -114,6 +115,7 @@ export default function Footer({ setCurrentPage }) {
                   />
                   <button
                     type="submit"
+                    aria-label="Subscribe to Workverse interest list"
                     className="flex items-center justify-center w-10 h-10 rounded-full bg-[#171717] hover:bg-[#F36B21] text-white transition-colors shrink-0"
                     title="Subscribe"
                   >
