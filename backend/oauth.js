@@ -112,9 +112,58 @@ async function getOAuthIdentity(provider, accessToken, fetchImpl = fetch) {
   return { provider, subject, email: normalizedEmail, name: String(name || normalizedEmail.split('@')[0]).trim().slice(0, 100) };
 }
 
+function connectOAuthIdentity(db, identity, role) {
+  if (!PROVIDERS.has(identity.provider) || !['client', 'freelancer'].includes(role)) {
+    throw new Error('Invalid provider or account role');
+  }
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const linked = db.prepare(`
+      SELECT u.* FROM oauth_identities oi
+      JOIN users u ON u.id = oi.user_id
+      WHERE oi.provider = ? AND oi.subject = ?
+    `).get(identity.provider, identity.subject);
+    if (linked) {
+      db.exec('COMMIT');
+      return linked;
+    }
+
+    let user = db.prepare('SELECT * FROM users WHERE email = ?').get(identity.email);
+    if (!user) {
+      const id = `usr-${randomUUID()}`;
+      const name = identity.name || identity.email.split('@')[0];
+      const title = role === 'freelancer' ? 'Independent Professional' : 'Project Manager';
+      const avatar = avatarUrl(name, inferAvatarStyle(name));
+      const disabledPassword = bcrypt.hashSync(randomBytes(32).toString('hex'), 10);
+      db.prepare(`
+        INSERT INTO users (id, name, email, password, role, title, avatar, wallet_balance, escrow_balance, hourly_rate, billing_email)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 45, ?)
+      `).run(id, name, identity.email, disabledPassword, role, title, avatar, identity.email);
+      if (role === 'freelancer') {
+        db.prepare(`
+          INSERT INTO talents (id, user_id, name, title, role, verified, available, avatar,
+            rating, reviews_count, hourly_rate, location, experience, job_success,
+            completed_projects, category, experience_level, about, skills, badges, portfolio, work_history, reviews)
+          VALUES (?, ?, ?, ?, ?, 0, 1, ?, 0, 0, 45, 'Remote', 'New to Workverse',
+            'No ratings yet', 0, 'Development', 'Entry Level', ?, '[]', '["New Member"]', '[]', '[]', '[]')
+        `).run(`oauth-${randomUUID()}`, id, name, title, title, avatar, `${name} is building their Workverse profile.`);
+      }
+      user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+    }
+    db.prepare('INSERT INTO oauth_identities (provider, subject, user_id) VALUES (?, ?, ?)')
+      .run(identity.provider, identity.subject, user.id);
+    db.exec('COMMIT');
+    return user;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 module.exports = {
   authorizationUrl,
   callbackUrl,
+  connectOAuthIdentity,
   exchangeOAuthCode,
   getOAuthIdentity,
   hash,
