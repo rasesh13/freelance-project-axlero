@@ -160,10 +160,56 @@ function connectOAuthIdentity(db, identity, role) {
   }
 }
 
+function createOAuthRouter({ db, jwtSecret, formatUserRow, logAuditEvent, getClientIp, authRateLimiter }) {
+  const router = express.Router();
+  const frontendOrigin = publicOrigin('FRONTEND_ORIGIN', 'http://localhost:5173');
+  const apiOrigin = publicOrigin('PUBLIC_API_ORIGIN', `http://localhost:${process.env.PORT || 5000}`);
+  const secureCookie = process.env.NODE_ENV === 'production';
+  const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: secureCookie, path: '/api/auth/oauth' };
+
+  function errorRedirect(code) {
+    const url = new URL(frontendOrigin);
+    url.searchParams.set('oauth_error', code);
+    url.hash = 'auth';
+    return url.toString();
+  }
+
+  function cookieValue(req, name) {
+    const entry = (req.headers.cookie || '').split(';').map((item) => item.trim())
+      .find((item) => item.startsWith(`${name}=`));
+    if (!entry) return null;
+    try { return decodeURIComponent(entry.slice(name.length + 1)); } catch { return null; }
+  }
+
+  router.get('/config', (_req, res) => {
+    res.json({ google: Boolean(providerConfig('google')), github: Boolean(providerConfig('github')) });
+  });
+
+  router.get('/:provider/start', authRateLimiter, (req, res) => {
+    const { provider } = req.params;
+    if (!PROVIDERS.has(provider)) return res.status(404).json({ error: 'Unknown sign-in provider' });
+    const config = providerConfig(provider);
+    if (!config) return res.status(503).json({ error: 'This sign-in provider is not configured yet' });
+    const role = req.query.role || 'client';
+    if (!['client', 'freelancer'].includes(role)) return res.status(400).json({ error: 'Choose a valid account role' });
+
+    const state = randomBytes(32).toString('base64url');
+    const codeVerifier = provider === 'google' ? randomBytes(32).toString('base64url') : null;
+    db.prepare('DELETE FROM oauth_flows WHERE expires_at < ?').run(Date.now());
+    db.prepare('INSERT INTO oauth_flows (state_hash, provider, role, code_verifier, expires_at) VALUES (?, ?, ?, ?, ?)')
+      .run(hash(state), provider, role, codeVerifier, Date.now() + STATE_TTL_MS);
+    res.cookie('wv_oauth_state', state, { ...cookieOptions, maxAge: STATE_TTL_MS });
+    res.redirect(authorizationUrl(provider, config, callbackUrl(apiOrigin, provider), state, codeVerifier));
+  });
+
+  return router;
+}
+
 module.exports = {
   authorizationUrl,
   callbackUrl,
   connectOAuthIdentity,
+  createOAuthRouter,
   exchangeOAuthCode,
   getOAuthIdentity,
   hash,
