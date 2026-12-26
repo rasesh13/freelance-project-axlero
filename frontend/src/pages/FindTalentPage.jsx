@@ -22,10 +22,35 @@ import {
   Check,
 } from 'lucide-react';
 import { fetchTalents, fetchBookmarks, toggleBookmark, sendMessage, getAuthToken } from '../api/client';
-import { compareFiniteNumbers, normalizeTalent } from '../utils/marketplaceRecords';
+import { normalizeTalent } from '../utils/marketplaceRecords';
+
+const EMPTY_DIRECTORY_STATS = {
+  registeredTalentCount: 0,
+  verifiedTalentCount: 0,
+  averageTalentRating: 0,
+  totalVerifiedReviews: 0,
+  skillSpecializationCount: 0,
+};
+
+const EMPTY_CATEGORY_COUNTS = {
+  'All Categories': 0,
+  Development: 0,
+  'Design & Creative': 0,
+  'Data & Analytics': 0,
+  Marketing: 0,
+};
+
+function normalizeTalentDirectoryResponse(data) {
+  if (!data || !Array.isArray(data.talents) || !data.pagination || !data.stats || !data.categoryCounts) {
+    throw new Error('Talent directory returned an invalid response.');
+  }
+  return { ...data, talents: data.talents.map(normalizeTalent).filter(Boolean) };
+}
 
 export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, isLoggedIn = false }) {
-  const [talentsList, setTalentsList] = useState([]);
+  const [directoryData, setDirectoryData] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [failedFilterKey, setFailedFilterKey] = useState(null);
   const [talentsError, setTalentsError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
@@ -40,38 +65,109 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
   const authToken = isLoggedIn ? getAuthToken() : null;
   const [savedTalentState, setSavedTalentState] = useState({ token: null, ids: [] });
   const savedTalents = savedTalentState.token === authToken ? savedTalentState.ids : [];
-  const [visibleCount, setVisibleCount] = useState(6);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [isSendingMessage, setIsSendingMessage] = useState(false);
   const [messageError, setMessageError] = useState('');
+  const [filterRevision, setFilterRevision] = useState(0);
   const isMountedRef = useRef(false);
   const messageInFlightRef = useRef(false);
   const contactSessionRef = useRef(0);
   const messageSuccessTimeoutRef = useRef(null);
-  const loadMoreTimeoutRef = useRef(null);
+  const directoryAbortControllerRef = useRef(null);
+  const directoryRequestIdRef = useRef(0);
+  const loadMoreInFlightRef = useRef(false);
+
+  const directoryFilterKey = JSON.stringify([
+    filterRevision,
+    searchQuery,
+    selectedCategory,
+    selectedExperience,
+    selectedRateRange,
+    selectedLocation,
+    availableOnly,
+    verifiedOnly,
+    topRatedOnly,
+    sortBy,
+  ]);
+  const currentDirectory = directoryData?.filterKey === directoryFilterKey ? directoryData : null;
+  const talentsList = currentDirectory?.talents ?? [];
+  const pagination = currentDirectory?.pagination ?? null;
+  const directoryStats = directoryData?.stats ?? EMPTY_DIRECTORY_STATS;
+  const categoryCounts = directoryData?.categoryCounts ?? EMPTY_CATEGORY_COUNTS;
+  const isLoadingDirectory = isLoading || (!currentDirectory && failedFilterKey !== directoryFilterKey);
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      directoryAbortControllerRef.current?.abort();
       clearTimeout(messageSuccessTimeoutRef.current);
-      clearTimeout(loadMoreTimeoutRef.current);
     };
   }, []);
 
   useEffect(() => {
+    directoryAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    directoryAbortControllerRef.current = controller;
+    const requestId = ++directoryRequestIdRef.current;
     let active = true;
-    fetchTalents()
-      .then((data) => {
-        if (active && Array.isArray(data)) {
-          setTalentsList(data.map(normalizeTalent).filter(Boolean));
-        }
+    const timeout = setTimeout(() => {
+      setIsLoading(true);
+      setIsLoadingMore(false);
+      setTalentsError('');
+      loadMoreInFlightRef.current = false;
+      fetchTalents({
+        search: searchQuery.trim(),
+        category: selectedCategory,
+        experience: selectedExperience,
+        rateRange: selectedRateRange,
+        location: selectedLocation,
+        availableOnly,
+        verifiedOnly,
+        topRatedOnly,
+        sortBy,
+        page: 1,
+        limit: 6,
+        paginate: true,
+        signal: controller.signal,
       })
-      .catch((err) => {
-        if (active) setTalentsError(err.message || 'Could not load the talent directory.');
-      });
-    return () => { active = false; };
-  }, []);
+        .then(normalizeTalentDirectoryResponse)
+        .then((data) => {
+          if (active && requestId === directoryRequestIdRef.current) {
+            setDirectoryData({ ...data, filterKey: directoryFilterKey });
+            setFailedFilterKey(null);
+          }
+        })
+        .catch((err) => {
+          if (active && requestId === directoryRequestIdRef.current && err.name !== 'AbortError') {
+            setFailedFilterKey(directoryFilterKey);
+            setTalentsError(err.message || 'Could not load the talent directory.');
+          }
+        })
+        .finally(() => {
+          if (active && requestId === directoryRequestIdRef.current) setIsLoading(false);
+          if (directoryAbortControllerRef.current === controller) directoryAbortControllerRef.current = null;
+        });
+    }, searchQuery.trim() ? 250 : 0);
+
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      directoryAbortControllerRef.current?.abort();
+      if (directoryAbortControllerRef.current === controller) directoryAbortControllerRef.current = null;
+    };
+  }, [
+    directoryFilterKey,
+    searchQuery,
+    selectedCategory,
+    selectedExperience,
+    selectedRateRange,
+    selectedLocation,
+    availableOnly,
+    verifiedOnly,
+    topRatedOnly,
+    sortBy,
+  ]);
 
   useEffect(() => {
     if (!authToken) return undefined;
@@ -101,6 +197,11 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
     setOpenSections((prev) => ({ ...prev, [sec]: !prev[sec] }));
   };
 
+  const updateFilter = (setter, value) => {
+    setter(value);
+    setFilterRevision((revision) => revision + 1);
+  };
+
   const toggleSave = async (id, e) => {
     e.stopPropagation();
     if (!isLoggedIn || !getAuthToken()) {
@@ -124,17 +225,54 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
     setAvailableOnly(false);
     setVerifiedOnly(false);
     setTopRatedOnly(false);
-    setVisibleCount(6);
+    setFilterRevision((revision) => revision + 1);
   };
 
-  const handleLoadMore = () => {
-    clearTimeout(loadMoreTimeoutRef.current);
+  const handleLoadMore = async () => {
+    if (!pagination?.hasNext || isLoading || isLoadingMore || loadMoreInFlightRef.current) return;
+    loadMoreInFlightRef.current = true;
     setIsLoadingMore(true);
-    loadMoreTimeoutRef.current = setTimeout(() => {
-      if (!isMountedRef.current) return;
-      setVisibleCount((prev) => prev + 6);
-      setIsLoadingMore(false);
-    }, 300);
+    setTalentsError('');
+    const requestId = directoryRequestIdRef.current;
+    const controller = new AbortController();
+    directoryAbortControllerRef.current?.abort();
+    directoryAbortControllerRef.current = controller;
+    try {
+      const data = normalizeTalentDirectoryResponse(await fetchTalents({
+        search: searchQuery.trim(),
+        category: selectedCategory,
+        experience: selectedExperience,
+        rateRange: selectedRateRange,
+        location: selectedLocation,
+        availableOnly,
+        verifiedOnly,
+        topRatedOnly,
+        sortBy,
+        page: pagination.page + 1,
+        limit: pagination.limit,
+        paginate: true,
+        signal: controller.signal,
+      }));
+      if (requestId !== directoryRequestIdRef.current || controller.signal.aborted) return;
+      setDirectoryData((previous) => {
+        if (previous?.filterKey !== directoryFilterKey) return previous;
+        return {
+          ...data,
+          filterKey: directoryFilterKey,
+          talents: [...previous.talents, ...data.talents],
+        };
+      });
+    } catch (err) {
+      if (requestId === directoryRequestIdRef.current && err.name !== 'AbortError') {
+        setTalentsError(err.message || 'Could not load more talent profiles.');
+      }
+    } finally {
+      if (directoryAbortControllerRef.current === controller) directoryAbortControllerRef.current = null;
+      if (isMountedRef.current && requestId === directoryRequestIdRef.current) {
+        loadMoreInFlightRef.current = false;
+        setIsLoadingMore(false);
+      }
+    }
   };
 
   const closeContactModal = () => {
@@ -200,72 +338,11 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
     }
   };
 
-  // Filter & sort talents
-  const filteredTalents = talentsList.filter((t) => {
-    const name = t.name.toLowerCase();
-    const title = t.title.toLowerCase();
-    const location = t.location;
-    const query = searchQuery.toLowerCase();
-    const matchesSearch =
-      searchQuery === '' ||
-      name.includes(query) ||
-      title.includes(query) ||
-      t.skills.some((skill) => skill.toLowerCase().includes(query));
-
-    const matchesCategory =
-      selectedCategory === 'All Categories' || t.category === selectedCategory;
-
-    const matchesExperience =
-      selectedExperience === 'All' || t.experienceLevel === selectedExperience;
-
-    const matchesRate =
-      selectedRateRange === 'All' ||
-      (Number.isFinite(t.hourlyRate) && selectedRateRange === '< $35' && t.hourlyRate < 35) ||
-      (Number.isFinite(t.hourlyRate) && selectedRateRange === '$35 - $50' && t.hourlyRate >= 35 && t.hourlyRate <= 50) ||
-      (Number.isFinite(t.hourlyRate) && selectedRateRange === '> $50' && t.hourlyRate > 50);
-
-    const matchesLocation =
-      selectedLocation === 'All' ||
-      (selectedLocation === 'United States' && location.includes('United States')) ||
-      (selectedLocation === 'Europe' && (location.includes('UK') || location.includes('Germany'))) ||
-      (selectedLocation === 'Global (Remote)' && location.includes('Remote'));
-
-    const matchesAvailable = !availableOnly || t.available;
-    const matchesVerified = !verifiedOnly || t.verified;
-    const matchesTopRated = !topRatedOnly || (Number.isFinite(t.rating) && t.rating >= 4.9);
-
-    return (
-      matchesSearch &&
-      matchesCategory &&
-      matchesExperience &&
-      matchesRate &&
-      matchesLocation &&
-      matchesAvailable &&
-      matchesVerified &&
-      matchesTopRated
-    );
-  }).sort((a, b) => {
-    if (sortBy === 'Top Rated') return compareFiniteNumbers(a.rating, b.rating, 'desc');
-    if (sortBy === 'Most Reviews') return b.reviewsCount - a.reviewsCount;
-    if (sortBy === 'Rate: Low to High') return compareFiniteNumbers(a.hourlyRate, b.hourlyRate);
-    if (sortBy === 'Rate: High to Low') return compareFiniteNumbers(a.hourlyRate, b.hourlyRate, 'desc');
-    return 0;
-  });
-
   const viewProfile = (freelancer) => {
     setSelectedFreelancer(freelancer);
     setCurrentPage('profile');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-
-  const verifiedTalentCount = talentsList.filter((talent) => talent.verified).length;
-  const reviewedTalents = talentsList.filter((talent) => talent.reviewsCount > 0);
-  const ratedTalents = reviewedTalents.filter((talent) => Number.isFinite(talent.rating));
-  const totalVerifiedReviews = reviewedTalents.reduce((sum, talent) => sum + talent.reviewsCount, 0);
-  const averageTalentRating = ratedTalents.length > 0
-    ? ratedTalents.reduce((sum, talent) => sum + Number(talent.rating || 0), 0) / ratedTalents.length
-    : 0;
-  const skillSpecializationCount = new Set(talentsList.flatMap((talent) => talent.skills || [])).size;
 
   return (
     <div className="w-full min-h-screen bg-[#FFF9F5] text-[#171717] pb-24 relative">
@@ -326,7 +403,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => updateFilter(setSearchQuery, e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') document.getElementById('talent-results-grid')?.scrollIntoView({ behavior: 'smooth' });
                   }}
@@ -335,7 +412,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                 />
                 {searchQuery && (
                   <button
-                    onClick={() => setSearchQuery('')}
+                    onClick={() => updateFilter(setSearchQuery, '')}
                     className="text-xs text-[#999999] hover:text-[#171717] px-2 mr-1 transition-colors"
                   >
                     Clear
@@ -366,7 +443,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                 ].map((item) => (
                   <button
                     key={item.label}
-                    onClick={() => setSearchQuery(item.query)}
+                    onClick={() => updateFilter(setSearchQuery, item.query)}
                     className={`px-3 py-1.5 rounded-full border transition-all flex items-center gap-1.5 shadow-xs ${searchQuery === item.query
                       ? 'bg-[#F36B21] text-white border-[#F36B21]'
                       : 'bg-white hover:bg-[#FFF3EC] hover:border-[#FCE2D3] hover:text-[#F36B21] border-[#EAE2DC] text-[#444444]'
@@ -383,7 +460,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                 <span className="text-[#888888] font-medium mr-1">Quick Filters:</span>
                 <button
                   type="button"
-                  onClick={() => setAvailableOnly(!availableOnly)}
+                  onClick={() => updateFilter(setAvailableOnly, !availableOnly)}
                   className={`px-3 py-1.5 rounded-full border transition-all flex items-center gap-1.5 cursor-pointer shadow-xs ${availableOnly
                     ? 'bg-emerald-500 text-white border-emerald-500 font-semibold'
                     : 'bg-white hover:bg-[#FFF3EC] hover:border-[#FCE2D3] border-[#EAE2DC] text-[#444444]'
@@ -394,7 +471,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTopRatedOnly(!topRatedOnly)}
+                  onClick={() => updateFilter(setTopRatedOnly, !topRatedOnly)}
                   className={`px-3 py-1.5 rounded-full border transition-all flex items-center gap-1.5 cursor-pointer shadow-xs ${topRatedOnly
                     ? 'bg-[#171717] text-white border-[#171717] font-semibold'
                     : 'bg-white hover:bg-[#FFF3EC] hover:border-[#FCE2D3] border-[#EAE2DC] text-[#444444]'
@@ -405,7 +482,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                 </button>
                 <button
                   type="button"
-                  onClick={() => setVerifiedOnly(!verifiedOnly)}
+                  onClick={() => updateFilter(setVerifiedOnly, !verifiedOnly)}
                   className={`px-3 py-1.5 rounded-full border transition-all flex items-center gap-1.5 cursor-pointer shadow-xs ${verifiedOnly
                     ? 'bg-[#F36B21] text-white border-[#F36B21] font-semibold'
                     : 'bg-white hover:bg-[#FFF3EC] hover:border-[#FCE2D3] border-[#EAE2DC] text-[#444444]'
@@ -416,7 +493,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedRateRange(selectedRateRange === '< $35' ? 'All' : '< $35')}
+                  onClick={() => updateFilter(setSelectedRateRange, selectedRateRange === '< $35' ? 'All' : '< $35')}
                   className={`px-3 py-1.5 rounded-full border transition-all flex items-center gap-1.5 cursor-pointer shadow-xs ${selectedRateRange === '< $35'
                     ? 'bg-[#171717] text-white border-[#171717] font-semibold'
                     : 'bg-white hover:bg-[#FFF3EC] hover:border-[#FCE2D3] border-[#EAE2DC] text-[#444444]'
@@ -445,10 +522,10 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-lg font-extrabold text-[#171717] tracking-tight">{talentsList.length}</span>
+                    <span className="text-lg font-extrabold text-[#171717] tracking-tight">{directoryStats.registeredTalentCount}</span>
                     <CheckCircle2 className="w-4 h-4 text-[#F36B21] fill-[#FFF3EC]" />
                   </div>
-                  <span className="text-xs text-[#777777] font-medium">Registered Talents ({verifiedTalentCount} verified)</span>
+                  <span className="text-xs text-[#777777] font-medium">Registered Talents ({directoryStats.verifiedTalentCount} verified)</span>
                 </div>
               </div>
 
@@ -458,8 +535,8 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                   <Star className="w-5 h-5 fill-[#F36B21]" />
                 </div>
                 <div>
-                  <div className="text-lg font-extrabold text-[#171717] tracking-tight">{averageTalentRating > 0 ? `${averageTalentRating.toFixed(1)} / 5.0` : 'No ratings yet'}</div>
-                  <span className="text-xs text-[#777777] font-medium">From {totalVerifiedReviews} verified review{totalVerifiedReviews === 1 ? '' : 's'}</span>
+                  <div className="text-lg font-extrabold text-[#171717] tracking-tight">{directoryStats.averageTalentRating > 0 ? `${directoryStats.averageTalentRating.toFixed(1)} / 5.0` : 'No ratings yet'}</div>
+                  <span className="text-xs text-[#777777] font-medium">From {directoryStats.totalVerifiedReviews} verified review{directoryStats.totalVerifiedReviews === 1 ? '' : 's'}</span>
                 </div>
               </div>
 
@@ -470,7 +547,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-lg font-extrabold text-[#171717] tracking-tight">{skillSpecializationCount}</span>
+                    <span className="text-lg font-extrabold text-[#171717] tracking-tight">{directoryStats.skillSpecializationCount}</span>
                     <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                       Live Profiles
                     </span>
@@ -539,18 +616,18 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                 {openSections.category && (
                   <div className="space-y-2 pt-1">
                     {[
-                      { name: 'All Categories', count: talentsList.length },
-                      { name: 'Development', count: talentsList.filter((talent) => talent.category === 'Development').length },
-                      { name: 'Design & Creative', count: talentsList.filter((talent) => talent.category === 'Design & Creative').length },
-                      { name: 'Data & Analytics', count: talentsList.filter((talent) => talent.category === 'Data & Analytics').length },
-                      { name: 'Marketing', count: talentsList.filter((talent) => talent.category === 'Marketing').length },
+                      { name: 'All Categories', count: categoryCounts['All Categories'] },
+                      { name: 'Development', count: categoryCounts.Development },
+                      { name: 'Design & Creative', count: categoryCounts['Design & Creative'] },
+                      { name: 'Data & Analytics', count: categoryCounts['Data & Analytics'] },
+                      { name: 'Marketing', count: categoryCounts.Marketing },
                     ].map((cat) => {
                       const isSelected = selectedCategory === cat.name;
                       return (
                         <button
                           key={cat.name}
                           type="button"
-                          onClick={() => setSelectedCategory(cat.name)}
+                          onClick={() => updateFilter(setSelectedCategory, cat.name)}
                           className="w-full flex items-center justify-between text-xs cursor-pointer group py-0.5"
                         >
                           <div className="flex items-center gap-2.5">
@@ -601,7 +678,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                         <button
                           key={exp}
                           type="button"
-                          onClick={() => setSelectedExperience(exp)}
+                          onClick={() => updateFilter(setSelectedExperience, exp)}
                           className="w-full flex items-center gap-2.5 text-xs cursor-pointer group py-0.5"
                         >
                           <span
@@ -649,7 +726,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                         <button
                           key={rate}
                           type="button"
-                          onClick={() => setSelectedRateRange(rate)}
+                          onClick={() => updateFilter(setSelectedRateRange, rate)}
                           className="w-full flex items-center gap-2.5 text-xs cursor-pointer group py-0.5"
                         >
                           <span
@@ -697,7 +774,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                         <button
                           key={loc}
                           type="button"
-                          onClick={() => setSelectedLocation(loc)}
+                          onClick={() => updateFilter(setSelectedLocation, loc)}
                           className="w-full flex items-center gap-2.5 text-xs cursor-pointer group py-0.5"
                         >
                           <span
@@ -731,7 +808,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
               <h2 className="text-xl sm:text-2xl font-bold text-[#171717] flex items-center gap-2">
                 <span className="text-[#F36B21] font-extrabold">
-                  {filteredTalents.length}
+                  {pagination?.total ?? 0}
                 </span>
                 <span>Talents Found</span>
               </h2>
@@ -766,7 +843,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                   <span className="hidden sm:inline font-medium">Sort by:</span>
                   <select
                     value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value)}
+                    onChange={(e) => updateFilter(setSortBy, e.target.value)}
                     className="px-3 py-1.5 bg-white border border-[#EAE2DC] rounded-xl text-xs font-semibold text-[#171717] focus:outline-none focus:border-[#F36B21] shadow-xs cursor-pointer"
                   >
                     <option value="Top Rated">Top Rated</option>
@@ -778,6 +855,12 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
               </div>
             </div>
 
+            {isLoadingDirectory && (
+              <p role="status" className="text-sm text-[#777777] py-3">
+                Loading talent directory...
+              </p>
+            )}
+
             {/* Talent Cards Grid */}
             <div
               id="talent-results-grid"
@@ -787,7 +870,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
                   : 'space-y-4'
               }
             >
-              {filteredTalents.slice(0, visibleCount).map((t) => {
+              {talentsList.map((t) => {
                 const isSaved = savedTalents.includes(t.id);
 
                 if (viewMode === 'list') {
@@ -1020,7 +1103,7 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
             </div>
 
             {/* Empty State */}
-            {filteredTalents.length === 0 && (
+            {!isLoadingDirectory && talentsList.length === 0 && (
               <div className="text-center py-16 bg-white rounded-3xl border border-[#EAE2DC] p-8 shadow-xs">
                 <Search className="w-12 h-12 text-[#F36B21] mx-auto mb-3 opacity-60" />
                 <h3 className="text-base font-bold text-[#171717]">No talents match your criteria</h3>
@@ -1037,17 +1120,17 @@ export default function FindTalentPage({ setCurrentPage, setSelectedFreelancer, 
             )}
 
             {/* Load More Section */}
-            {filteredTalents.length > 0 && (
+            {talentsList.length > 0 && pagination && (
               <div className="pt-8 text-center border-t border-[#EAE2DC]">
                 <p className="text-xs text-[#777777] mb-3">
-                  Showing <span className="font-bold text-[#171717]">{Math.min(visibleCount, filteredTalents.length)}</span> of{' '}
-                  <span className="font-bold text-[#F36B21]">{filteredTalents.length}</span> matching live talent profile{filteredTalents.length === 1 ? '' : 's'}
+                  Showing <span className="font-bold text-[#171717]">{talentsList.length}</span> of{' '}
+                  <span className="font-bold text-[#F36B21]">{pagination.total}</span> matching live talent profile{pagination.total === 1 ? '' : 's'}
                 </p>
-                {visibleCount < filteredTalents.length ? (
+                {pagination.hasNext ? (
                   <button
                     type="button"
                     onClick={handleLoadMore}
-                    disabled={isLoadingMore}
+                    disabled={isLoadingMore || isLoading}
                     className="px-7 py-3 rounded-full border border-[#EAE2DC] bg-white hover:bg-[#FFF3EC] hover:border-[#FCE2D3] text-[#171717] hover:text-[#F36B21] text-xs font-semibold transition-all shadow-xs inline-flex items-center gap-2 cursor-pointer"
                   >
                     {isLoadingMore && <span className="w-3.5 h-3.5 border-2 border-[#F36B21] border-t-transparent rounded-full animate-spin" />}
