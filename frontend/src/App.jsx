@@ -10,6 +10,7 @@ import {
   getStoredUser,
   authGetMe,
   authLogout,
+  completeOAuthSignIn,
   getAuthToken,
   fetchTalents,
   //fetchProjects,
@@ -135,6 +136,28 @@ export default function App() {
     };
     window.addEventListener('workverse:unauthorized', handleUnauthorized);
     return () => window.removeEventListener('workverse:unauthorized', handleUnauthorized);
+  }, []);
+
+  useEffect(() => {
+    if (!window.location.hash.startsWith('#oauth=')) return;
+    const code = window.location.hash.slice('#oauth='.length);
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#auth`);
+    authLogout();
+    completeOAuthSignIn(code)
+      .then(({ user }) => {
+        if (!user) throw new Error('No account was returned');
+        setCurrentUser(user);
+        setUserRole(user.role);
+        setIsLoggedIn(true);
+        setAuthNotice('');
+        setCurrentPage('projects');
+        setHash('projects');
+      })
+      .catch(() => {
+        setAuthNotice('Social sign-in expired or failed. Please try again.');
+        setCurrentPage('auth');
+        setHash('auth');
+      });
   }, []);
 
   // Verify session and hydrate initial defaults from live backend on mount
