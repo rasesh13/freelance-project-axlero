@@ -9,6 +9,7 @@
 const assert = require('node:assert');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { createHash } = require('node:crypto');
 
 const BASE_URL = process.env.TEST_API_URL || 'http://localhost:5000';
 
@@ -214,6 +215,25 @@ async function runApiTestSuite() {
     const invalidCallback = await request('/api/auth/oauth/google/callback?state=wrong&code=unused', { redirect: 'manual' });
     assert.strictEqual(invalidCallback.status, 302);
     assert.match(invalidCallback.headers.get('location'), /oauth_error=invalid_state/);
+  });
+
+  await test('OAuth one-time session code cannot be replayed', async () => {
+    const oneTimeCode = Buffer.alloc(32, 7).toString('base64url');
+    const codeHash = createHash('sha256').update(oneTimeCode).digest('hex');
+    const database = new DatabaseSync(path.resolve(process.env.WORKVERSE_DB_PATH || path.join(__dirname, 'database.sqlite')));
+    database.prepare('INSERT INTO oauth_sessions (code_hash, user_id, expires_at) VALUES (?, ?, ?)')
+      .run(codeHash, currentTestUser.id, Date.now() + 60000);
+    database.close();
+    const first = await request('/api/auth/oauth/session', {
+      method: 'POST', body: JSON.stringify({ code: oneTimeCode }),
+    });
+    assert.strictEqual(first.status, 200);
+    assert.strictEqual(first.data.user.id, currentTestUser.id);
+    assert.strictEqual(typeof first.data.token, 'string');
+    const replay = await request('/api/auth/oauth/session', {
+      method: 'POST', body: JSON.stringify({ code: oneTimeCode }),
+    });
+    assert.strictEqual(replay.status, 401);
   });
 
   await test('PATCH /api/auth/profile rejects oversized public text', async () => {
