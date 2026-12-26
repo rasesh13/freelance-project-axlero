@@ -9,7 +9,7 @@
 const assert = require('node:assert');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 
 const BASE_URL = process.env.TEST_API_URL || 'http://localhost:5000';
 
@@ -120,6 +120,65 @@ async function request(path, options = {}) {
   };
 }
 
+async function withTalentPaginationFixtures(run) {
+  const testDbPath = process.env.WORKVERSE_DB_PATH
+    ? path.resolve(process.env.WORKVERSE_DB_PATH)
+    : path.resolve(__dirname, 'database.sqlite');
+  const testDb = new DatabaseSync(testDbPath);
+  const ids = [];
+  const prefix = `talent-pagination-${randomUUID()}`;
+  const fixtures = [
+    { suffix: 'alpha', name: 'Pagination Fixture Alpha', rating: 4.8, reviews: 10, rate: 25, location: 'New York, United States', available: 1, verified: 1, category: 'Development' },
+    { suffix: 'bravo', name: 'Pagination Fixture Bravo', rating: 5, reviews: 20, rate: 35, location: 'London, UK', available: 0, verified: 1, category: 'Design & Creative' },
+    { suffix: 'charlie', name: 'Pagination Fixture Charlie', rating: 4.9, reviews: 30, rate: 50, location: 'Munich, Germany', available: 1, verified: 0, category: 'Data & Analytics' },
+    { suffix: 'delta', name: 'Pagination Fixture Delta', rating: 4.8, reviews: 40, rate: 51, location: 'Remote', available: 1, verified: 1, category: 'Marketing' },
+    { suffix: 'echo', name: 'Pagination Fixture Echo', rating: 4.95, reviews: 50, rate: 34, location: 'Canada', available: 0, verified: 1, category: 'Development' },
+    { suffix: 'foxtrot', name: 'Pagination Fixture Foxtrot', rating: 4.6, reviews: 60, rate: 70, location: 'United States Remote', available: 1, verified: 0, category: 'Design & Creative' },
+    { suffix: 'golf', name: 'Pagination Fixture Golf', rating: 4.9, reviews: 70, rate: 45, location: 'Berlin, Germany Remote', available: 0, verified: 1, category: 'Data & Analytics' },
+    { suffix: 'hotel', name: 'Pagination Fixture Hotel', rating: 4.2, reviews: 80, rate: 60, location: 'India', available: 1, verified: 1, category: 'Marketing' },
+  ];
+
+  try {
+    const freelancer = testDb.prepare("SELECT id FROM users WHERE role = 'freelancer' LIMIT 1").get();
+    assert(freelancer, 'A freelancer account is required for talent pagination tests');
+    const insert = testDb.prepare(`
+      INSERT INTO talents (
+        id, user_id, name, title, verified, available, rating, reviews_count,
+        hourly_rate, location, category, experience_level, skills, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    fixtures.forEach((fixture, index) => {
+      const id = `${prefix}-${fixture.suffix}`;
+      ids.push(id);
+      insert.run(
+        id,
+        freelancer.id,
+        fixture.name,
+        `Pagination Directory ${fixture.suffix}`,
+        fixture.verified,
+        fixture.available,
+        fixture.rating,
+        fixture.reviews,
+        fixture.rate,
+        fixture.location,
+        fixture.category,
+        'Pagination Test',
+        JSON.stringify([`${prefix}-skill-${fixture.suffix}`, 'Shared Fixture Skill']),
+        `2026-01-01 00:00:${String(index).padStart(2, '0')}`
+      );
+    });
+    return await run({ testDb, prefix, fixtures, ids });
+  } finally {
+    for (const id of ids) testDb.prepare('DELETE FROM talents WHERE id = ?').run(id);
+    testDb.close();
+  }
+}
+
+function requestPaginatedTalents(filters = {}) {
+  const params = new URLSearchParams({ paginate: 'true', ...filters });
+  return request(`/api/talents?${params}`);
+}
+
 async function runApiTestSuite() {
   console.log('\n======================================================================');
   console.log('🚀 WORKVERSE REST API INTEGRATION SUITE');
@@ -167,6 +226,165 @@ async function runApiTestSuite() {
       assert.strictEqual(res.status, 400, `Expected invalid filter ${query} to be rejected`);
     }
     assert.strictEqual((await request('/api/talents?search=developer')).status, 200);
+  });
+
+  await test('GET /api/talents searches skills and tolerates malformed skills JSON', async () => {
+    const testDbPath = process.env.WORKVERSE_DB_PATH
+      ? path.resolve(process.env.WORKVERSE_DB_PATH)
+      : path.resolve(__dirname, 'database.sqlite');
+    const testDb = new DatabaseSync(testDbPath);
+    const talent = testDb.prepare('SELECT id, skills FROM talents LIMIT 1').get();
+    try {
+      assert(talent, 'A talent record is required for the malformed-skills test');
+      const search = `skills-json-guard-${Date.now()}`;
+      testDb.prepare('UPDATE talents SET skills = ? WHERE id = ?').run(JSON.stringify([`${search}-skill`]), talent.id);
+      const matching = await request(`/api/talents?search=${encodeURIComponent(search)}`);
+      assert.strictEqual(matching.status, 200);
+      assert(matching.data.some((row) => row.id === talent.id), 'Valid JSON skills should be searchable');
+
+      testDb.prepare('UPDATE talents SET skills = ? WHERE id = ?').run('{malformed', talent.id);
+      const res = await request(`/api/talents?search=${encodeURIComponent(`${search}-malformed`)}`);
+      assert.strictEqual(res.status, 200, 'Malformed stored skills must not fail directory searches');
+      assert(Array.isArray(res.data));
+      assert(!res.data.some((row) => row.id === talent.id), 'Malformed skills should not produce a skill match');
+    } finally {
+      if (talent) testDb.prepare('UPDATE talents SET skills = ? WHERE id = ?').run(talent.skills, talent.id);
+      testDb.close();
+    }
+  });
+
+  await test('GET /api/talents retains the legacy plain-array response', async () => {
+    const res = await request('/api/talents');
+    assert.strictEqual(res.status, 200);
+    assert(Array.isArray(res.data));
+  });
+
+  await test('GET /api/talents paginates with default page size and global metadata', async () => {
+    await withTalentPaginationFixtures(async ({ testDb, ids }) => {
+      const first = await requestPaginatedTalents({ experience: 'Pagination Test' });
+      assert.strictEqual(first.status, 200);
+      assert.deepStrictEqual(Object.keys(first.data).sort(), ['categoryCounts', 'pagination', 'stats', 'talents']);
+      assert.strictEqual(first.data.pagination.page, 1);
+      assert.strictEqual(first.data.pagination.limit, 6);
+      assert.strictEqual(first.data.pagination.total, ids.length);
+      assert.strictEqual(first.data.pagination.totalPages, 2);
+      assert.strictEqual(first.data.pagination.hasNext, true);
+      assert.strictEqual(first.data.pagination.hasPrev, false);
+      assert.strictEqual(first.data.talents.length, 6);
+
+      const expectedGlobalStats = testDb.prepare(`
+        SELECT
+          COUNT(*) AS registered,
+          SUM(CASE WHEN t.verified THEN 1 ELSE 0 END) AS verified,
+          SUM(CASE WHEN t.reviews_count > 0 THEN t.reviews_count ELSE 0 END) AS reviews,
+          AVG(CASE WHEN t.reviews_count > 0 THEN t.rating END) AS average_rating
+        FROM talents t JOIN users u ON u.id = t.user_id AND u.role = 'freelancer'
+      `).get();
+      assert.strictEqual(first.data.stats.registeredTalentCount, expectedGlobalStats.registered);
+      assert.strictEqual(first.data.stats.verifiedTalentCount, expectedGlobalStats.verified);
+      assert.strictEqual(first.data.stats.totalVerifiedReviews, expectedGlobalStats.reviews);
+      assert.strictEqual(first.data.stats.averageTalentRating, expectedGlobalStats.average_rating);
+      assert(Number.isInteger(first.data.stats.skillSpecializationCount));
+      assert.strictEqual(first.data.categoryCounts['All Categories'], expectedGlobalStats.registered);
+      assert.strictEqual(first.data.categoryCounts.Development, testDb.prepare(`
+        SELECT COUNT(*) AS count FROM talents t JOIN users u ON u.id = t.user_id AND u.role = 'freelancer'
+        WHERE t.category = 'Development'
+      `).get().count);
+
+      const second = await requestPaginatedTalents({ experience: 'Pagination Test', page: '2' });
+      assert.strictEqual(second.data.pagination.page, 2);
+      assert.strictEqual(second.data.pagination.limit, 6);
+      assert.strictEqual(second.data.pagination.total, ids.length);
+      assert.strictEqual(second.data.pagination.totalPages, 2);
+      assert.strictEqual(second.data.pagination.hasNext, false);
+      assert.strictEqual(second.data.pagination.hasPrev, true);
+      assert.strictEqual(second.data.talents.length, 2);
+      const firstIds = new Set(first.data.talents.map((talent) => talent.id));
+      assert(second.data.talents.every((talent) => !firstIds.has(talent.id)), 'Page 2 must not repeat page 1 records');
+    });
+  });
+
+  await test('GET /api/talents applies search, category, and experience filters before pagination', async () => {
+    await withTalentPaginationFixtures(async ({ prefix, ids }) => {
+      const res = await requestPaginatedTalents({
+        search: prefix,
+        category: 'Development',
+        experience: 'Pagination Test',
+        limit: '100',
+      });
+      assert.strictEqual(res.status, 200);
+      assert.deepStrictEqual(res.data.talents.map((talent) => talent.id).sort(), [ids[0], ids[4]].sort());
+      assert.strictEqual(res.data.pagination.total, 2);
+    });
+  });
+
+  await test('GET /api/talents applies rate, location, availability, verification, and rating filters', async () => {
+    await withTalentPaginationFixtures(async ({ ids }) => {
+      const cases = [
+        [{ rateRange: '< $35' }, [ids[0], ids[4]]],
+        [{ rateRange: '$35 - $50' }, [ids[1], ids[2], ids[6]]],
+        [{ rateRange: '> $50' }, [ids[3], ids[5], ids[7]]],
+        [{ location: 'United States' }, [ids[0], ids[5]]],
+        [{ location: 'Europe' }, [ids[1], ids[2], ids[6]]],
+        [{ location: 'Global (Remote)' }, [ids[3], ids[5], ids[6]]],
+        [{ availableOnly: 'true' }, [ids[0], ids[2], ids[3], ids[5], ids[7]]],
+        [{ verifiedOnly: 'true' }, [ids[0], ids[1], ids[3], ids[4], ids[6], ids[7]]],
+        [{ topRatedOnly: 'true' }, [ids[1], ids[2], ids[4], ids[6]]],
+      ];
+      for (const [filters, expectedIds] of cases) {
+        const res = await requestPaginatedTalents({ experience: 'Pagination Test', ...filters });
+        assert.strictEqual(res.status, 200);
+        assert.deepStrictEqual(res.data.talents.map((talent) => talent.id).sort(), expectedIds.sort());
+        assert.strictEqual(res.data.pagination.total, expectedIds.length);
+      }
+    });
+  });
+
+  await test('GET /api/talents supports all four server-side sort modes', async () => {
+    await withTalentPaginationFixtures(async ({ ids }) => {
+      const cases = [
+        ['Top Rated', [ids[1], ids[4], ids[6], ids[2], ids[3], ids[0], ids[5], ids[7]]],
+        ['Most Reviews', [ids[7], ids[6], ids[5], ids[4], ids[3], ids[2], ids[1], ids[0]]],
+        ['Rate: Low to High', [ids[0], ids[4], ids[1], ids[6], ids[2], ids[3], ids[7], ids[5]]],
+        ['Rate: High to Low', [ids[5], ids[7], ids[3], ids[2], ids[6], ids[1], ids[4], ids[0]]],
+      ];
+      for (const [sortBy, expectedIds] of cases) {
+        const res = await requestPaginatedTalents({
+          experience: 'Pagination Test',
+          sortBy,
+          limit: '100',
+        });
+        assert.strictEqual(res.status, 200);
+        assert.deepStrictEqual(res.data.talents.map((talent) => talent.id), expectedIds);
+      }
+    });
+  });
+
+  await test('GET /api/talents rejects malformed, duplicate, and unsupported pagination filters', async () => {
+    const invalidQueries = [
+      'page=0',
+      'page=-1',
+      'page=1.5',
+      'page=not-a-number',
+      'page=9007199254740992',
+      'limit=0',
+      'limit=101',
+      'limit=2.5',
+      'availableOnly=yes',
+      'verifiedOnly=1',
+      'topRatedOnly=TRUE',
+      'paginate=1',
+      'rateRange=invalid',
+      'location=Asia',
+      'sortBy=rating-desc',
+      'page=1&page=2',
+      'rateRange=All&rateRange=All',
+      'unsupported=value',
+    ];
+    for (const query of invalidQueries) {
+      const res = await request(`/api/talents?paginate=true&${query}`);
+      assert.strictEqual(res.status, 400, `Expected invalid filter ${query} to be rejected`);
+    }
   });
 
   // -------------------------------------------------------------------------

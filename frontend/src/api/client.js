@@ -318,13 +318,36 @@ export async function saveSettings(settingsData) {
 // ==========================================
 // TALENTS DIRECTORY API
 // ==========================================
-export async function fetchTalents({ search = '', category = '', experience = '' } = {}) {
+export async function fetchTalents({
+  search = '',
+  category = '',
+  experience = '',
+  rateRange,
+  location,
+  availableOnly,
+  verifiedOnly,
+  topRatedOnly,
+  sortBy,
+  page,
+  limit,
+  paginate,
+  signal,
+} = {}) {
   const params = new URLSearchParams();
-  if (search) params.append('search', search);
+  if (search && search.trim()) params.append('search', search.trim());
   if (category) params.append('category', category);
   if (experience) params.append('experience', experience);
+  if (rateRange) params.append('rateRange', rateRange);
+  if (location) params.append('location', location);
+  if (typeof availableOnly === 'boolean') params.append('availableOnly', String(availableOnly));
+  if (typeof verifiedOnly === 'boolean') params.append('verifiedOnly', String(verifiedOnly));
+  if (typeof topRatedOnly === 'boolean') params.append('topRatedOnly', String(topRatedOnly));
+  if (sortBy) params.append('sortBy', sortBy);
+  if (page !== undefined) params.append('page', String(page));
+  if (limit !== undefined) params.append('limit', String(limit));
+  if (paginate === true) params.append('paginate', 'true');
   const qs = params.toString() ? `?${params.toString()}` : '';
-  return await request(`/talents${qs}`);
+  return await request(`/talents${qs}`, { signal });
 }
 
 export async function fetchTalentById(id) {

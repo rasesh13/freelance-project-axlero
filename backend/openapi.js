@@ -186,12 +186,75 @@ function getOpenApiSpec(port = 5000) {
       '/api/talents': {
         get: {
           tags: ['Talents & Projects'],
-          summary: 'List registered freelancers with their live profiles',
+          summary: 'Filter and sort registered freelancers, optionally paginated',
           parameters: [
-            { name: 'search', in: 'query', schema: { type: 'string', default: '' } },
-            { name: 'category', in: 'query', schema: { type: 'string', default: '' } },
+            { name: 'search', in: 'query', description: 'Case-insensitive search across freelancer names, titles, and skills', schema: { type: 'string', maxLength: 100, default: '' } },
+            { name: 'category', in: 'query', schema: { type: 'string', maxLength: 100, default: '' } },
+            { name: 'experience', in: 'query', schema: { type: 'string', maxLength: 100, default: '' } },
+            { name: 'rateRange', in: 'query', description: '< $35 means below 35; $35 - $50 includes both endpoints; > $50 means above 50', schema: { type: 'string', enum: ['All', '< $35', '$35 - $50', '> $50'], default: 'All' } },
+            { name: 'location', in: 'query', description: 'United States matches locations containing United States; Europe matches UK or Germany; Global (Remote) matches Remote', schema: { type: 'string', enum: ['All', 'United States', 'Europe', 'Global (Remote)'], default: 'All' } },
+            { name: 'availableOnly', in: 'query', schema: { type: 'string', enum: ['true', 'false'], default: 'false' } },
+            { name: 'verifiedOnly', in: 'query', schema: { type: 'string', enum: ['true', 'false'], default: 'false' } },
+            { name: 'topRatedOnly', in: 'query', description: 'Only talents rated 4.9 or higher', schema: { type: 'string', enum: ['true', 'false'], default: 'false' } },
+            { name: 'sortBy', in: 'query', description: 'Top Rated: rating DESC, reviews_count DESC, created_at DESC; Most Reviews: reviews_count DESC, rating DESC, created_at DESC; Rate: Low to High: hourly_rate ASC, rating DESC; Rate: High to Low: hourly_rate DESC, rating DESC', schema: { type: 'string', enum: ['Top Rated', 'Most Reviews', 'Rate: Low to High', 'Rate: High to Low'], default: 'Top Rated' } },
+            { name: 'paginate', in: 'query', description: 'Set true for a paginated object; omitted or false preserves the legacy array response', schema: { type: 'string', enum: ['true', 'false'], default: 'false' } },
+            { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+            { name: 'limit', in: 'query', description: 'Maximum records per page (1 to 100)', schema: { type: 'integer', minimum: 1, maximum: 100, default: 6 } },
           ],
-          responses: { 200: { description: 'Talents array' } },
+          responses: {
+            200: {
+              description: 'Legacy array unless paginate=true; paginated responses include page data and global metadata',
+              content: {
+                'application/json': {
+                  schema: {
+                    oneOf: [
+                      { type: 'array', items: { type: 'object', description: 'Formatted talent record' } },
+                      {
+                        type: 'object',
+                        required: ['talents', 'pagination', 'stats', 'categoryCounts'],
+                        properties: {
+                          talents: { type: 'array', items: { type: 'object', description: 'Formatted talent record' } },
+                          pagination: {
+                            type: 'object',
+                            required: ['page', 'limit', 'total', 'totalPages', 'hasNext', 'hasPrev'],
+                            properties: {
+                              page: { type: 'integer', example: 1 },
+                              limit: { type: 'integer', example: 6 },
+                              total: { type: 'integer', example: 18 },
+                              totalPages: { type: 'integer', example: 3 },
+                              hasNext: { type: 'boolean', example: true },
+                              hasPrev: { type: 'boolean', example: false },
+                            },
+                          },
+                          stats: {
+                            type: 'object',
+                            properties: {
+                              registeredTalentCount: { type: 'integer', example: 18 },
+                              verifiedTalentCount: { type: 'integer', example: 15 },
+                              totalVerifiedReviews: { type: 'integer', example: 1240 },
+                              averageTalentRating: { type: 'number', example: 4.8 },
+                              skillSpecializationCount: { type: 'integer', example: 42 },
+                            },
+                          },
+                          categoryCounts: {
+                            type: 'object',
+                            properties: {
+                              'All Categories': { type: 'integer', example: 18 },
+                              Development: { type: 'integer', example: 8 },
+                              'Design & Creative': { type: 'integer', example: 4 },
+                              'Data & Analytics': { type: 'integer', example: 3 },
+                              Marketing: { type: 'integer', example: 3 },
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+            400: { description: 'Invalid, duplicate, or unsupported talent filter' },
+          },
         },
       },
       '/api/talents/{id}': {

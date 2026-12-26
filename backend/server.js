@@ -1021,33 +1021,206 @@ app.put('/api/settings', authenticateToken, (req, res) => {
 // ==========================================
 app.get('/api/talents', (req, res) => {
   try {
-    const { search, category, experience } = req.query;
+    const {
+      search,
+      category,
+      experience,
+      rateRange = 'All',
+      location = 'All',
+      availableOnly,
+      verifiedOnly,
+      topRatedOnly,
+      sortBy = 'Top Rated',
+      paginate,
+    } = req.query;
+    const allowedParameters = new Set([
+      'search',
+      'category',
+      'experience',
+      'rateRange',
+      'location',
+      'availableOnly',
+      'verifiedOnly',
+      'topRatedOnly',
+      'sortBy',
+      'page',
+      'limit',
+      'paginate',
+    ]);
+    if (Object.keys(req.query).some((key) => !allowedParameters.has(key))) {
+      return res.status(400).json({ error: 'Unsupported talent filter' });
+    }
     if ([search, category, experience].some((value) => value !== undefined && (typeof value !== 'string' || value.length > 100))) {
       return res.status(400).json({ error: 'Talent filters must be text of 100 characters or fewer' });
     }
-    let rows = db.prepare(`
-      SELECT t.* FROM talents t
-      JOIN users u ON u.id = t.user_id AND u.role = 'freelancer'
-      ORDER BY t.rating DESC, t.reviews_count DESC, t.created_at DESC
-    `).all().map(formatTalentRow);
+    const booleanParameters = ['availableOnly', 'verifiedOnly', 'topRatedOnly', 'paginate'];
+    if (booleanParameters.some((key) => req.query[key] !== undefined && !['true', 'false'].includes(req.query[key]))) {
+      return res.status(400).json({ error: 'Talent boolean filters must be true or false' });
+    }
+    if (!['All', '< $35', '$35 - $50', '> $50'].includes(rateRange)) {
+      return res.status(400).json({ error: 'Invalid talent rate range' });
+    }
+    if (!['All', 'United States', 'Europe', 'Global (Remote)'].includes(location)) {
+      return res.status(400).json({ error: 'Invalid talent location' });
+    }
+    const sortOrders = {
+      'Top Rated': 't.rating DESC, t.reviews_count DESC, t.created_at DESC',
+      'Most Reviews': 't.reviews_count DESC, t.rating DESC, t.created_at DESC',
+      'Rate: Low to High': 't.hourly_rate ASC, t.rating DESC',
+      'Rate: High to Low': 't.hourly_rate DESC, t.rating DESC',
+    };
+    if (typeof sortBy !== 'string' || !Object.hasOwn(sortOrders, sortBy)) {
+      return res.status(400).json({ error: 'Invalid talent sort order' });
+    }
 
+    const parsePositiveInteger = (value) => {
+      if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null;
+      const parsed = Number(value);
+      return Number.isSafeInteger(parsed) ? parsed : null;
+    };
+    const page = req.query.page === undefined ? 1 : parsePositiveInteger(req.query.page);
+    const limit = req.query.limit === undefined ? 6 : parsePositiveInteger(req.query.limit);
+    if (page === null || limit === null || limit > 100 || !Number.isSafeInteger((page - 1) * limit)) {
+      return res.status(400).json({ error: 'Page and limit must be positive integers; limit cannot exceed 100' });
+    }
+
+    const filters = [];
+    const params = [];
     if (category && category !== 'All Categories') {
-      rows = rows.filter((t) => t.category === category);
+      filters.push('t.category = ?');
+      params.push(category);
     }
     if (experience && experience !== 'All') {
-      rows = rows.filter((t) => t.experienceLevel === experience);
+      filters.push('t.experience_level = ?');
+      params.push(experience);
     }
     if (search && search.trim()) {
       const q = search.trim().toLowerCase();
-      rows = rows.filter(
-        (t) =>
-          t.name.toLowerCase().includes(q) ||
-          t.title.toLowerCase().includes(q) ||
-          t.skills.some((s) => s.toLowerCase().includes(q))
-      );
+      filters.push(`(
+        instr(lower(t.name), ?) > 0
+        OR instr(lower(t.title), ?) > 0
+        OR EXISTS (
+          SELECT 1
+          FROM json_each(
+            CASE
+              WHEN json_valid(t.skills) THEN
+                CASE WHEN json_type(t.skills) = 'array' THEN t.skills ELSE '[]' END
+              ELSE '[]'
+            END
+          ) AS skill
+          WHERE typeof(skill.value) = 'text'
+            AND instr(lower(skill.value), ?) > 0
+        )
+      )`);
+      params.push(q, q, q);
+    }
+    if (rateRange === '< $35') {
+      filters.push('t.hourly_rate < ?');
+      params.push(35);
+    } else if (rateRange === '$35 - $50') {
+      filters.push('t.hourly_rate >= ? AND t.hourly_rate <= ?');
+      params.push(35, 50);
+    } else if (rateRange === '> $50') {
+      filters.push('t.hourly_rate > ?');
+      params.push(50);
+    }
+    if (location === 'United States') {
+      filters.push("instr(COALESCE(t.location, ''), ?) > 0");
+      params.push('United States');
+    } else if (location === 'Europe') {
+      filters.push("(instr(COALESCE(t.location, ''), ?) > 0 OR instr(COALESCE(t.location, ''), ?) > 0)");
+      params.push('UK', 'Germany');
+    } else if (location === 'Global (Remote)') {
+      filters.push("instr(COALESCE(t.location, ''), ?) > 0");
+      params.push('Remote');
+    }
+    if (availableOnly === 'true') filters.push('t.available != 0');
+    if (verifiedOnly === 'true') filters.push('t.verified != 0');
+    if (topRatedOnly === 'true') {
+      filters.push('t.rating >= ?');
+      params.push(4.9);
     }
 
-    res.json(rows);
+    const whereClause = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
+    const directoryFrom = `
+      FROM talents t
+      JOIN users u ON u.id = t.user_id AND u.role = 'freelancer'
+    `;
+    const total = db.prepare(`
+      SELECT COUNT(*) AS total
+      ${directoryFrom}
+      ${whereClause}
+    `).get(...params).total;
+    const queryParams = paginate === 'true' ? [...params, limit, (page - 1) * limit] : params;
+    const rows = db.prepare(`
+      SELECT t.* FROM talents t
+      JOIN users u ON u.id = t.user_id AND u.role = 'freelancer'
+      ${whereClause}
+      ORDER BY ${sortOrders[sortBy]}, t.id ASC
+      ${paginate === 'true' ? 'LIMIT ? OFFSET ?' : ''}
+    `).all(...queryParams);
+
+    if (paginate !== 'true') {
+      return res.json(rows.map(formatTalentRow));
+    }
+
+    const globalStats = db.prepare(`
+      SELECT
+        COUNT(*) AS registered_talent_count,
+        COALESCE(SUM(CASE WHEN t.verified THEN 1 ELSE 0 END), 0) AS verified_talent_count,
+        COALESCE(SUM(CASE WHEN t.reviews_count > 0 THEN t.reviews_count ELSE 0 END), 0) AS total_verified_reviews,
+        COALESCE(AVG(CASE WHEN t.reviews_count > 0 THEN t.rating END), 0) AS average_talent_rating
+      ${directoryFrom}
+    `).get();
+    const skillSpecializationCount = db.prepare(`
+      SELECT COUNT(DISTINCT lower(trim(skill.value))) AS count
+      FROM talents t
+      JOIN users u ON u.id = t.user_id AND u.role = 'freelancer'
+      JOIN json_each(
+        CASE
+          WHEN json_valid(t.skills) THEN
+            CASE WHEN json_type(t.skills) = 'array' THEN t.skills ELSE '[]' END
+          ELSE '[]'
+        END
+      ) AS skill
+      WHERE typeof(skill.value) = 'text' AND trim(skill.value) != ''
+    `).get().count;
+    const categoryRows = db.prepare(`
+      SELECT
+        COUNT(*) AS all_categories,
+        COALESCE(SUM(CASE WHEN t.category = 'Development' THEN 1 ELSE 0 END), 0) AS development,
+        COALESCE(SUM(CASE WHEN t.category = 'Design & Creative' THEN 1 ELSE 0 END), 0) AS design_creative,
+        COALESCE(SUM(CASE WHEN t.category = 'Data & Analytics' THEN 1 ELSE 0 END), 0) AS data_analytics,
+        COALESCE(SUM(CASE WHEN t.category = 'Marketing' THEN 1 ELSE 0 END), 0) AS marketing
+      ${directoryFrom}
+    `).get();
+    const totalPages = Math.ceil(total / limit);
+
+    res.json({
+      talents: rows.map(formatTalentRow),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasNext: page < totalPages,
+        hasPrev: page > 1,
+      },
+      stats: {
+        registeredTalentCount: Number(globalStats.registered_talent_count),
+        verifiedTalentCount: Number(globalStats.verified_talent_count),
+        totalVerifiedReviews: Number(globalStats.total_verified_reviews),
+        averageTalentRating: Number(globalStats.average_talent_rating),
+        skillSpecializationCount: Number(skillSpecializationCount),
+      },
+      categoryCounts: {
+        'All Categories': Number(categoryRows.all_categories),
+        Development: Number(categoryRows.development),
+        'Design & Creative': Number(categoryRows.design_creative),
+        'Data & Analytics': Number(categoryRows.data_analytics),
+        Marketing: Number(categoryRows.marketing),
+      },
+    });
   } catch (err) {
     console.error('Fetch talents error:', err);
     res.status(500).json({ error: 'Failed to fetch talents' });
