@@ -209,6 +209,29 @@ export function subscribeNetworkStatus(callback) {
 // ==========================================
 // AUTH & USER SETTINGS API
 // ==========================================
+export async function fetchOAuthConfig() {
+  return request('/auth/oauth/config');
+}
+
+export function getOAuthStartUrl(provider, role = 'client') {
+  if (!['google', 'github'].includes(provider) || !['client', 'freelancer'].includes(role)) {
+    throw new Error('Choose a valid sign-in provider and role');
+  }
+  return `${API_BASE}/auth/oauth/${provider}/start?role=${encodeURIComponent(role)}`;
+}
+
+export async function completeOAuthSignIn(code) {
+  const data = await request('/auth/oauth/session', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  });
+  if (data?.token && data?.user) {
+    setAuthToken(data.token);
+    setStoredUser(data.user);
+  }
+  return data;
+}
+
 export async function authLogin({ email, password, role }) {
   const data = await request('/auth/login', {
     method: 'POST',
