@@ -23,14 +23,6 @@ const LEGAL_MODAL_CONTENT = {
     title: 'Security & Trust Compliance',
     body: 'Accounts use hashed passwords and signed sessions. Workspace API routes check user roles and ownership. Use HTTPS and a private JWT secret before any public deployment.',
   },
-  privacy: {
-    title: 'Privacy Overview',
-    body: 'This local instance stores account details, projects, messages, files, and demo receipts in its SQLite database. A formal privacy policy is required before public launch.',
-  },
-  terms: {
-    title: 'Demo Use Notice',
-    body: 'This is a local demo workspace. Demo plan payments do not move money; contract offers do not fund milestones. No legal terms or arbitration service are offered here.',
-  },
 };
 
 export default function Footer({ setCurrentPage }) {
@@ -256,20 +248,10 @@ export default function Footer({ setCurrentPage }) {
                 </button>
               </li>
               <li>
-                <button
-                  onClick={() => setInfoModalKey('privacy')}
-                  className="hover:text-[#F36B21] transition-colors cursor-pointer"
-                >
-                  Privacy Overview
-                </button>
+                <a href="/privacy.html" className="hover:text-[#F36B21] transition-colors">Privacy Policy</a>
               </li>
               <li>
-                <button
-                  onClick={() => setInfoModalKey('terms')}
-                  className="hover:text-[#F36B21] transition-colors cursor-pointer"
-                >
-                  Demo Use Notice
-                </button>
+                <a href="/terms.html" className="hover:text-[#F36B21] transition-colors">Terms of Use</a>
               </li>
             </ul>
           </div>
@@ -290,8 +272,8 @@ export default function Footer({ setCurrentPage }) {
           </div>
 
           <div className="flex items-center gap-6">
-            <button onClick={() => setInfoModalKey('privacy')} className="hover:text-[#171717] cursor-pointer">Privacy</button>
-            <button onClick={() => setInfoModalKey('terms')} className="hover:text-[#171717] cursor-pointer">Terms</button>
+            <a href="/privacy.html" className="hover:text-[#171717]">Privacy</a>
+            <a href="/terms.html" className="hover:text-[#171717]">Terms</a>
             <button onClick={() => setInfoModalKey('security')} className="hover:text-[#171717] cursor-pointer">Security</button>
             <button
               onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }))}

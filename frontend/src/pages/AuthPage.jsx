@@ -504,7 +504,7 @@ export default function AuthPage({
                       className="accent-[#F36B21] w-4 h-4 rounded mt-0.5"
                     />
                     <span>
-                      I agree to the Workverse Terms of Service and Privacy Policy.
+                      I agree to the Workverse <a href="/terms.html" target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()} className="text-[#F36B21] underline">Terms of Use</a> and <a href="/privacy.html" target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()} className="text-[#F36B21] underline">Privacy Policy</a>.
                     </span>
                   </label>
                 )}
