@@ -3,6 +3,19 @@ import { ArrowRight, Eye, EyeOff, Sparkles, Shield, ArrowLeft, Lock } from 'luci
 import { authLogin, authRegister, fetchOAuthConfig, forgotPasswordRequest, getOAuthStartUrl } from '../api/client';
 import { isValidEmail } from '../utils/validation';
 
+function initialOAuthError() {
+  const code = new URLSearchParams(window.location.search).get('oauth_error');
+  if (!code) return '';
+  const messages = {
+    cancelled: 'Social sign-in was cancelled. You can try again.',
+    invalid_state: 'That sign-in request could not be verified. Please try again.',
+    expired_state: 'That sign-in request expired. Please try again.',
+    missing_code: 'The provider did not return a sign-in code. Please try again.',
+    unavailable: 'This sign-in provider is temporarily unavailable.',
+  };
+  return messages[code] || 'Social sign-in could not be completed. Please try again.';
+}
+
 export default function AuthPage({
   setCurrentPage,
   setIsLoggedIn,
@@ -20,7 +33,7 @@ export default function AuthPage({
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [role, setRole] = useState(userRole || 'client'); // 'client' | 'freelancer'
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState(initialOAuthError);
   const [socialConfig, setSocialConfig] = useState({ google: false, github: false });
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
@@ -49,14 +62,6 @@ export default function AuthPage({
     const url = new URL(window.location.href);
     const oauthError = url.searchParams.get('oauth_error');
     if (!oauthError) return;
-    const messages = {
-      cancelled: 'Social sign-in was cancelled. You can try again.',
-      invalid_state: 'That sign-in request could not be verified. Please try again.',
-      expired_state: 'That sign-in request expired. Please try again.',
-      missing_code: 'The provider did not return a sign-in code. Please try again.',
-      unavailable: 'This sign-in provider is temporarily unavailable.',
-    };
-    setErrorMessage(messages[oauthError] || 'Social sign-in could not be completed. Please try again.');
     url.searchParams.delete('oauth_error');
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   }, []);

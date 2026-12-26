@@ -3,11 +3,16 @@ import assert from 'node:assert/strict';
 import {
   authLogout,
   clearApiCache,
+  completeOAuthSignIn,
   downloadFile,
   exportFinancialsCsv,
   fetchBackendStats,
+  fetchOAuthConfig,
   fetchPricingPlans,
   fetchResources,
+  getAuthToken,
+  getOAuthStartUrl,
+  getStoredUser,
   resolveApiBase,
   subscribeNewsletter,
 } from './src/api/client.js';
@@ -163,6 +168,27 @@ const beforeAuthenticatedCache = calls.length;
 await fetchPricingPlans();
 await fetchPricingPlans();
 assert.equal(calls.length, beforeAuthenticatedCache + 2, 'Authenticated GET responses should not be cached');
+delete globalThis.localStorage;
+
+assert.equal(getOAuthStartUrl('google', 'freelancer'), '/api/auth/oauth/google/start?role=freelancer');
+assert.throws(() => getOAuthStartUrl('unknown'), /valid sign-in provider/);
+const socialConfig = await fetchOAuthConfig();
+assert(Array.isArray(socialConfig));
+const socialStorage = new Map();
+globalThis.localStorage = {
+  getItem: (key) => socialStorage.get(key) || null,
+  setItem: (key, value) => socialStorage.set(key, value),
+  removeItem: (key) => socialStorage.delete(key),
+};
+nextResponse = {
+  ok: true,
+  headers: { get: () => 'application/json' },
+  text: async () => JSON.stringify({ token: 'social-jwt', user: { id: 'social-user', role: 'freelancer' } }),
+};
+await completeOAuthSignIn('one-time-code');
+assert.equal(getAuthToken(), 'social-jwt');
+assert.equal(getStoredUser().id, 'social-user');
+authLogout();
 delete globalThis.localStorage;
 
 // A new visitor after logout should receive fresh public marketplace data.
