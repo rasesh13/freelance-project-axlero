@@ -45,6 +45,22 @@ export default function AuthPage({
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const oauthError = url.searchParams.get('oauth_error');
+    if (!oauthError) return;
+    const messages = {
+      cancelled: 'Social sign-in was cancelled. You can try again.',
+      invalid_state: 'That sign-in request could not be verified. Please try again.',
+      expired_state: 'That sign-in request expired. Please try again.',
+      missing_code: 'The provider did not return a sign-in code. Please try again.',
+      unavailable: 'This sign-in provider is temporarily unavailable.',
+    };
+    setErrorMessage(messages[oauthError] || 'Social sign-in could not be completed. Please try again.');
+    url.searchParams.delete('oauth_error');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }, []);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (authInFlightRef.current) return;
