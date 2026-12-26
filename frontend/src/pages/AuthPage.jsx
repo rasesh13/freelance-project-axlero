@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { ArrowRight, Eye, EyeOff, Sparkles, Shield, ArrowLeft, Lock } from 'lucide-react';
-import { authLogin, authRegister, forgotPasswordRequest } from '../api/client';
+import { authLogin, authRegister, fetchOAuthConfig, forgotPasswordRequest, getOAuthStartUrl } from '../api/client';
 import { isValidEmail } from '../utils/validation';
 
 export default function AuthPage({
@@ -21,6 +21,7 @@ export default function AuthPage({
   const [role, setRole] = useState(userRole || 'client'); // 'client' | 'freelancer'
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [socialConfig, setSocialConfig] = useState({ google: false, github: false });
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSent, setForgotSent] = useState('');
@@ -34,6 +35,14 @@ export default function AuthPage({
   useEffect(() => {
     isMountedRef.current = true;
     return () => { isMountedRef.current = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchOAuthConfig()
+      .then((config) => { if (active) setSocialConfig({ google: Boolean(config.google), github: Boolean(config.github) }); })
+      .catch(() => { if (active) setSocialConfig({ google: false, github: false }); });
+    return () => { active = false; };
   }, []);
 
   const handleSubmit = async (e) => {
